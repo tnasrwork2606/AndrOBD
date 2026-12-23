@@ -50,7 +50,12 @@ public final class PollPlanner
 	private static volatile long slowPeriodMs = 5000L;
 
 	private static volatile boolean pairEnabled = true;
-	private static volatile boolean enabled = true;
+	/**
+	 * off until the trip recorder asks for it: the original round robin order is
+	 * what everything else in the app expects, and the planner changes the order
+	 * of the very first request.
+	 */
+	private static volatile boolean enabled = false;
 
 	private static final Map<Integer, Long> lastRequest = new HashMap<Integer, Long>();
 	private static boolean pairPending = false;

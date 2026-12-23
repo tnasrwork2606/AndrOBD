@@ -546,8 +546,9 @@ public class ObdProt extends ProtoHeader
         Vector<ObdPid> pidsToCheck = (fixedPids.size() > 0) ? fixedPids : pidSupported;
         try
         {
-            /* Yaris Monitor: honour poll groups and the TP / TP_B pair */
-            if (service == OBD_SVC_DATA || service == OBD_SVC_FREEZEFRAME)
+            /* Yaris Monitor: honour poll groups and the TP / TP_B pair, for live
+               data only. Freeze frame keeps the original order. */
+            if (service == OBD_SVC_DATA)
             {
                 Integer planned = PollPlanner.choose(pidsToCheck, System.currentTimeMillis());
                 if (planned != null)

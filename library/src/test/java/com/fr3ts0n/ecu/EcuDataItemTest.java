@@ -4,6 +4,8 @@ import com.fr3ts0n.pvs.PvChangeEvent;
 import com.fr3ts0n.pvs.PvChangeListener;
 import com.fr3ts0n.pvs.PvLimits;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,6 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class EcuDataItemTest
 {
+
+	/**
+	 * The conversion system is static state shared by every test in the JVM.
+	 * Start each test from the app default and hand the default back afterwards,
+	 * so one test switching to imperial cannot change the next one.
+	 */
+	@BeforeEach
+	@AfterEach
+	void resetConversionSystem()
+	{
+		EcuDataItem.cnvSystem = EcuDataItem.SYSTEM_METRIC;
+	}
+
 	/**
 	 * Build a minimal EcuDataItem with an 8-bit unsigned value
 	 * and a simple identity conversion (factor=1, divider=1, offset=0, offsetPhys=0).

@@ -4,6 +4,8 @@ import com.fr3ts0n.pvs.ProcessVar;
 import com.fr3ts0n.pvs.PvChangeEvent;
 import com.fr3ts0n.pvs.PvChangeListener;
 
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,8 +21,37 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class EcuDataItemsTest
 	implements PvChangeListener
 {
-	static final EcuDataItems items =new EcuDataItems();
+
+	/**
+	 * The conversion system is static state shared by every test in the JVM.
+	 * Start each test from the app default and hand the default back afterwards,
+	 * so one test switching to imperial cannot change the next one.
+	 */
+	@BeforeEach
+	@AfterEach
+	void resetConversionSystem()
+	{
+		EcuDataItem.cnvSystem = EcuDataItem.SYSTEM_METRIC;
+	}
+
+	/**
+	 * A fresh set of data items per test: the dynamic conversion factor learned
+	 * from PID 0x4F is remembered inside this object, so a shared one carried the
+	 * factor of one test into the next.
+	 */
+	private EcuDataItems items;
 	Number resultValue = 0;
+
+	@BeforeEach
+	void freshDataItems()
+	{
+		// The conversion factors learned from PID 0x4F are kept on the items in
+		// this static map, and the conversions of a new instance are wired to
+		// whatever is in it at that moment. Empty it first so every test builds
+		// its own items and its own factors.
+		EcuDataItems.byMnemonic.clear();
+		items = new EcuDataItems();
+	}
 
 	/**
 	 * Test Dynamic Lambda PID 0x24 AB

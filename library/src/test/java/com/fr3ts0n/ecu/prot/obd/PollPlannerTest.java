@@ -2,6 +2,7 @@ package com.fr3ts0n.ecu.prot.obd;
 
 import com.fr3ts0n.ecu.ObdPid;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +33,14 @@ class PollPlannerTest
 		supported.add(new ObdPid(0x47)); // TP_B, fast
 		supported.add(new ObdPid(0x4C)); // commanded throttle, medium
 		supported.add(new ObdPid(0x05)); // coolant, slow
+	}
+
+	@AfterEach
+	void tearDown()
+	{
+		// the planner is a static switch: hand it back off, as the app has it
+		PollPlanner.setEnabled(false);
+		PollPlanner.setPairEnabled(true);
 	}
 
 	@Test

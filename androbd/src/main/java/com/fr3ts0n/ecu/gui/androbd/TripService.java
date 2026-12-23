@@ -161,6 +161,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			serviceHandler.removeCallbacks(ticker);
 		}
 		releaseWakeLock();
+		disablePlanner();
 		final TripRecorder current = recorder;
 		recorder = null;
 		if (serviceHandler != null)
@@ -441,12 +442,31 @@ public class TripService extends Service implements TripRecorder.EndListener
 		{
 			recorder.stop();
 			recorder = null;
+			disablePlanner();
 		}
 		recorder = new TripRecorder(getApplicationContext(), demo);
 		recorder.setEndListener(this);
 		recorder.setAdapterName(deviceName);
 		recorder.start();
+		enablePlanner();
 		startTicker();
+	}
+
+	/**
+	 * The poll planner reorders the very first request, so it is only switched on
+	 * while a recorder is running and is reset both ways: nothing else in the app
+	 * may inherit a different order.
+	 */
+	private void enablePlanner()
+	{
+		PollPlanner.reset();
+		PollPlanner.setEnabled(true);
+	}
+
+	/** back to the original round robin order, including after an error */
+	private void disablePlanner()
+	{
+		PollPlanner.setEnabled(false);
 	}
 
 	private void startTicker()
@@ -501,6 +521,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private void stopRecordingByUser()
 	{
+		disablePlanner();
 		if (recorder != null && recorder.isRecording())
 		{
 			recorder.getLogic().endNow(System.currentTimeMillis(),

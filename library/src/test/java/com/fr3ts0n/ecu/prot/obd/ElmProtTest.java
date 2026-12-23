@@ -4,6 +4,7 @@ import com.fr3ts0n.ecu.EcuDataItem;
 import com.fr3ts0n.pvs.PvChangeEvent;
 import com.fr3ts0n.pvs.PvChangeListener;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,8 +13,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class ElmProtTest
 	implements PvChangeListener
 {
-	static final ElmProt prot = new ElmProt();
-	static final Object[] result = new Object[1];
+	/**
+	 * Every test gets its own protocol. The supported PID list and the request
+	 * order live in the protocol instance, so a shared one made the result of a
+	 * test depend on the order the tests happened to run in.
+	 */
+	private ElmProt prot;
+	private final Object[] result = new Object[1];
+
+	@BeforeEach
+	void freshProtocol()
+	{
+		// the planner is off in the app unless a recorder asks for it
+		PollPlanner.setEnabled(false);
+		prot = new ElmProt();
+	}
 
 	@Override
 	public void pvChanged(PvChangeEvent event)
