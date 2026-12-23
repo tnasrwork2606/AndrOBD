@@ -521,6 +521,9 @@ public class ObdProt extends ProtoHeader
      */
     public static synchronized void setFixedPid(int[] pidCodes)
     {
+        // replace the list: asking again with the same codes must not add a
+        // second copy of every entry
+        fixedPids.clear();
         for (ObdPid currPid : pidSupported)
         {
             if (Arrays.binarySearch(pidCodes, currPid.intValue()) >= 0)
@@ -830,6 +833,7 @@ public class ObdProt extends ProtoHeader
     {
         // remember last sent message
         lastTxMsg = new String(buffer);
+        noteTelegramSent();
         super.sendTelegram(buffer);
     }
 
@@ -877,6 +881,39 @@ public class ObdProt extends ProtoHeader
         return !cmdStack.isEmpty();
     }
 
+    /** true when the adapter sent a prompt after the last command went out */
+    private static boolean answerArrived;
+
+    /** a command went out: its answer is still on its way */
+    protected static synchronized void noteTelegramSent()
+    {
+        answerArrived = false;
+    }
+
+    /** the adapter sent a prompt, which is the end of the answer to a command */
+    protected static synchronized void notePromptReceived()
+    {
+        answerArrived = true;
+    }
+
+    /**
+     * True when the answer to the last sent command has arrived. The command
+     * queue can be empty while that answer is still on its way, so the queue
+     * alone does not say that a service is over.
+     *
+     * @return true when the last sent command has been answered
+     */
+    public static synchronized boolean isAnswerComplete()
+    {
+        return answerArrived;
+    }
+
+    /** forget the answer state, for a new connection */
+    public static synchronized void resetAnswerState()
+    {
+        answerArrived = false;
+    }
+
     /**
      * reset all protocol settings
      */
@@ -886,6 +923,8 @@ public class ObdProt extends ProtoHeader
         setService(OBD_SVC_NONE, true);
         // clear command queue
         cmdStack.clear();
+        // a new connection starts with no answer outstanding
+        resetAnswerState();
         // clear supported PIDs
         pidSupported.clear();
         // reset fixed PIDs

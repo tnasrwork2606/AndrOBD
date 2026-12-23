@@ -827,6 +827,8 @@ public class ElmProt
 			
 			// received a PROMPT, what was the last response?
 			case PROMPT:
+				// the adapter is ready for the next command
+				notePromptReceived();
 				// check for last received message
 				switch (getResponseId(lastRxMsg))
 				{

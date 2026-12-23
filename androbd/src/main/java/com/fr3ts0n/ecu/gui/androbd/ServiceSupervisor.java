@@ -1,0 +1,107 @@
+package com.fr3ts0n.ecu.gui.androbd;
+
+/**
+ * Decides tick by tick whether the recorder keeps the live data running and
+ * whether the trip is paused for another service.
+ * <p>
+ * The protocol keeps the number of a finished service, so the number alone says
+ * nothing. Reading fault codes ends when the command queue is empty and the
+ * answer to the last command has arrived. Freeze frame, vehicle info and test
+ * control never fill that queue, so they are never ended while the user is on
+ * that screen; only a running trip may take them away, and only after the limit.
+ * <p>
+ * Live data is never asked for before the adapter has finished its setup and
+ * found the ECU, which is what makes a reconnect wait instead of cutting in.
+ */
+public final class ServiceSupervisor
+{
+	/** what the caller has to do now */
+	public static final class Step
+	{
+		/** another service is reading: the trip waits, it does not end */
+		public final boolean pause;
+		/** the adapter may be asked for live data now */
+		public final boolean startLiveData;
+
+		Step(boolean pause, boolean startLiveData)
+		{
+			this.pause = pause;
+			this.startLiveData = startLiveData;
+		}
+	}
+
+	private static final Step IDLE = new Step(false, false);
+
+	private int service = LiveDataPolicy.SERVICE_NONE;
+	private long sinceMs = -1L;
+	/** a service whose reading is over: it never pauses the trip a second time */
+	private int settledService = -1;
+
+	/**
+	 * @param currentService the service the protocol is running now
+	 * @param queueEmpty the protocol has no request left to send
+	 * @param answerComplete the answer to the last sent command has arrived
+	 * @param adapterReady the adapter setup is done and the ECU was found
+	 * @param linkUp the adapter is connected, or demo data is being played
+	 * @param tripOpen a trip is being recorded
+	 * @param now current time
+	 * @return what to do now
+	 */
+	public Step update(int currentService, boolean queueEmpty, boolean answerComplete,
+	                   boolean adapterReady, boolean linkUp, boolean tripOpen, long now)
+	{
+		if (currentService != service)
+		{
+			// another service: its own time starts here, and a finished reading of
+			// the service before it stays finished
+			service = currentService;
+			sinceMs = now;
+			if (currentService != settledService)
+			{
+				settledService = -1;
+			}
+		}
+		if (!LiveDataPolicy.isReadingService(currentService))
+		{
+			// nothing is reading: no pause, and live data starts as soon as the
+			// adapter is ready for it
+			boolean start = adapterReady && linkUp && currentService != LiveDataPolicy.SERVICE_DATA;
+			return start ? new Step(false, true) : IDLE;
+		}
+
+		long running = Math.max(0L, now - sinceMs);
+		boolean finished = isFinished(currentService, queueEmpty, answerComplete, tripOpen, running);
+		if (finished)
+		{
+			settledService = currentService;
+		}
+		// a pause is never open ended, and a reading which is over never pauses again
+		boolean pause = !finished
+			&& currentService != settledService
+			&& running < LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
+		boolean start = finished && adapterReady && linkUp;
+		if (!pause && !start)
+		{
+			return IDLE;
+		}
+		return new Step(pause, start);
+	}
+
+	/**
+	 * @return true when that service has stopped reading
+	 */
+	private boolean isFinished(int service, boolean queueEmpty, boolean answerComplete,
+	                           boolean tripOpen, long running)
+	{
+		if (LiveDataPolicy.isCodesService(service))
+		{
+			// the queue can be empty while the answer to the last command is still
+			// on its way, so both have to say the reading is over
+			return running >= LiveDataPolicy.OTHER_SERVICE_LIMIT_MS
+				|| (queueEmpty && answerComplete);
+		}
+		// freeze frame, vehicle info and test control: only a running trip may take
+		// them away, and only after the limit
+		return tripOpen && running >= LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
+	}
+}

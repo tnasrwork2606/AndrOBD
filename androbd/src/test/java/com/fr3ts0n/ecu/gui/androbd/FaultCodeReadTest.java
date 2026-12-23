@@ -11,33 +11,25 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * Reading fault codes with the real protocol class, the way the adapter behaves
- * on the car: the protocol keeps the service number after the last code has
- * arrived, so only an empty command queue shows that the reading is over.
- * <p>
- * Without that, a trip stayed paused until the next connection change.
+ * The live data decision against the real protocol class, the way the adapter
+ * behaves on the car: a service keeps its number after the last answer, the
+ * command queue can be empty while the last answer is still on its way, and the
+ * screens which read values never fill that queue at all.
  */
 public class FaultCodeReadTest
 {
 	private ElmProt prot;
+	private ServiceSupervisor supervisor;
+	private long now;
 
 	@Before
 	public void freshProtocol()
 	{
 		prot = new ElmProt();
 		prot.reset();
+		supervisor = new ServiceSupervisor();
+		now = 1_000_000L;
 		assertFalse("no request is queued before the reading starts", ObdProt.isBusy());
-	}
-
-	/**
-	 * The adapter answers the three queued requests in the order they are sent:
-	 * permanent codes 0A first, then pending 07, then stored 03.
-	 */
-	private void answerTheQueuedRequests()
-	{
-		answer("4A000000000000");
-		answer("47000000000000");
-		answer("43013300000000");
 	}
 
 	/** the adapter sends the answer line first, then the prompt */
@@ -47,30 +39,57 @@ public class FaultCodeReadTest
 		prot.handleTelegram(">".toCharArray());
 	}
 
+	private ServiceSupervisor.Step step(boolean tripOpen)
+	{
+		return supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
+			true, true, tripOpen, now);
+	}
+
 	@Test
 	public void theProtocolKeepsTheServiceNumberAfterTheCodes()
 	{
 		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
 		assertTrue("the requests are queued", ObdProt.isBusy());
 
-		answerTheQueuedRequests();
+		// the requests are 0A, 07 and 03, one answer and prompt each
+		answer("4A000000000000");
+		answer("47000000000000");
+		answer("43013300000000");
 
-		assertFalse("nothing is left to send", ObdProt.isBusy());
+		assertFalse("the queue is empty", ObdProt.isBusy());
 		assertEquals("the service number stays set", ObdProt.OBD_SVC_READ_CODES, prot.getService());
 	}
 
 	@Test
-	public void theFinishedReadingIsSeenAsFinished()
+	public void anEmptyQueueIsNotTheEndBeforeTheLastAnswerArrives()
 	{
-		long start = 1000L;
 		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
-		assertFalse(LiveDataPolicy.isOtherServiceFinished(prot.getService(), ObdProt.isBusy(),
-			start, start + 500L));
+		answer("4A000000000000");
+		answer("47000000000000");
+		// the third prompt sends 03, so the queue is empty but its answer is missing
+		answer("00000000000000");
 
-		answerTheQueuedRequests();
+		assertFalse(ObdProt.isBusy());
+		assertFalse("the last command is not answered yet", ObdProt.isAnswerComplete());
+		ServiceSupervisor.Step step = step(true);
+		assertTrue("so the trip waits", step.pause);
+		assertFalse("and live data stays away", step.startLiveData);
+	}
 
-		assertTrue(LiveDataPolicy.isOtherServiceFinished(prot.getService(), ObdProt.isBusy(),
-			start, start + 500L));
+	@Test
+	public void theCodesAreOverWhenTheLastAnswerArrived()
+	{
+		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
+		answer("4A000000000000");
+		answer("47000000000000");
+		answer("00000000000000");
+		answer("43013300000000");
+
+		assertFalse(ObdProt.isBusy());
+		assertTrue(ObdProt.isAnswerComplete());
+		ServiceSupervisor.Step step = step(true);
+		assertFalse(step.pause);
+		assertTrue("live data comes back", step.startLiveData);
 	}
 
 	@Test
@@ -91,19 +110,26 @@ public class FaultCodeReadTest
 				ended[0] = true;
 			}
 		});
-
 		logic.onRpm(820.0, 1000L);
+
 		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
-		logic.setPaused(true, 2000L);
+		now += 2000L;
+		logic.setPaused(step(true).pause, now);
 
-		answerTheQueuedRequests();
+		answer("4A000000000000");
+		answer("47000000000000");
+		answer("00000000000000");
+		answer("43013300000000");
 
-		boolean finished = LiveDataPolicy.isOtherServiceFinished(prot.getService(),
-			ObdProt.isBusy(), 2000L, 3000L);
-		assertTrue(finished);
-		logic.setPaused(false, 3000L);
-		logic.tick(4000L);
+		now += 1000L;
+		ServiceSupervisor.Step step = step(true);
+		logic.setPaused(step.pause, now);
+		// live data is back: the readings continue where they stopped
+		logic.onRpm(820.0, now);
+		logic.tick(now);
 
+		assertTrue(step.startLiveData);
+		assertFalse(logic.isPaused());
 		assertTrue(logic.isRecording());
 		assertFalse(ended[0]);
 	}
@@ -126,15 +152,47 @@ public class FaultCodeReadTest
 				reason[0] = endedReason;
 			}
 		});
-
 		logic.onRpm(820.0, 1000L);
-		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
-		logic.setPaused(true, 2000L);
-		logic.onConnection(false, 2500L);
 
-		logic.tick(2500L + TripLogic.END_GRACE_MS + 1L);
+		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
+		now += 2000L;
+		logic.setPaused(step(true).pause, now);
+		logic.onConnection(false, now);
+
+		logic.tick(now + TripLogic.END_GRACE_MS + 1L);
 
 		assertFalse(logic.isRecording());
 		assertEquals(TripLogic.REASON_CONNECTION_LOST, reason[0]);
+	}
+
+	@Test
+	public void freezeFrameNeverFillsTheQueueAndIsNeverTakenAwayWithoutATrip()
+	{
+		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
+		assertFalse("this service queues nothing", ObdProt.isBusy());
+
+		ServiceSupervisor.Step step = step(false);
+		assertTrue("the trip waits while the screen is open", step.pause);
+		assertFalse(step.startLiveData);
+
+		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS * 5L;
+		step = step(false);
+		assertFalse("the screen stays without a trip", step.startLiveData);
+	}
+
+	@Test
+	public void vehicleInfoAndTestControlAreTreatedTheSame()
+	{
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO, true);
+		assertFalse(ObdProt.isBusy());
+		assertFalse(step(true).startLiveData);
+		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
+		assertTrue("a running trip may take it away after the limit", step(true).startLiveData);
+
+		prot.setService(ObdProt.OBD_SVC_CTRL_MODE, true);
+		assertFalse(ObdProt.isBusy());
+		assertFalse(step(true).startLiveData);
+		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
+		assertTrue(step(true).startLiveData);
 	}
 }

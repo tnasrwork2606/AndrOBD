@@ -1,21 +1,9 @@
-/*
- * Yaris Monitor - which OBD service the trip recorder needs
- * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
- */
-
 package com.fr3ts0n.ecu.gui.androbd;
 
 /**
- * The trip recorder needs live data (service 01) from the adapter, and it needs
- * it whether or not a screen is open.
- * <p>
- * Upstream starts live data from the screen when it hears that the ECU has been
- * detected, so a recording that runs with the screen closed never gets any
- * readings. These two decisions let the service do it itself.
- * <p>
- * Reading fault codes or another service is a pause, not the end of a trip: when
- * that service finishes the protocol falls back to "no service", and live data
- * has to come back by itself.
+ * The service numbers the live data decision has to tell apart. The protocol
+ * keeps the number of a finished service, so the number alone never says that a
+ * service is still reading.
  */
 public final class LiveDataPolicy
 {
@@ -23,7 +11,26 @@ public final class LiveDataPolicy
 	public static final int SERVICE_NONE = 0x00;
 	/** ObdProt.OBD_SVC_DATA */
 	public static final int SERVICE_DATA = 0x01;
-	/** a backup limit: another service never holds live data back longer than this */
+	/** ObdProt.OBD_SVC_FREEZEFRAME */
+	public static final int SERVICE_FREEZEFRAME = 0x02;
+	/** ObdProt.OBD_SVC_READ_CODES */
+	public static final int SERVICE_READ_CODES = 0x03;
+	/** ObdProt.OBD_SVC_CLEAR_CODES */
+	public static final int SERVICE_CLEAR_CODES = 0x04;
+	/** ObdProt.OBD_SVC_O2_RESULT */
+	public static final int SERVICE_O2_RESULT = 0x05;
+	/** ObdProt.OBD_SVC_MON_RESULT */
+	public static final int SERVICE_MON_RESULT = 0x06;
+	/** ObdProt.OBD_SVC_PENDINGCODES */
+	public static final int SERVICE_PENDINGCODES = 0x07;
+	/** ObdProt.OBD_SVC_CTRL_MODE, the test control screen */
+	public static final int SERVICE_CTRL_MODE = 0x08;
+	/** ObdProt.OBD_SVC_VEH_INFO */
+	public static final int SERVICE_VEH_INFO = 0x09;
+	/** ObdProt.OBD_SVC_PERMACODES */
+	public static final int SERVICE_PERMACODES = 0x0A;
+
+	/** another service never holds the live data back longer than this */
 	public static final long OTHER_SERVICE_LIMIT_MS = 60_000L;
 
 	private LiveDataPolicy()
@@ -32,68 +39,40 @@ public final class LiveDataPolicy
 	}
 
 	/**
-	 * @param connected the adapter answers
-	 * @param ecuDetected the protocol has found the ECU
-	 * @param currentService the service the protocol is running now
-	 * @return true when live data should be started
+	 * @param service the service the protocol is running now
+	 * @return true when that service reads something else than live data
 	 */
-	public static boolean shouldStartLiveData(boolean connected, boolean ecuDetected,
-	                                          int currentService)
+	public static boolean isReadingService(int service)
 	{
-		return connected && ecuDetected && currentService == SERVICE_NONE;
+		return service != SERVICE_NONE && service != SERVICE_DATA;
 	}
 
 	/**
-	 * Live data comes back after another service, such as fault codes, has
-	 * finished, so a running trip keeps its readings.
+	 * Fault codes are requested through the command queue: stored, pending and
+	 * permanent codes, and clearing them.
 	 *
-	 * @param connected the adapter answers
-	 * @param tripRecording a trip is open
-	 * @param currentService the service the protocol is running now
-	 * @return true when live data should be resumed
+	 * @param service the service the protocol is running now
+	 * @return true when that service works through the command queue
 	 */
-	public static boolean shouldReturnToLiveData(boolean connected, boolean tripRecording,
-	                                             int currentService)
+	public static boolean isCodesService(int service)
 	{
-		return connected && tripRecording && currentService == SERVICE_NONE;
+		return service == SERVICE_READ_CODES
+			|| service == SERVICE_PENDINGCODES
+			|| service == SERVICE_PERMACODES
+			|| service == SERVICE_CLEAR_CODES;
 	}
 
 	/**
-	 * @param currentService the service the protocol is running now
-	 * @return true when a different service is interrupting the readings
-	 */
-	public static boolean isPausedByAnotherService(int currentService)
-	{
-		return currentService != SERVICE_DATA;
-	}
-
-	/**
-	 * @param currentService the service the protocol is running now
-	 * @return true when another service, not live data and not "none", is running
-	 */
-	public static boolean isOtherServiceRunning(int currentService)
-	{
-		return currentService != SERVICE_DATA && currentService != SERVICE_NONE;
-	}
-
-	/**
-	 * Another service keeps its number after it has finished, so the number alone
-	 * cannot say whether it is still reading. It is finished when the protocol has
-	 * nothing left to send, or when it has been running longer than the limit.
+	 * Freeze frame, vehicle info and test control keep asking on their own and
+	 * never fill the command queue, so the queue cannot say when they are done.
 	 *
-	 * @param currentService the service the protocol is running now
-	 * @param libraryBusy the protocol still has requests queued
-	 * @param sinceMs when that service started, negative when it is not running
-	 * @param now current time
-	 * @return true when the other service has finished and live data may come back
+	 * @param service the service the protocol is running now
+	 * @return true when that service is one of the screens which read values
 	 */
-	public static boolean isOtherServiceFinished(int currentService, boolean libraryBusy,
-	                                             long sinceMs, long now)
+	public static boolean isUserScreenService(int service)
 	{
-		if (!isOtherServiceRunning(currentService) || sinceMs < 0L)
-		{
-			return false;
-		}
-		return !libraryBusy || now - sinceMs >= OTHER_SERVICE_LIMIT_MS;
+		return service == SERVICE_FREEZEFRAME
+			|| service == SERVICE_VEH_INFO
+			|| service == SERVICE_CTRL_MODE;
 	}
 }
