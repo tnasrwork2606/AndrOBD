@@ -415,4 +415,5 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_calibration_no_factor">The numbers are too far apart for a factor</string>
     <string name="yaris_calibration_missing_trips">Trips are missing, so the estimate is lower than reality</string>
     <string name="yaris_calibration_current">Factor in use</string>
+    <string name="yaris_corrected">corrected</string>
 </resources>

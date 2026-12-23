@@ -28,6 +28,8 @@ public class TripListAdapter extends BaseAdapter
 	private final Context context;
 	private final List<TripStore.TripRow> rows = new ArrayList<TripStore.TripRow>();
 	private final DateFormat dateFormat;
+	/** correction factor the user confirmed, 1.0 when there is none */
+	private double factor = 1.0;
 
 	public TripListAdapter(Context context)
 	{
@@ -42,6 +44,16 @@ public class TripListAdapter extends BaseAdapter
 		{
 			rows.addAll(newRows);
 		}
+		notifyDataSetChanged();
+	}
+
+	/**
+	 * @param confirmedFactor factor the user confirmed, applied to the estimate
+	 *                        on screen only; the stored estimate never changes
+	 */
+	public void setFactor(double confirmedFactor)
+	{
+		factor = (confirmedFactor > 0.0) ? confirmedFactor : 1.0;
 		notifyDataSetChanged();
 	}
 
@@ -88,9 +100,10 @@ public class TripListAdapter extends BaseAdapter
 		setText(view, R.id.trip_coolant, context.getString(R.string.yaris_max_coolant) + ": "
 			+ format(row.maxCoolantC, "%.0f", " C"));
 		setText(view, R.id.trip_fuel, context.getString(R.string.yaris_fuel_est) + ": "
-			+ format(row.fuelLitres, "%.2f", " L"));
+			+ format(row.fuelLitres, "%.2f", " L") + corrected(row.fuelLitres, "%.2f", " L"));
 		setText(view, R.id.trip_consumption, context.getString(R.string.yaris_consumption) + ": "
-			+ format(row.avgLitresPer100Km, "%.1f", " L/100km"));
+			+ format(row.avgLitresPer100Km, "%.1f", " L/100km")
+			+ corrected(row.avgLitresPer100Km, "%.1f", " L/100km"));
 
 		StringBuilder detail = new StringBuilder();
 		detail.append(context.getString(R.string.yaris_estimated));
@@ -122,6 +135,17 @@ public class TripListAdapter extends BaseAdapter
 			return context.getString(R.string.yaris_no_data);
 		}
 		return String.format(Locale.getDefault(), pattern, Double.valueOf(value)) + unit;
+	}
+
+	/** the confirmed correction, shown next to the estimate and never instead of it */
+	private String corrected(double value, String pattern, String unit)
+	{
+		if (Math.abs(factor - 1.0) < 0.0001 || Double.isNaN(value))
+		{
+			return "";
+		}
+		return " (" + context.getString(R.string.yaris_corrected) + " "
+			+ String.format(Locale.getDefault(), pattern, Double.valueOf(value * factor)) + unit + ")";
 	}
 
 	private String formatDuration(long durationMs)

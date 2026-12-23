@@ -44,6 +44,7 @@ public class TripsActivity extends Activity
 	protected void onResume()
 	{
 		super.onResume();
+		adapter.setFactor(store.getAppliedFactor());
 		List<TripStore.TripRow> rows = store.listTrips(TRIP_LIMIT);
 		adapter.setRows(rows);
 		emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);

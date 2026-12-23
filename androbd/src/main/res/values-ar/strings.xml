@@ -198,4 +198,5 @@
     <string name="yaris_calibration_no_factor">الأرقام بعيدة عن بعضها، مش هقدر أحسب معامل</string>
     <string name="yaris_calibration_missing_trips">في رحلات ناقصة، فالتقدير أقل من الحقيقي</string>
     <string name="yaris_calibration_current">المعامل المستخدم</string>
+    <string name="yaris_corrected">مصحح</string>
 </resources>
