@@ -769,12 +769,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 		{
 			return;
 		}
-		if (ObdProt.getSupportedPidCodes().length == 0)
+		if (!DemoPidList.loadIfSupported(ObdProt.getSupportedPidCodes()))
 		{
 			// the demo has not answered the supported PID query yet
 			return;
 		}
-		ObdProt.setFixedPid(TripPids.REQUIRED);
 		demoPidsLoaded = true;
 		Log.i(TAG, "demo PID list loaded");
 	}
