@@ -759,6 +759,10 @@ public class MainActivity extends PluginManager
         // Apply locale on resume (in case it was changed in settings)
         SettingsActivity.applyLocale(this);
 
+        // Yaris Monitor: attach this screen to the running recording service
+        // instead of opening a second connection
+        reattachToRunningService();
+
         // set up data display update timer
         updateTimer = new Timer();
         final TimerTask updateTask = new TimerTask()
@@ -788,16 +792,23 @@ public class MainActivity extends PluginManager
         // Stop toolbar hider thread
         setAutoHider(false);
 
-        try
+        // Yaris Monitor: while the recording service runs, the connection, the
+        // adapter and the trip must survive the screen going away
+        boolean keepServiceRunning = TripService.isRunning();
+
+        if (!keepServiceRunning)
         {
-            // Reduce ELM power consumption by setting it to sleep
-            CommService.elm.goToSleep();
-            // wait until message is out ...
-            Thread.sleep(100, 0);
-        } catch (InterruptedException e)
-        {
-            // do nothing
-            log.log(Level.FINER, e.getLocalizedMessage());
+            try
+            {
+                // Reduce ELM power consumption by setting it to sleep
+                CommService.elm.goToSleep();
+                // wait until message is out ...
+                Thread.sleep(100, 0);
+            } catch (InterruptedException e)
+            {
+                // do nothing
+                log.log(Level.FINER, e.getLocalizedMessage());
+            }
         }
 
         /* don't listen to ELM data changes any more */
@@ -805,20 +816,24 @@ public class MainActivity extends PluginManager
         // don't listen to ELM property changes any more
         CommService.elm.removePropertyChangeListener(this);
 
-        // stop demo service if it was started
-        setMode(MODE.OFFLINE);
+        if (!keepServiceRunning)
+        {
+            // stop demo service if it was started
+            setMode(MODE.OFFLINE);
 
-        // stop communication service
-        if (mCommService != null)
-        {
-            mCommService.stop();
-        }
-        
-        // if bluetooth adapter was switched OFF before ...
-        if (mBluetoothAdapter != null && !initialBtStateEnabled)
-        {
-            // ... turn it OFF again
-            mBluetoothAdapter.disable();
+            // stop communication service
+            if (mCommService != null)
+            {
+                mCommService.stop();
+            }
+            TripService.disconnect(this);
+
+            // if bluetooth adapter was switched OFF before ...
+            if (mBluetoothAdapter != null && !initialBtStateEnabled)
+            {
+                // ... turn it OFF again
+                mBluetoothAdapter.disable();
+            }
         }
 
         log.info(String.format("%s %s finished",
@@ -959,6 +974,7 @@ public class MainActivity extends PluginManager
                 if (mCommService != null) {
                     mCommService.stop();
                 }
+                TripService.disconnect(this);
                 setMode(MODE.OFFLINE);
                 return true;
             }
@@ -967,6 +983,18 @@ public class MainActivity extends PluginManager
             if(id == R.id.reset_preselections) {
                 clearPreselections();
                 recreate();
+                return true;
+            }
+
+            if (id == R.id.yaris_trips)
+            {
+                startActivity(new Intent(this, TripsActivity.class));
+                return true;
+            }
+
+            if (id == R.id.yaris_fuel)
+            {
+                startActivity(new Intent(this, FuelFillActivity.class));
                 return true;
             }
 
@@ -1137,8 +1165,7 @@ public class MainActivity extends PluginManager
                 // DeviceListActivity returns with a device to connect
                 if (resultCode == Activity.RESULT_OK)
                 {
-                    mCommService = new UsbCommService(this, mHandler);
-                    mCommService.connect(UsbDeviceListActivity.selectedPort, true);
+                    TripService.connect(this, CommService.MEDIUM.USB, null, 0, true);
                 } else
                 {
                     setMode(MODE.OFFLINE);
@@ -1925,6 +1952,25 @@ public class MainActivity extends PluginManager
      *
      * @param mode new mode
      */
+    /**
+     * Yaris Monitor: connect this screen to a connection the recording service
+     * already owns, so a rotation or reopening the app does not open a second one
+     */
+    private void reattachToRunningService()
+    {
+        TripService.setUiHandler(mHandler);
+        if (!TripService.isRunning())
+        {
+            return;
+        }
+        if (mode != MODE.ONLINE && mode != MODE.DEMO)
+        {
+            mode = MODE.ONLINE;
+        }
+        updateMenuVisibility();
+        TripService.requestState();
+    }
+
     private void setMode(MODE mode)
     {
         // if this is a mode change, or file reload ...
@@ -2223,6 +2269,9 @@ public class MainActivity extends PluginManager
             /* The Thread object for processing the demo mode loop */
             Thread demoThread = new Thread(CommService.elm);
             demoThread.start();
+
+            // Yaris Monitor: record demo trips into the separate demo database
+            TripService.startDemoRecording(this);
         }
     }
 
@@ -2317,11 +2366,9 @@ public class MainActivity extends PluginManager
      */
     private void connectBtDevice(String address, boolean secure)
     {
-        // Get the BluetoothDevice object
-        BluetoothDevice device = mBluetoothAdapter.getRemoteDevice(address);
-        // Attempt to connect to the device
-        mCommService = new BtCommService(this, mHandler);
-        mCommService.connect(device, secure);
+        // Yaris Monitor: the recording service owns the connection, so it stays
+        // alive while another app is in front
+        TripService.connect(this, CommService.MEDIUM.BLUETOOTH, address, 0, secure);
     }
 
     /**
@@ -2333,13 +2380,8 @@ public class MainActivity extends PluginManager
     @SuppressLint("NewApi")
     private void connectBleDevice(String address, boolean secure)
     {
-        // Get the BluetoothDevice object
-        BluetoothDevice device = mBluetoothAdapter.getRemoteLeDevice(address, ADDRESS_TYPE_PUBLIC);
-        // Attempt to connect to the device
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-            mCommService = new BleCommService(this, mHandler);
-            mCommService.connect(device, secure);
-        }
+        // Yaris Monitor: the recording service owns the connection
+        TripService.connect(this, CommService.MEDIUM.BLE, address, 0, secure);
     }
 
     /**
@@ -2350,9 +2392,8 @@ public class MainActivity extends PluginManager
      */
     private void connectNetworkDevice(String address, int port)
     {
-        // Attempt to connect to the device
-        mCommService = new NetworkCommService(this, mHandler);
-        ((NetworkCommService) mCommService).connect(address, port);
+        // Yaris Monitor: the recording service owns the connection
+        TripService.connect(this, CommService.MEDIUM.NETWORK, address, port, false);
     }
 
     /**

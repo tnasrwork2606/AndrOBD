@@ -158,4 +158,44 @@
     <string name="comm_baudrate_description">سرعة الاتصال التسلسلي USB</string>
     <string name="comm_baudrate">معدل الباود ELM</string>
     <string name="copied_to_clipboard">تم النسخ</string>
+
+    <!-- Yaris Monitor -->
+    <string name="yaris_trips">الرحلات</string>
+    <string name="yaris_fuel">تعبئة بنزين</string>
+    <string name="yaris_notif_title">يرس مونيتور</string>
+    <string name="yaris_notif_channel">تسجيل الرحلات</string>
+    <string name="yaris_notif_channel_description">بيظهر أثناء تسجيل رحلة</string>
+    <string name="yaris_notif_recording">بيسجل رحلة</string>
+    <string name="yaris_notif_waiting">مستني العربية تدور</string>
+    <string name="yaris_notif_disconnected">الأدابتر فصل</string>
+    <string name="yaris_notif_stop">إيقاف التسجيل</string>
+    <string name="yaris_duration">المدة</string>
+    <string name="yaris_distance">المسافة</string>
+    <string name="yaris_speed">السرعة متوسط / أقصى</string>
+    <string name="yaris_max_rpm">أقصى لفات</string>
+    <string name="yaris_max_coolant">أقصى حرارة مية</string>
+    <string name="yaris_fuel_est">بنزين تقديري</string>
+    <string name="yaris_consumption">متوسط الاستهلاك</string>
+    <string name="yaris_estimated">تقديري</string>
+    <string name="yaris_no_data">لا توجد بيانات</string>
+    <string name="yaris_empty_trips">مفيش رحلات مسجلة لسه</string>
+    <string name="yaris_fill_hint">سجل التعبئة بعد ما تفول، عشان نقارن التقدير بالحقيقي.</string>
+    <string name="yaris_litres">عدد اللترات</string>
+    <string name="yaris_price_optional">السعر الإجمالي (اختياري)</string>
+    <string name="yaris_odometer_optional">عداد الكيلومترات (اختياري)</string>
+    <string name="yaris_full_tank">فولت للآخر</string>
+    <string name="yaris_save">حفظ</string>
+    <string name="yaris_calibration_title">معايرة البنزين</string>
+    <string name="yaris_apply_factor">تطبيق معامل التصحيح</string>
+    <string name="yaris_fill_history">آخر التعبئات</string>
+    <string name="yaris_enter_litres">اكتب عدد اللترات</string>
+    <string name="yaris_fill_saved">تم حفظ التعبئة</string>
+    <string name="yaris_factor_applied">تم تطبيق معامل التصحيح</string>
+    <string name="yaris_calibration_need_two_tanks">محتاج تعبئتين «فولت للآخر» عشان أحسب معامل.</string>
+    <string name="yaris_calibration_actual">اللي اتفول فعلاً بين التعبئتين</string>
+    <string name="yaris_calibration_estimated">التقديري</string>
+    <string name="yaris_calibration_factor">المعامل المقترح</string>
+    <string name="yaris_calibration_no_factor">الأرقام بعيدة عن بعضها، مش هقدر أحسب معامل</string>
+    <string name="yaris_calibration_missing_trips">في رحلات ناقصة، فالتقدير أقل من الحقيقي</string>
+    <string name="yaris_calibration_current">المعامل المستخدم</string>
 </resources>

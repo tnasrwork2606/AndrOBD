@@ -61,6 +61,25 @@ public class ElmProt
 	 * Adaptive timing handler
 	 */
 	public final AdaptiveTiming mAdaptiveTiming = new AdaptiveTiming();
+
+	/** protocol name as reported by the adapter (ATDP), null until known */
+	private volatile String adapterProtocol = null;
+
+	/**
+	 * @return the protocol name the adapter reported, or null if it is not known yet
+	 */
+	public String getAdapterProtocol()
+	{
+		return adapterProtocol;
+	}
+
+	/**
+	 * forget the protocol name reported by the adapter
+	 */
+	public void clearAdapterProtocol()
+	{
+		adapterProtocol = null;
+	}
 	
 	/**
 	 * number of bytes expected from opponent
@@ -755,6 +774,18 @@ public class ElmProt
 		
 		// log message reception as answer to last TX message
 		log.fine("ELM rx:'" + bufferStr + "' (" + lastTxMsg + ")");
+
+		// Yaris Monitor: remember the protocol name the adapter reports for ATDP
+		if (lastCommand != null && "ATDP".equalsIgnoreCase(new String(lastCommand).trim()))
+		{
+			String reported = bufferStr.trim();
+			if (!reported.isEmpty()
+					&& !"OK".equalsIgnoreCase(reported)
+					&& !"?".equalsIgnoreCase(reported))
+			{
+				adapterProtocol = reported;
+			}
+		}
 		
 		// handle response
 		switch (getResponseId(bufferStr))

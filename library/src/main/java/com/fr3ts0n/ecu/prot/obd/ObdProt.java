@@ -259,6 +259,30 @@ public class ObdProt extends ProtoHeader
     /** new style data items */
     public static final EcuDataItems dataItems = new EcuDataItems();
 
+    /**
+     * optional listener which is notified about freshly received data of a PID
+     */
+    public interface PidDataListener
+    {
+        /**
+         * @param pid PID which has just been received
+         * @param timestampMs time the response arrived
+         */
+        void onPidData(int pid, long timestampMs);
+    }
+
+    private static volatile PidDataListener pidDataListener = null;
+
+    /**
+     * register a listener for freshly received PID data
+     *
+     * @param listener listener to notify, or null to remove
+     */
+    public static void setPidDataListener(PidDataListener listener)
+    {
+        pidDataListener = listener;
+    }
+
     /** OBD data items */
     public static PvList PidPvs = new PvList();
     /** OBD vehicle identification items */
@@ -522,6 +546,16 @@ public class ObdProt extends ProtoHeader
         Vector<ObdPid> pidsToCheck = (fixedPids.size() > 0) ? fixedPids : pidSupported;
         try
         {
+            /* Yaris Monitor: honour poll groups and the TP / TP_B pair */
+            if (service == OBD_SVC_DATA || service == OBD_SVC_FREEZEFRAME)
+            {
+                Integer planned = PollPlanner.choose(pidsToCheck, System.currentTimeMillis());
+                if (planned != null)
+                {
+                    pidsWrapped = PollPlanner.wasWrapped();
+                    return planned;
+                }
+            }
             /* sort by next expected request */
             Collections.sort(pidsToCheck, ObdPid.requestSorter);
             ObdPid pid = pidsToCheck.firstElement();
@@ -645,6 +679,12 @@ public class ObdProt extends ProtoHeader
                                                             msgPid,
                                                             hexToBytes(String.valueOf(
                                                                     getPayLoad(buffer))));
+                                /* Yaris Monitor: report fresh data with its arrival time */
+                                PidDataListener dataListener = pidDataListener;
+                                if (dataListener != null)
+                                {
+                                    dataListener.onPidData(msgPid, System.currentTimeMillis());
+                                }
                                 /* Update expected request timestamp for PID */
                                 for( ObdPid pid : pidSupported)
                                 {

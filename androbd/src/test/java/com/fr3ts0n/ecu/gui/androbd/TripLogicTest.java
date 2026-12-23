@@ -1,0 +1,133 @@
+package com.fr3ts0n.ecu.gui.androbd;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Before;
+import org.junit.Test;
+
+/**
+ * Trip start and end rules, including the two minute grace after a disconnect.
+ */
+public class TripLogicTest
+{
+	private static final long GRACE = TripLogic.END_GRACE_MS;
+
+	private TripLogic logic;
+	private long started;
+	private long ended;
+	private String endReason;
+
+	@Before
+	public void setUp()
+	{
+		logic = new TripLogic();
+		started = 0;
+		ended = 0;
+		endReason = null;
+		logic.setListener(new TripLogic.Listener()
+		{
+			@Override
+			public void onTripStarted(long timestampMs)
+			{
+				started = timestampMs;
+			}
+
+			@Override
+			public void onTripEnded(long timestampMs, String reason)
+			{
+				ended = timestampMs;
+				endReason = reason;
+			}
+		});
+	}
+
+	@Test
+	public void noTripWhileEngineIsOff()
+	{
+		logic.onRpm(0.0, 1000L);
+		logic.tick(1000L + GRACE + 1L);
+		assertFalse(logic.isRecording());
+		assertEquals(0L, started);
+	}
+
+	@Test
+	public void tripStartsWhenRpmRises()
+	{
+		logic.onRpm(0.0, 1000L);
+		logic.onRpm(820.0, 2000L);
+		assertTrue(logic.isRecording());
+		assertEquals(2000L, started);
+		assertEquals(2000L, logic.getTripStartMs());
+	}
+
+	@Test
+	public void tripEndsAfterTwoMinutesOfNoEngine()
+	{
+		logic.onRpm(820.0, 1000L);
+		logic.onRpm(0.0, 2000L);
+		logic.tick(2000L + GRACE - 1000L);
+		assertTrue(logic.isRecording());
+		logic.tick(2000L + GRACE + 1L);
+		assertFalse(logic.isRecording());
+		assertEquals(TripLogic.REASON_RPM_ZERO, endReason);
+	}
+
+	@Test
+	public void shortDisconnectDoesNotSplitTheTrip()
+	{
+		logic.onRpm(820.0, 1000L);
+		logic.onConnection(false, 2000L);
+		assertTrue(logic.isRecording());
+		logic.onConnection(true, 32000L);
+		logic.onRpm(900.0, 33000L);
+		assertTrue(logic.isRecording());
+		assertEquals(1000L, started);
+		assertEquals(0L, ended);
+	}
+
+	@Test
+	public void longDisconnectEndsTheTrip()
+	{
+		logic.onRpm(820.0, 1000L);
+		logic.onConnection(false, 2000L);
+		logic.tick(2000L + GRACE + 1L);
+		assertFalse(logic.isRecording());
+		assertEquals(TripLogic.REASON_CONNECTION_LOST, endReason);
+	}
+
+	@Test
+	public void engineRestartWithinGraceKeepsTheTrip()
+	{
+		logic.onRpm(820.0, 1000L);
+		logic.onRpm(0.0, 2000L);
+		logic.tick(2000L + GRACE - 5000L);
+		logic.onRpm(800.0, 2000L + GRACE - 4000L);
+		logic.tick(2000L + GRACE + 5000L);
+		assertTrue(logic.isRecording());
+		assertEquals(0L, ended);
+	}
+
+	@Test
+	public void newTripStartsAfterThePreviousOneEnded()
+	{
+		logic.onRpm(820.0, 1000L);
+		logic.onRpm(0.0, 2000L);
+		logic.tick(2000L + GRACE + 1L);
+		assertFalse(logic.isRecording());
+		logic.onRpm(800.0, 100000L);
+		assertTrue(logic.isRecording());
+		assertEquals(100000L, started);
+	}
+
+	@Test
+	public void stoppingByUserEndsTheTripImmediately()
+	{
+		logic.onRpm(820.0, 1000L);
+		logic.endNow(5000L, TripLogic.REASON_STOPPED_BY_USER);
+		assertFalse(logic.isRecording());
+		assertEquals(TripLogic.REASON_STOPPED_BY_USER, endReason);
+		assertEquals(5000L, ended);
+	}
+}

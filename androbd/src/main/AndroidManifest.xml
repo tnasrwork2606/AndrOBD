@@ -34,6 +34,7 @@
 
     <application
         android:allowBackup="true"
+        android:supportsRtl="true"
         android:description="@string/app_description"
         android:fullBackupContent="true"
         android:icon="@mipmap/ic_launcher"
@@ -95,6 +96,20 @@
             android:name=".PidCustomization"
             android:label="@string/customize_display"
             android:configChanges="touchscreen|orientation|screenSize" />
+        <activity
+            android:name=".TripsActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:exported="false"
+            android:label="@string/yaris_trips" />
+        <activity
+            android:name=".FuelFillActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:exported="false"
+            android:label="@string/yaris_fuel" />
+        <service
+            android:name=".TripService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"

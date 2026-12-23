@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/yaris_fill_hint" />
+
+        <EditText
+            android:id="@+id/fuel_litres"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="numberDecimal"
+            android:hint="@string/yaris_litres" />
+
+        <EditText
+            android:id="@+id/fuel_price"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="numberDecimal"
+            android:hint="@string/yaris_price_optional" />
+
+        <EditText
+            android:id="@+id/fuel_odometer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="numberDecimal"
+            android:hint="@string/yaris_odometer_optional" />
+
+        <CheckBox
+            android:id="@+id/fuel_full_tank"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/yaris_full_tank" />
+
+        <Button
+            android:id="@+id/fuel_save"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/yaris_save" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
+            android:text="@string/yaris_calibration_title"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/fuel_suggestion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp" />
+
+        <Button
+            android:id="@+id/fuel_apply"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/yaris_apply_factor" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
+            android:text="@string/yaris_fill_history"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/fuel_history"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp" />
+    </LinearLayout>
+</ScrollView>

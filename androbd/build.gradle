@@ -10,10 +10,11 @@ android {
     }
 
     defaultConfig {
+        applicationId 'com.yarismonitor.app'
         minSdk 23
         targetSdkVersion 37
-        versionCode 30002
-        versionName 'V3.0.2'
+        versionCode 1
+        versionName '1.0'
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
@@ -35,11 +36,29 @@ android {
         baseline = file("lint-baseline.xml")
     }
 
+    signingConfigs {
+        release {
+            // the key is never stored in the repository: the build reads it from
+            // the environment, and the workflow decodes it from a repository secret
+            def keystorePath = System.getenv('YARIS_KEYSTORE_PATH')
+            if (keystorePath != null && !keystorePath.isEmpty()) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            def keystorePath = System.getenv('YARIS_KEYSTORE_PATH')
+            if (keystorePath != null && !keystorePath.isEmpty()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

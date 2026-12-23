@@ -1,0 +1,212 @@
+/*
+ * Yaris Monitor - database schema
+ * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
+ */
+
+package com.fr3ts0n.ecu.gui.androbd;
+
+/**
+ * The whole schema in one place.
+ * <p>
+ * Phase 1 uses trips, readings, fuel fills and calibration. The tables for
+ * phase 2 (faults, throttle events) are created now and stay empty, so adding
+ * those screens later needs no data migration. Nothing is ever dropped.
+ */
+public final class YarisSchema
+{
+	/** schema version, raise together with a migration below */
+	public static final int VERSION = 1;
+
+	public static final String T_TRIP = "trip";
+	public static final String T_READING = "reading";
+	public static final String T_READING_MINUTE = "reading_minute";
+	public static final String T_PID_ITEM = "pid_item";
+	public static final String T_FUEL_FILL = "fuel_fill";
+	public static final String T_FUEL_CALIBRATION = "fuel_calibration";
+	public static final String T_FAULT = "fault";
+	public static final String T_FAULT_READ = "fault_read";
+	public static final String T_FAULT_WINDOW = "fault_window";
+	public static final String T_THROTTLE_EVENT = "throttle_event";
+	public static final String T_THROTTLE_PAIR = "throttle_pair";
+	public static final String T_APP_EVENT = "app_event";
+	public static final String T_META = "meta";
+
+	/** how long raw readings are kept before they are rolled up */
+	public static final long RAW_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L;
+
+	private YarisSchema()
+	{
+		// static use only
+	}
+
+	/**
+	 * @return statements which create a fresh database
+	 */
+	public static String[] createStatements()
+	{
+		return new String[]{
+			"CREATE TABLE " + T_TRIP + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "started_ms INTEGER NOT NULL,"
+				+ "ended_ms INTEGER,"
+				+ "duration_ms INTEGER,"
+				+ "distance_km REAL,"
+				+ "fuel_l_est REAL,"
+				+ "fuel_l_corr REAL,"
+				+ "avg_speed_kmh REAL,"
+				+ "max_speed_kmh REAL,"
+				+ "max_rpm REAL,"
+				+ "max_coolant_c REAL,"
+				+ "avg_l_100km REAL,"
+				+ "n_total INTEGER NOT NULL DEFAULT 0,"
+				+ "n_fast INTEGER NOT NULL DEFAULT 0,"
+				+ "n_med INTEGER NOT NULL DEFAULT 0,"
+				+ "n_slow INTEGER NOT NULL DEFAULT 0,"
+				+ "requests_per_s REAL,"
+				+ "disconnect_ms INTEGER NOT NULL DEFAULT 0,"
+				+ "protocol TEXT,"
+				+ "adapter TEXT,"
+				+ "close_reason TEXT,"
+				+ "is_demo INTEGER NOT NULL DEFAULT 0,"
+				+ "closed INTEGER NOT NULL DEFAULT 0)",
+
+			"CREATE TABLE " + T_READING + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "trip_id INTEGER NOT NULL,"
+				+ "ts_ms INTEGER NOT NULL,"
+				+ "pid INTEGER NOT NULL,"
+				+ "ofs INTEGER NOT NULL DEFAULT 0,"
+				+ "value REAL NOT NULL)",
+			"CREATE INDEX idx_reading_trip_pid_ts ON " + T_READING + " (trip_id, pid, ts_ms)",
+			"CREATE INDEX idx_reading_ts ON " + T_READING + " (ts_ms)",
+
+			"CREATE TABLE " + T_READING_MINUTE + " ("
+				+ "trip_id INTEGER NOT NULL,"
+				+ "minute_ms INTEGER NOT NULL,"
+				+ "pid INTEGER NOT NULL,"
+				+ "ofs INTEGER NOT NULL DEFAULT 0,"
+				+ "vmin REAL,"
+				+ "vavg REAL,"
+				+ "vmax REAL,"
+				+ "n INTEGER,"
+				+ "PRIMARY KEY (trip_id, minute_ms, pid, ofs))",
+
+			"CREATE TABLE " + T_PID_ITEM + " ("
+				+ "pid INTEGER NOT NULL,"
+				+ "ofs INTEGER NOT NULL DEFAULT 0,"
+				+ "mnemonic TEXT,"
+				+ "units TEXT,"
+				+ "PRIMARY KEY (pid, ofs))",
+
+			"CREATE TABLE " + T_FUEL_FILL + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "ts_ms INTEGER NOT NULL,"
+				+ "litres REAL NOT NULL,"
+				+ "full_tank INTEGER NOT NULL DEFAULT 1,"
+				+ "price_total REAL,"
+				+ "odometer_km REAL,"
+				+ "note TEXT)",
+
+			"CREATE TABLE " + T_FUEL_CALIBRATION + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "from_fill_id INTEGER,"
+				+ "to_fill_id INTEGER,"
+				+ "actual_l REAL,"
+				+ "est_l REAL,"
+				+ "factor REAL,"
+				+ "created_ms INTEGER,"
+				+ "applied_ms INTEGER)",
+
+			"CREATE TABLE " + T_FAULT + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "code TEXT NOT NULL,"
+				+ "code_type TEXT NOT NULL DEFAULT 'stored',"
+				+ "description TEXT,"
+				+ "first_seen_ms INTEGER,"
+				+ "last_seen_ms INTEGER,"
+				+ "trips_seen INTEGER NOT NULL DEFAULT 1,"
+				+ "status TEXT NOT NULL DEFAULT 'active',"
+				+ "status_ms INTEGER,"
+				+ "origin TEXT NOT NULL DEFAULT 'read',"
+				+ "UNIQUE (code, code_type))",
+
+			"CREATE TABLE " + T_FAULT_READ + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "trip_id INTEGER,"
+				+ "ts_ms INTEGER NOT NULL,"
+				+ "service INTEGER NOT NULL,"
+				+ "result TEXT NOT NULL,"
+				+ "num_codes INTEGER,"
+				+ "detail TEXT)",
+			"CREATE INDEX idx_fault_read_ts ON " + T_FAULT_READ + " (ts_ms)",
+
+			"CREATE TABLE " + T_FAULT_WINDOW + " ("
+				+ "fault_id INTEGER NOT NULL,"
+				+ "ts_ms INTEGER NOT NULL,"
+				+ "pid INTEGER NOT NULL,"
+				+ "ofs INTEGER NOT NULL DEFAULT 0,"
+				+ "value REAL NOT NULL)",
+			"CREATE INDEX idx_fault_window ON " + T_FAULT_WINDOW + " (fault_id, ts_ms)",
+
+			"CREATE TABLE " + T_THROTTLE_EVENT + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "trip_id INTEGER,"
+				+ "start_ms INTEGER,"
+				+ "end_ms INTEGER,"
+				+ "min_v REAL,"
+				+ "max_v REAL,"
+				+ "pairs INTEGER,"
+				+ "tp_avg REAL,"
+				+ "tpb_avg REAL,"
+				+ "low_limit REAL,"
+				+ "high_limit REAL)",
+
+			"CREATE TABLE " + T_THROTTLE_PAIR + " ("
+				+ "event_id INTEGER NOT NULL,"
+				+ "ts_ms INTEGER NOT NULL,"
+				+ "tp REAL,"
+				+ "tpb REAL,"
+				+ "volts REAL,"
+				+ "flagged INTEGER NOT NULL DEFAULT 0)",
+
+			"CREATE TABLE " + T_APP_EVENT + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "ts_ms INTEGER NOT NULL,"
+				+ "kind TEXT NOT NULL,"
+				+ "detail TEXT)",
+
+			"CREATE TABLE " + T_META + " ("
+				+ "k TEXT PRIMARY KEY,"
+				+ "v TEXT)"
+		};
+	}
+
+	/**
+	 * @param fromVersion version the database is currently at
+	 * @return statements which bring it to VERSION
+	 */
+	public static String[] upgradeStatements(int fromVersion)
+	{
+		StringBuilder statements = new StringBuilder();
+		int version = fromVersion;
+		// migrations are added here as (version, statements) pairs, never edited
+		if (version < 1)
+		{
+			version = 1;
+		}
+		// no migration yet, VERSION 1 is the first schema
+		if (statements.length() == 0)
+		{
+			return new String[0];
+		}
+		return statements.toString().split("\n");
+	}
+
+	/** table names in schema order, used by the migration test */
+	public static String[] tables()
+	{
+		return new String[]{T_TRIP, T_READING, T_READING_MINUTE, T_PID_ITEM, T_FUEL_FILL,
+			T_FUEL_CALIBRATION, T_FAULT, T_FAULT_READ, T_FAULT_WINDOW, T_THROTTLE_EVENT,
+			T_THROTTLE_PAIR, T_APP_EVENT, T_META};
+	}
+}

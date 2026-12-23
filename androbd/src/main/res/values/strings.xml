@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--  AndrOBD -->
-    <string name="app_name" translatable="false">AndrOBD</string>
+    <string name="app_name" translatable="false">Yaris Monitor</string>
     <string name="copyright_fr3ts0n" translatable="false">© 2015-2026 fr3ts0n</string>
     <string name="translation_credits">Translation by fr3ts0n</string>
     <string name="app_description">Android OBD vehicle diagnostics app for ELM327 Bluetooth adapter</string>
@@ -375,4 +375,44 @@ period of time while the ECU recalibrates itself.
         <item>fr</item>
         <item>es</item>
     </string-array>
+
+    <!-- Yaris Monitor -->
+    <string name="yaris_trips">Trips</string>
+    <string name="yaris_fuel">Fuel fill</string>
+    <string name="yaris_notif_title">Yaris Monitor</string>
+    <string name="yaris_notif_channel">Trip recording</string>
+    <string name="yaris_notif_channel_description">Shown while a trip is being recorded</string>
+    <string name="yaris_notif_recording">Recording trip</string>
+    <string name="yaris_notif_waiting">Waiting for the engine</string>
+    <string name="yaris_notif_disconnected">Adapter disconnected</string>
+    <string name="yaris_notif_stop">Stop recording</string>
+    <string name="yaris_duration">Duration</string>
+    <string name="yaris_distance">Distance</string>
+    <string name="yaris_speed">Speed avg / max</string>
+    <string name="yaris_max_rpm">Max RPM</string>
+    <string name="yaris_max_coolant">Max coolant</string>
+    <string name="yaris_fuel_est">Estimated fuel</string>
+    <string name="yaris_consumption">Average use</string>
+    <string name="yaris_estimated">Estimated</string>
+    <string name="yaris_no_data">No data</string>
+    <string name="yaris_empty_trips">No trips recorded yet</string>
+    <string name="yaris_fill_hint">Record a fill up after filling the tank, so the estimate can be compared with what the car really used.</string>
+    <string name="yaris_litres">Litres</string>
+    <string name="yaris_price_optional">Total price (optional)</string>
+    <string name="yaris_odometer_optional">Odometer km (optional)</string>
+    <string name="yaris_full_tank">Filled to full</string>
+    <string name="yaris_save">Save</string>
+    <string name="yaris_calibration_title">Fuel calibration</string>
+    <string name="yaris_apply_factor">Apply correction factor</string>
+    <string name="yaris_fill_history">Recent fill ups</string>
+    <string name="yaris_enter_litres">Enter the number of litres</string>
+    <string name="yaris_fill_saved">Fill up saved</string>
+    <string name="yaris_factor_applied">Correction factor applied</string>
+    <string name="yaris_calibration_need_two_tanks">Two full tanks are needed before a factor can be calculated.</string>
+    <string name="yaris_calibration_actual">Actually filled between the two tanks</string>
+    <string name="yaris_calibration_estimated">Estimated</string>
+    <string name="yaris_calibration_factor">Suggested factor</string>
+    <string name="yaris_calibration_no_factor">The numbers are too far apart for a factor</string>
+    <string name="yaris_calibration_missing_trips">Trips are missing, so the estimate is lower than reality</string>
+    <string name="yaris_calibration_current">Factor in use</string>
 </resources>

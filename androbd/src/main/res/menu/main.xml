@@ -42,6 +42,16 @@
         android:icon="@drawable/ic_daynight"
         android:title="@string/day_night_mode" />
 
+    <!-- Yaris Monitor screens -->
+    <item
+        android:id="@+id/yaris_trips"
+        android:icon="@android:drawable/ic_menu_recent_history"
+        android:title="@string/yaris_trips" />
+    <item
+        android:id="@+id/yaris_fuel"
+        android:icon="@android:drawable/ic_menu_add"
+        android:title="@string/yaris_fuel" />
+
     <!-- Configuration and Management -->
     <item
         android:id="@+id/settings"

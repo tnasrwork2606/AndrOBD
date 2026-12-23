@@ -1,0 +1,138 @@
+/*
+ * Yaris Monitor - trips list adapter
+ * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
+ */
+
+package com.fr3ts0n.ecu.gui.androbd;
+
+import android.content.Context;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.TextView;
+
+import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Shows one recorded trip per row: date, duration, distance, speeds, RPM,
+ * coolant, estimated fuel and average consumption. A value that was never
+ * received is shown as No data, never as zero.
+ */
+public class TripListAdapter extends BaseAdapter
+{
+	private final Context context;
+	private final List<TripStore.TripRow> rows = new ArrayList<TripStore.TripRow>();
+	private final DateFormat dateFormat;
+
+	public TripListAdapter(Context context)
+	{
+		this.context = context;
+		this.dateFormat = android.text.format.DateFormat.getMediumDateFormat(context);
+	}
+
+	public void setRows(List<TripStore.TripRow> newRows)
+	{
+		rows.clear();
+		if (newRows != null)
+		{
+			rows.addAll(newRows);
+		}
+		notifyDataSetChanged();
+	}
+
+	@Override
+	public int getCount()
+	{
+		return rows.size();
+	}
+
+	@Override
+	public Object getItem(int position)
+	{
+		return rows.get(position);
+	}
+
+	@Override
+	public long getItemId(int position)
+	{
+		return rows.get(position).id;
+	}
+
+	@Override
+	public View getView(int position, View convertView, ViewGroup parent)
+	{
+		View view = convertView;
+		if (view == null)
+		{
+			view = LayoutInflater.from(context).inflate(R.layout.row_trip, parent, false);
+		}
+		TripStore.TripRow row = rows.get(position);
+
+		setText(view, R.id.trip_date, dateFormat.format(new Date(row.startedMs)) + "  "
+			+ android.text.format.DateFormat.format("HH:mm", row.startedMs));
+
+		setText(view, R.id.trip_duration, context.getString(R.string.yaris_duration) + ": "
+			+ formatDuration(row.durationMs));
+		setText(view, R.id.trip_distance, context.getString(R.string.yaris_distance) + ": "
+			+ format(row.distanceKm, "%.1f", " km"));
+		setText(view, R.id.trip_speed, context.getString(R.string.yaris_speed) + ": "
+			+ format(row.avgSpeedKmh, "%.0f", " km/h")
+			+ " / " + format(row.maxSpeedKmh, "%.0f", " km/h"));
+		setText(view, R.id.trip_rpm, context.getString(R.string.yaris_max_rpm) + ": "
+			+ format(row.maxRpm, "%.0f", " rpm"));
+		setText(view, R.id.trip_coolant, context.getString(R.string.yaris_max_coolant) + ": "
+			+ format(row.maxCoolantC, "%.0f", " C"));
+		setText(view, R.id.trip_fuel, context.getString(R.string.yaris_fuel_est) + ": "
+			+ format(row.fuelLitres, "%.2f", " L"));
+		setText(view, R.id.trip_consumption, context.getString(R.string.yaris_consumption) + ": "
+			+ format(row.avgLitresPer100Km, "%.1f", " L/100km"));
+
+		StringBuilder detail = new StringBuilder();
+		detail.append(context.getString(R.string.yaris_estimated));
+		if (row.protocol != null && row.protocol.length() > 0)
+		{
+			detail.append(" | ").append(row.protocol);
+		}
+		if (!Double.isNaN(row.requestsPerSecond))
+		{
+			detail.append(String.format(Locale.getDefault(), " | %.1f/s", Double.valueOf(row.requestsPerSecond)));
+		}
+		setText(view, R.id.trip_detail, detail.toString());
+		return view;
+	}
+
+	private void setText(View root, int id, String text)
+	{
+		TextView view = (TextView) root.findViewById(id);
+		if (view != null)
+		{
+			view.setText(text);
+		}
+	}
+
+	private String format(double value, String pattern, String unit)
+	{
+		if (Double.isNaN(value))
+		{
+			return context.getString(R.string.yaris_no_data);
+		}
+		return String.format(Locale.getDefault(), pattern, Double.valueOf(value)) + unit;
+	}
+
+	private String formatDuration(long durationMs)
+	{
+		long minutes = durationMs / 60000L;
+		long hours = minutes / 60L;
+		long rest = minutes % 60L;
+		if (hours > 0)
+		{
+			return String.format(Locale.getDefault(), "%d:%02d", Long.valueOf(hours), Long.valueOf(rest));
+		}
+		return String.format(Locale.getDefault(), "%d min", Long.valueOf(minutes));
+	}
+}
