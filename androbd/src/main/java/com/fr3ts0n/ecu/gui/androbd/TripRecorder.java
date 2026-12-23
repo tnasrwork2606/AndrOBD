@@ -248,6 +248,18 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		}
 	}
 
+	/**
+	 * Another OBD service took the adapter, or gave it back. Called on the service
+	 * thread; the trip is kept and the paused time is not counted.
+	 *
+	 * @param paused true while another service is being read
+	 * @param timestampMs time of the change
+	 */
+	public void setPaused(boolean paused, long timestampMs)
+	{
+		logic.setPaused(paused, timestampMs);
+	}
+
 	/** report a change of the adapter connection, called on the service thread */
 	public void onConnection(boolean connected, long timestampMs)
 	{

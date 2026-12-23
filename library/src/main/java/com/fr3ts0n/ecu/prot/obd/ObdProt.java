@@ -536,6 +536,22 @@ public class ObdProt extends ProtoHeader
     }
 
     /**
+     * The PID codes currently fixed, so a caller can extend the list without
+     * losing what the user picked.
+     *
+     * @return the fixed PID codes, empty when the whole supported list is polled
+     */
+    public static synchronized int[] getFixedPidCodes()
+    {
+        int[] codes = new int[fixedPids.size()];
+        for (int i = 0; i < codes.length; i++)
+        {
+            codes[i] = fixedPids.get(i).intValue();
+        }
+        return codes;
+    }
+
+    /**
      * get the next available supported PID
      * @return next available supported PID
      */

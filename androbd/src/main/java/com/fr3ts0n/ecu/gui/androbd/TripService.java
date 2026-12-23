@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat;
 
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.PollPlanner;
+import com.fr3ts0n.ecu.prot.obd.ObdProt;
 
 /**
  * Keeps the adapter connection and the trip recording alive while another app
@@ -467,6 +468,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		PollPlanner.reset();
 		PollPlanner.setEnabled(true);
+		// a chart or dashboard selection must not take the trip readings away
+		int[] fixed = ObdProt.getFixedPidCodes();
+		if (fixed.length > 0)
+		{
+			ObdProt.setFixedPid(TripPids.merge(fixed));
+		}
 	}
 
 	/** back to the original round robin order, including after an error */
@@ -668,11 +675,41 @@ public class TripService extends Service implements TripRecorder.EndListener
 			return;
 		}
 		recorder.setProtocolName(CommService.elm.getAdapterProtocol());
+		keepLiveData(now);
 		recorder.tick(now);
 		applyPollMode(now);
 		updateWakeLock();
 		enforceServiceLimits(now);
 		updateNotification(buildStatusText(now));
+	}
+
+	/**
+	 * The recorder needs live data, and it needs it without a screen. Upstream
+	 * starts service 01 from the screen when the ECU is detected, so a recording
+	 * with the screen closed would get no readings at all.
+	 * <p>
+	 * While another service, such as fault codes, is being read the trip is only
+	 * paused: it is not a lost connection and it must not close the trip.
+	 */
+	private void keepLiveData(long now)
+	{
+		boolean connected = comm != null && comm.getState() == CommService.STATE.CONNECTED;
+		boolean ecuDetected = CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
+		int service = CommService.elm.getService();
+
+		// a different service is a pause, not the end of the trip
+		recorder.setPaused(LiveDataPolicy.isPausedByAnotherService(service), now);
+
+		if (!connected)
+		{
+			return;
+		}
+		if (LiveDataPolicy.shouldStartLiveData(connected, ecuDetected, service)
+			|| LiveDataPolicy.shouldReturnToLiveData(connected, recorder.isRecording(), service))
+		{
+			Log.i(TAG, "asking the adapter for live data");
+			CommService.elm.setService(ObdProt.OBD_SVC_DATA, false);
+		}
 	}
 
 	/**

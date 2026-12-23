@@ -55,6 +55,8 @@ public class TripLogic
 	private long disconnectedSinceMs;
 	private long lastReadingMs;
 	private double lastRpm;
+	private boolean paused;
+	private long pausedSinceMs;
 
 	public TripLogic()
 	{
@@ -151,12 +153,65 @@ public class TripLogic
 	}
 
 	/**
+	 * Reading another OBD service, such as fault codes, stops the live readings
+	 * for a moment. That is a pause, not a lost connection, so the trip must not
+	 * end because of it, and the paused time is not counted in the trip.
+	 *
+	 * @param on true when another service took over the adapter
+	 * @param timestampMs time of the change
+	 */
+	public void setPaused(boolean on, long timestampMs)
+	{
+		if (on == paused)
+		{
+			return;
+		}
+		if (on)
+		{
+			paused = true;
+			pausedSinceMs = timestampMs;
+			return;
+		}
+		// resume: move every deadline forward by the time spent paused
+		long pausedFor = Math.max(0L, timestampMs - pausedSinceMs);
+		if (lastEngineOnMs > 0L)
+		{
+			lastEngineOnMs += pausedFor;
+		}
+		if (disconnectedSinceMs > 0L)
+		{
+			disconnectedSinceMs += pausedFor;
+		}
+		if (lastReadingMs > 0L)
+		{
+			lastReadingMs += pausedFor;
+		}
+		if (tripStartMs > 0L)
+		{
+			tripStartMs += pausedFor;
+		}
+		paused = false;
+		pausedSinceMs = 0L;
+	}
+
+	/** true while another service is being read */
+	public boolean isPaused()
+	{
+		return paused;
+	}
+
+	/**
 	 * advance the clock, call about once per second
 	 *
 	 * @param now current time
 	 */
 	public void tick(long now)
 	{
+		if (paused)
+		{
+			// another service is reading: no end rules while it runs
+			return;
+		}
 		if (state == State.RUNNING)
 		{
 			if (now - lastEngineOnMs > graceMs)
@@ -198,6 +253,8 @@ public class TripLogic
 		lastEngineOnMs = 0;
 		disconnectedSinceMs = 0;
 		lastReadingMs = 0;
+		paused = false;
+		pausedSinceMs = 0L;
 	}
 
 	private void end(long timestampMs, String reason)

@@ -146,6 +146,40 @@ public class TripLogicTest
 		assertEquals(TripLogic.REASON_CONNECTION_LOST, endReason);
 	}
 
+	/** reading fault codes pauses the readings: it must not close the trip */
+	@Test
+	public void anotherServicePausesTheTripInsteadOfEndingIt()
+	{
+		logic.onRpm(900.0, 1000L);
+		logic.onRpm(850.0, 600000L);
+		// fault codes are read from second 601 and take three minutes
+		logic.setPaused(true, 601000L);
+		for (long t = 601000L; t <= 781000L; t += 1000L)
+		{
+			logic.tick(t);
+		}
+		assertTrue(logic.isRecording());
+		assertEquals(0L, ended);
+		// live data comes back and the engine is off: the grace starts from there
+		logic.setPaused(false, 781000L);
+		logic.tick(781000L + GRACE + 1000L);
+		assertFalse(logic.isRecording());
+		// the end time is the last engine-on reading, moved past the pause
+		assertEquals(600000L + 180000L, ended);
+	}
+
+	@Test
+	public void thePausedTimeIsNotCountedInTheTrip()
+	{
+		logic.onRpm(900.0, 1000L);
+		logic.onRpm(900.0, 60000L);
+		long startedAt = logic.getTripStartMs();
+		logic.setPaused(true, 61000L);
+		logic.setPaused(false, 121000L);
+		assertEquals(startedAt + 60000L, logic.getTripStartMs());
+		assertTrue(logic.isRecording());
+	}
+
 	@Test
 	public void stoppingByUserEndsTheTripImmediately()
 	{

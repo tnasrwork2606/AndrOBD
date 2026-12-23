@@ -540,6 +540,12 @@ public class MainActivity extends PluginManager
             pids[i++] = pidNum;
         }
         Arrays.sort(pids);
+        // while a trip is being recorded the trip readings stay in the list, so a
+        // chart or dashboard selection cannot stop them
+        if (TripService.isRecording())
+        {
+            pids = TripPids.merge(pids);
+        }
         // set protocol fixed PIDs
         ObdProt.setFixedPid(pids);
     }
