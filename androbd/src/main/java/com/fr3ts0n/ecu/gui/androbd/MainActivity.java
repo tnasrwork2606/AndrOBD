@@ -122,6 +122,11 @@ public class MainActivity extends PluginManager
      * Message types sent from the BluetoothChatService Handler
      */
     public static final int MESSAGE_STATE_CHANGE = 1;
+    /**
+     * a state sent only so a screen that just attached can show it. It is not a
+     * connection event: it must never set the adapter up or stop Demo mode.
+     */
+    public static final int MESSAGE_STATE_DISPLAY = 21;
     public static final int MESSAGE_FILE_READ = 2;
     public static final int MESSAGE_DEVICE_NAME = 4;
     public static final int MESSAGE_TOAST = 5;
@@ -319,6 +324,21 @@ public class MainActivity extends PluginManager
 
                 switch (msg.what)
                 {
+                    case MESSAGE_STATE_DISPLAY:
+                        switch ((CommService.STATE) msg.obj)
+                        {
+                            case CONNECTED:
+                                setStatus(getString(R.string.title_connected_to, mConnectedDeviceName));
+                                break;
+                            case CONNECTING:
+                                setStatus(R.string.title_connecting);
+                                break;
+                            default:
+                                setStatus(R.string.DISCONNECTED);
+                                break;
+                        }
+                        break;
+
                     case MESSAGE_STATE_CHANGE:
                         // log trace message for received handler notification event
                         log.log(Level.FINEST, String.format("State change: %s", msg.toString()));
@@ -2607,8 +2627,13 @@ public class MainActivity extends PluginManager
         setMenuItemEnable(R.id.obd_services, true);
         // display connection status
         setStatus(getString(R.string.title_connected_to, mConnectedDeviceName));
-        // send RESET to Elm adapter
-        CommService.elm.reset();
+        // the running service sets the adapter up for every new connection, with
+        // or without a screen; only a connection made without the service needs
+        // the reset here
+        if (!TripService.isRunning())
+        {
+            CommService.elm.reset();
+        }
     }
 
     /**

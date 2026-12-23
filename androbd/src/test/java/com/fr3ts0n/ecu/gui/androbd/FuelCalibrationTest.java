@@ -78,6 +78,32 @@ public class FuelCalibrationTest
 		assertEquals(500.0, FuelCalibration.odometerDelta(fills, 1000L, 4000L), 0.0001);
 	}
 
+	/**
+	 * The way the app reads it: the fills between the last two full tanks,
+	 * selected by the same rule the database query uses, then the odometer
+	 * difference and the litres. The earlier full tank is in the list for its
+	 * odometer only.
+	 */
+	@Test
+	public void theAppSelectionWarnsWhenTripsAreMissing()
+	{
+		java.util.List<FuelFill> all = new java.util.ArrayList<FuelFill>();
+		all.add(new FuelFill(500L, 30.0, true, 49400.0));   // older tank, outside
+		all.add(new FuelFill(1000L, 40.0, true, 50000.0));  // earlier full tank
+		all.add(new FuelFill(2000L, 10.0, false, Double.NaN));
+		all.add(new FuelFill(4000L, 35.0, true, 50500.0));  // later full tank
+		all.add(new FuelFill(5000L, 20.0, false, Double.NaN)); // after the later tank
+
+		java.util.List<FuelFill> selected = FuelCalibration.selectBetween(all, 1000L, 4000L);
+		assertEquals(3, selected.size());
+		assertEquals(500.0, FuelCalibration.odometerDelta(selected, 1000L, 4000L), 0.0001);
+		// the litres of the earlier tank belong to the distance before it
+		assertEquals(45.0, FuelCalibration.actualLitresBetween(selected, 1000L, 4000L), 0.0001);
+		// 100 km recorded against 500 km on the odometer
+		assertTrue(FuelCalibration.tripsMayBeMissing(45.0, 100.0, 3,
+			FuelCalibration.odometerDelta(selected, 1000L, 4000L)));
+	}
+
 	@Test
 	public void withoutOdometerReadingsThereIsNoDifference()
 	{

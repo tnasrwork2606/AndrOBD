@@ -197,7 +197,8 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 					Object mnemonic = item.pv.get(EcuDataPv.FID_MNEMONIC);
 					Object units = item.pv.get(EcuDataPv.FIELDS[EcuDataPv.FID_UNITS]);
 					newItem.mnemonic = (mnemonic == null) ? null : String.valueOf(mnemonic);
-					newItem.units = (units == null) ? null : String.valueOf(units);
+					newItem.units = (units == null) ? null
+						: UnitNormalizer.metricUnits(pid, String.valueOf(units), imperialUnits);
 					newItems.add(newItem);
 				}
 			}

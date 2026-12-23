@@ -138,6 +138,7 @@ public class TripStore
 		db();
 		closeInterruptedTrips();
 		rollUpAndPrune();
+		restoreClosedThrottle();
 	}
 
 	public synchronized void close()
@@ -178,7 +179,8 @@ public class TripStore
 		disconnectedSinceMs = -1L;
 		disconnectTotalMs = 0L;
 		measuredRate = 0.0;
-		fuelCut.reset();
+		// the closed throttle position belongs to the car, not to the trip
+		fuelCut.resetForTrip();
 		protocolName = protocol;
 		adapterName = adapter;
 
@@ -245,7 +247,7 @@ public class TripStore
 				}
 				lastSpeedTs = timestampMs;
 				lastSpeedKmh = value;
-				fuelCut.onThrottle(lastTp, value);
+				fuelCut.onThrottle(lastTp, value, lastRpmValue);
 				if (value > maxSpeedKmh)
 				{
 					maxSpeedKmh = value;
@@ -286,7 +288,7 @@ public class TripStore
 
 			case PID_TP:
 				lastTp = value;
-				fuelCut.onThrottle(value, lastSpeedKmh);
+				fuelCut.onThrottle(value, lastSpeedKmh, lastRpmValue);
 				break;
 
 			case PID_RELATIVE_TP:
@@ -396,6 +398,7 @@ public class TripStore
 		{
 			database.endTransaction();
 		}
+		persistClosedThrottle();
 		Log.i(TAG, "trip closed: " + tripId + " (" + reason + ")");
 		tripId = -1L;
 	}
@@ -634,6 +637,69 @@ public class TripStore
 		return result;
 	}
 
+	/** key of the closed throttle position learned on this car */
+	public static final String META_CLOSED_THROTTLE = "closed_throttle_pct";
+
+	/**
+	 * @param key meta key
+	 * @return the stored value, or null
+	 */
+	public synchronized String getMeta(String key)
+	{
+		Cursor cursor = db().rawQuery(
+			"SELECT v FROM " + YarisSchema.T_META + " WHERE k = ?",
+			new String[]{key});
+		try
+		{
+			return cursor.moveToFirst() ? cursor.getString(0) : null;
+		}
+		finally
+		{
+			cursor.close();
+		}
+	}
+
+	/**
+	 * @param key meta key
+	 * @param value value to keep
+	 */
+	public synchronized void setMeta(String key, String value)
+	{
+		ContentValues values = new ContentValues();
+		values.put("k", key);
+		values.put("v", value);
+		db().insertWithOnConflict(YarisSchema.T_META, null, values,
+			SQLiteDatabase.CONFLICT_REPLACE);
+	}
+
+	/** keep the learned closed throttle position for the next run */
+	private void persistClosedThrottle()
+	{
+		double closed = fuelCut.getClosedThrottlePct();
+		if (!Double.isNaN(closed))
+		{
+			setMeta(META_CLOSED_THROTTLE, String.valueOf(closed));
+		}
+	}
+
+	/** take the closed throttle position of an earlier run back */
+	private void restoreClosedThrottle()
+	{
+		String stored = getMeta(META_CLOSED_THROTTLE);
+		if (stored == null)
+		{
+			return;
+		}
+		try
+		{
+			fuelCut.restoreClosed(Double.parseDouble(stored));
+		}
+		catch (NumberFormatException ignored)
+		{
+			// a damaged value is simply learned again
+		}
+	}
+
 	/**
 	 * compare the fuel actually put in between the last two full tanks with
 	 * what the app estimated for the same trips
@@ -670,7 +736,7 @@ public class TripStore
 		List<FuelFill> fillsBetween = new ArrayList<FuelFill>();
 		Cursor fills = database.rawQuery(
 			"SELECT ts_ms, litres, full_tank, odometer_km FROM " + YarisSchema.T_FUEL_FILL
-				+ " WHERE ts_ms > ? AND ts_ms <= ?",
+				+ " WHERE ts_ms >= ? AND ts_ms <= ?",
 			new String[]{String.valueOf(from), String.valueOf(to)});
 		try
 		{
@@ -688,6 +754,9 @@ public class TripStore
 		{
 			fills.close();
 		}
+		// the earlier full tank is in the list for its odometer reading only; its
+		// litres belong to the distance before it, so they are not counted
+		fillsBetween = FuelCalibration.selectBetween(fillsBetween, from, to);
 		suggestion.actualLitres = FuelCalibration.actualLitresBetween(fillsBetween, from, to);
 		suggestion.odometerDeltaKm = FuelCalibration.odometerDelta(fillsBetween, from, to);
 

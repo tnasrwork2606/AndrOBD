@@ -78,6 +78,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private Intent lastRequest;
 	private long connectedSinceMs = -1L;
 	private PowerManager.WakeLock wakeLock;
+	/** the link state the service saw last, for the setup decision */
+	private LinkPolicy.Link lastLink = LinkPolicy.Link.OFFLINE;
 
 	private final ReconnectPolicy reconnectPolicy = new ReconnectPolicy();
 	private final SlowModePolicy slowModePolicy = new SlowModePolicy();
@@ -381,7 +383,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 						return;
 					}
 					BluetoothDevice device;
-					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 					{
 						device = adapter.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_PUBLIC);
 					}
@@ -421,6 +423,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a real connection must be closed before demo data is recorded
 		stopConnection();
 		demoMode = true;
+		// nothing of the previous link may be reused by a later reconnect
+		lastRequest = null;
+		reconnectPolicy.reset();
+		lastLink = LinkPolicy.Link.CONNECTED;
 		CommService.medium = CommService.MEDIUM.DEMO;
 		connectedSinceMs = System.currentTimeMillis();
 		ensureRecorder(true);
@@ -541,6 +547,16 @@ public class TripService extends Service implements TripRecorder.EndListener
 		{
 			final CommService.STATE state = (CommService.STATE) msg.obj;
 			final boolean connected = state == CommService.STATE.CONNECTED;
+			final LinkPolicy.Link nextLink = linkOf(state);
+			// the adapter is set up by the service, so it also happens when no
+			// screen is open; a reattached screen is not a new connection
+			final boolean setUpAdapter = LinkPolicy.needsAdapterSetup(false, lastLink, nextLink);
+			lastLink = nextLink;
+			if (setUpAdapter)
+			{
+				Log.i(TAG, "new connection, setting the adapter up");
+				CommService.elm.reset();
+			}
 			if (connected)
 			{
 				connectedSinceMs = System.currentTimeMillis();
@@ -590,6 +606,34 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 	}
 
+	/** the plain link state of a protocol state */
+	private static LinkPolicy.Link linkOf(CommService.STATE state)
+	{
+		if (state == CommService.STATE.CONNECTED)
+		{
+			return LinkPolicy.Link.CONNECTED;
+		}
+		if (state == CommService.STATE.CONNECTING)
+		{
+			return LinkPolicy.Link.CONNECTING;
+		}
+		return LinkPolicy.Link.OFFLINE;
+	}
+
+	/** the protocol state of a plain link state */
+	private static CommService.STATE commStateOf(LinkPolicy.Link link)
+	{
+		switch (link)
+		{
+			case CONNECTED:
+				return CommService.STATE.CONNECTED;
+			case CONNECTING:
+				return CommService.STATE.CONNECTING;
+			default:
+				return CommService.STATE.OFFLINE;
+		}
+	}
+
 	private void sendStateToUi()
 	{
 		Handler ui = uiHandler;
@@ -597,8 +641,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 		{
 			return;
 		}
-		CommService.STATE state = (comm == null) ? CommService.STATE.OFFLINE : comm.getState();
-		Message msg = ui.obtainMessage(MainActivity.MESSAGE_STATE_CHANGE, state);
+		LinkPolicy.Link link = (comm == null) ? lastLink : linkOf(comm.getState());
+		// demo mode has no comm object but it is running: never show it offline
+		LinkPolicy.Link shown = LinkPolicy.stateToShow(demoMode, link);
+		Message msg = ui.obtainMessage(MainActivity.MESSAGE_STATE_DISPLAY, commStateOf(shown));
 		ui.sendMessage(msg);
 	}
 
@@ -696,7 +742,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (recording)
 		{
 			// keep the trip alive: try the adapter again during the grace period
-			if (reconnectPolicy.shouldRetry(true, connected, connecting, now))
+			if (LinkPolicy.reconnectAllowed(demoMode, true, linkOf(state))
+				&& reconnectPolicy.shouldRetry(true, connected, connecting, now))
 			{
 				reconnectPolicy.onAttempt(now);
 				retryConnection();

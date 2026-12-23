@@ -79,6 +79,34 @@ public final class FuelCalibration
 	}
 
 	/**
+	 * The fills that lie between two full tanks, both ends included. This is the
+	 * selection the app uses before it sums litres or reads odometers, so a test
+	 * can feed it the same rows the database returns.
+	 *
+	 * @param fills all fills, any order
+	 * @param fromTs timestamp of the earlier full tank
+	 * @param toTs timestamp of the later full tank
+	 * @return the fills from the earlier tank up to and including the later one
+	 */
+	public static java.util.List<FuelFill> selectBetween(java.util.List<FuelFill> fills,
+	                                                     long fromTs, long toTs)
+	{
+		java.util.List<FuelFill> selected = new java.util.ArrayList<FuelFill>();
+		if (fills == null)
+		{
+			return selected;
+		}
+		for (FuelFill fill : fills)
+		{
+			if (fill != null && fill.tsMs >= fromTs && fill.tsMs <= toTs)
+			{
+				selected.add(fill);
+			}
+		}
+		return selected;
+	}
+
+	/**
 	 * Distance covered between two full tanks according to the odometer, when
 	 * both tanks have one.
 	 *
