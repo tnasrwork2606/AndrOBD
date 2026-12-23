@@ -36,6 +36,17 @@ public final class ServiceSupervisor
 	private long sinceMs = -1L;
 	/** a service whose reading is over: it never pauses the trip a second time */
 	private int settledService = -1;
+	/** the adapter setup finished and found the ECU during this connection */
+	private boolean adapterSetUp;
+
+	/**
+	 * Forget the adapter setup, for a disconnect or a new connection. The status
+	 * of the protocol is momentary, so the setup is remembered until here.
+	 */
+	public void resetAdapter()
+	{
+		adapterSetUp = false;
+	}
 
 	/**
 	 * @param currentService the service the protocol is running now
@@ -50,6 +61,15 @@ public final class ServiceSupervisor
 	public Step update(int currentService, boolean queueEmpty, boolean answerComplete,
 	                   boolean adapterReady, boolean linkUp, boolean tripOpen, long now)
 	{
+		if (!linkUp)
+		{
+			// nothing is connected: the next connection sets the adapter up again
+			adapterSetUp = false;
+		}
+		else if (adapterReady)
+		{
+			adapterSetUp = true;
+		}
 		if (currentService != service)
 		{
 			// another service: its own time starts here, and a finished reading of
@@ -65,7 +85,8 @@ public final class ServiceSupervisor
 		{
 			// nothing is reading: no pause, and live data starts as soon as the
 			// adapter is ready for it
-			boolean start = adapterReady && linkUp && currentService != LiveDataPolicy.SERVICE_DATA;
+			boolean start = adapterSetUp && linkUp
+				&& currentService != LiveDataPolicy.SERVICE_DATA;
 			return start ? new Step(false, true) : IDLE;
 		}
 
@@ -79,7 +100,7 @@ public final class ServiceSupervisor
 		boolean pause = !finished
 			&& currentService != settledService
 			&& running < LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
-		boolean start = finished && adapterReady && linkUp;
+		boolean start = finished && adapterSetUp && linkUp;
 		if (!pause && !start)
 		{
 			return IDLE;

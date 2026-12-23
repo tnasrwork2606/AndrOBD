@@ -328,7 +328,7 @@ public class MainActivity extends PluginManager
                         switch ((CommService.STATE) msg.obj)
                         {
                             case CONNECTED:
-                                setStatus(getString(R.string.title_connected_to, mConnectedDeviceName));
+                                setStatus(connectionStateText());
                                 break;
                             case CONNECTING:
                                 setStatus(R.string.title_connecting);
@@ -2620,6 +2620,27 @@ public class MainActivity extends PluginManager
     }
 
     /**
+     * The status line of a connected link. Demo mode has no adapter and no name,
+     * so it says Demo; a real adapter without a name says only Connected, never
+     * "Connected null".
+     *
+     * @return the text for the status bar
+     */
+    private String connectionStateText()
+    {
+        if (getMode() == MODE.DEMO)
+        {
+            return getString(R.string.yaris_demo);
+        }
+        String name = mConnectedDeviceName;
+        if (name == null || name.trim().isEmpty())
+        {
+            return getString(R.string.yaris_connected);
+        }
+        return getString(R.string.title_connected_to, name);
+    }
+
+    /**
      * Handle bluetooth connection established ...
      */
     @SuppressLint("StringFormatInvalid")
@@ -2632,7 +2653,7 @@ public class MainActivity extends PluginManager
         
         setMenuItemEnable(R.id.obd_services, true);
         // display connection status
-        setStatus(getString(R.string.title_connected_to, mConnectedDeviceName));
+        setStatus(connectionStateText());
         // the running service sets the adapter up for every new connection, with
         // or without a screen; only a connection made without the service needs
         // the reset here

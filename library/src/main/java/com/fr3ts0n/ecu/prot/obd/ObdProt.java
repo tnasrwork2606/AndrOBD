@@ -265,10 +265,11 @@ public class ObdProt extends ProtoHeader
     public interface PidDataListener
     {
         /**
+         * @param service service which answered: 01 for live data, 02 for freeze frame
          * @param pid PID which has just been received
          * @param timestampMs time the response arrived
          */
-        void onPidData(int pid, long timestampMs);
+        void onPidData(int service, int pid, long timestampMs);
     }
 
     private static volatile PidDataListener pidDataListener = null;
@@ -699,11 +700,14 @@ public class ObdProt extends ProtoHeader
                                                             msgPid,
                                                             hexToBytes(String.valueOf(
                                                                     getPayLoad(buffer))));
-                                /* Yaris Monitor: report fresh data with its arrival time */
+                                /* Yaris Monitor: report fresh data with its arrival time and
+                                   the service it belongs to, because a freeze frame answer
+                                   is not a live reading */
                                 PidDataListener dataListener = pidDataListener;
                                 if (dataListener != null)
                                 {
-                                    dataListener.onPidData(msgPid, System.currentTimeMillis());
+                                    dataListener.onPidData(msgService, msgPid,
+                                                           System.currentTimeMillis());
                                 }
                                 /* Update expected request timestamp for PID */
                                 for( ObdPid pid : pidSupported)

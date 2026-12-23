@@ -89,27 +89,17 @@ public class TripStore
 
 	private long tripId = -1L;
 	private long startedMs;
-	private double distanceKm;
-	private double fuelLitres;
-	private double maxSpeedKmh;
-	private double maxRpm;
-	private double maxCoolantC;
+	/** the trip totals, kept in plain Java so they can be tested */
+	private final TripTotals totals = new TripTotals();
 	private long nTotal;
 	private long nFast;
 	private long nMed;
 	private long nSlow;
-	private long lastSpeedTs = -1L;
-	private double lastSpeedKmh;
-	private long lastMafTs = -1L;
-	private double lastLitresPerHour;
-	private double lastTp = Double.NaN;
-	private double lastRpmValue;
 	private long disconnectedSinceMs = -1L;
 	private long disconnectTotalMs;
 	private String protocolName;
 	private String adapterName;
 	private double measuredRate;
-	private final FuelCutDetector fuelCut = new FuelCutDetector();
 
 	public TripStore(Context context, boolean demoMode)
 	{
@@ -163,26 +153,14 @@ public class TripStore
 		flush();
 		tripId = -1L;
 		startedMs = timestampMs;
-		distanceKm = 0.0;
-		fuelLitres = 0.0;
-		maxSpeedKmh = 0.0;
-		maxRpm = 0.0;
-		maxCoolantC = 0.0;
+		totals.reset();
 		nTotal = 0;
 		nFast = 0;
 		nMed = 0;
 		nSlow = 0;
-		lastSpeedTs = -1L;
-		lastSpeedKmh = 0.0;
-		lastMafTs = -1L;
-		lastLitresPerHour = 0.0;
-		lastTp = Double.NaN;
-		lastRpmValue = 0.0;
 		disconnectedSinceMs = -1L;
 		disconnectTotalMs = 0L;
 		measuredRate = 0.0;
-		// the closed throttle position belongs to the car, not to the trip
-		fuelCut.resetForTrip();
 		protocolName = protocol;
 		adapterName = adapter;
 
@@ -239,67 +217,7 @@ public class TripStore
 				break;
 		}
 
-		switch (pid)
-		{
-			case PID_SPEED:
-				if (lastSpeedTs > 0 && timestampMs > lastSpeedTs && timestampMs - lastSpeedTs < 10000L)
-				{
-					distanceKm += FuelCalc.integratePerHour(lastSpeedKmh, value,
-						timestampMs - lastSpeedTs);
-				}
-				lastSpeedTs = timestampMs;
-				lastSpeedKmh = value;
-				fuelCut.onThrottle(lastTp, value, lastRpmValue);
-				if (value > maxSpeedKmh)
-				{
-					maxSpeedKmh = value;
-				}
-				break;
-
-			case PID_MAF:
-			{
-				double litresPerHour = FuelCalc.litresPerHour(value);
-				if (fuelCut.isFuelCut(lastSpeedKmh, lastRpmValue, timestampMs))
-				{
-					litresPerHour = 0.0;
-				}
-				if (lastMafTs > 0 && timestampMs > lastMafTs && timestampMs - lastMafTs < 10000L)
-				{
-					fuelLitres += FuelCalc.integratePerHour(lastLitresPerHour, litresPerHour,
-						timestampMs - lastMafTs);
-				}
-				lastMafTs = timestampMs;
-				lastLitresPerHour = litresPerHour;
-				break;
-			}
-
-			case PID_RPM:
-				lastRpmValue = value;
-				if (value > maxRpm)
-				{
-					maxRpm = value;
-				}
-				break;
-
-			case PID_COOLANT:
-				if (value > maxCoolantC)
-				{
-					maxCoolantC = value;
-				}
-				break;
-
-			case PID_TP:
-				lastTp = value;
-				fuelCut.onThrottle(value, lastSpeedKmh, lastRpmValue);
-				break;
-
-			case PID_RELATIVE_TP:
-				fuelCut.onRelativeThrottle(value, timestampMs);
-				break;
-
-			default:
-				break;
-		}
+		totals.add(timestampMs, pid, value);
 	}
 
 	/** remember the measured request rate for the current trip */
@@ -415,11 +333,11 @@ public class TripStore
 		ContentValues values = new ContentValues();
 		long end = (endedMs == null) ? System.currentTimeMillis() : endedMs.longValue();
 		long duration = Math.max(0L, end - startedMs);
-		values.put("distance_km", Double.valueOf(distanceKm));
-		values.put("fuel_l_est", Double.valueOf(fuelLitres));
-		values.put("max_speed_kmh", Double.valueOf(maxSpeedKmh));
-		values.put("max_rpm", Double.valueOf(maxRpm));
-		values.put("max_coolant_c", Double.valueOf(maxCoolantC));
+		values.put("distance_km", Double.valueOf(totals.getDistanceKm()));
+		values.put("fuel_l_est", Double.valueOf(totals.getFuelLitres()));
+		values.put("max_speed_kmh", Double.valueOf(totals.getMaxSpeedKmh()));
+		values.put("max_rpm", Double.valueOf(totals.getMaxRpm()));
+		values.put("max_coolant_c", Double.valueOf(totals.getMaxCoolantC()));
 		values.put("n_total", Long.valueOf(nTotal));
 		values.put("n_fast", Long.valueOf(nFast));
 		values.put("n_med", Long.valueOf(nMed));
@@ -428,8 +346,10 @@ public class TripStore
 		values.put("disconnect_ms", Long.valueOf(disconnectTotalMs));
 		if (duration > 0)
 		{
-			values.put("avg_speed_kmh", Double.valueOf(distanceKm * 3600000.0 / duration));
-			double average = FuelCalc.averageLitresPer100Km(fuelLitres, distanceKm);
+			values.put("avg_speed_kmh",
+				Double.valueOf(totals.getDistanceKm() * 3600000.0 / duration));
+			double average = FuelCalc.averageLitresPer100Km(totals.getFuelLitres(),
+				totals.getDistanceKm());
 			if (!Double.isNaN(average))
 			{
 				values.put("avg_l_100km", Double.valueOf(average));
@@ -732,7 +652,7 @@ public class TripStore
 	/** keep the learned closed throttle position for the next run */
 	private void persistClosedThrottle()
 	{
-		double closed = fuelCut.getClosedThrottlePct();
+		double closed = totals.getClosedThrottlePct();
 		if (!Double.isNaN(closed))
 		{
 			setMeta(META_CLOSED_THROTTLE, String.valueOf(closed));
@@ -749,7 +669,7 @@ public class TripStore
 		}
 		try
 		{
-			fuelCut.restoreClosed(Double.parseDouble(stored));
+			totals.restoreClosedThrottle(Double.parseDouble(stored));
 		}
 		catch (NumberFormatException ignored)
 		{

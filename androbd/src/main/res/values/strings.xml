@@ -421,6 +421,8 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_trips_demo">Trips - DEMO</string>
     <string name="yaris_fuel_demo">Fuel - DEMO</string>
     <string name="yaris_recording_now">Recording now</string>
+    <string name="yaris_demo">Demo</string>
+    <string name="yaris_connected">Connected</string>
     <string name="yaris_delete_fill">Delete this fill</string>
     <string name="yaris_delete_fill_question">Delete the fill of %.2f L from %s?</string>
     <string name="yaris_delete">Delete</string>

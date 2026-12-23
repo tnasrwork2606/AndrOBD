@@ -1,0 +1,326 @@
+package com.fr3ts0n.ecu.gui.androbd;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import com.fr3ts0n.ecu.prot.obd.ElmProt;
+import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.List;
+
+/**
+ * The whole path of a reading, driven by the real protocol class and a small
+ * fake adapter which answers the commands the protocol sends: raw answer text,
+ * reading, trip rules, distance and fuel totals.
+ * <p>
+ * Nothing here is fed by hand: the numbers come out of the conversion tables
+ * that the app uses.
+ */
+public class LiveDataPathTest
+{
+	private static final long START = 1_000_000L;
+	/** throttle position B, the second throttle reading of the spec */
+	private static final int PID_TP_B = 0x47;
+
+	private ElmProt prot;
+	private FakeAdapter adapter;
+	private ServiceSupervisor supervisor;
+	private TripLogic logic;
+	private TripTotals totals;
+	private Thread demoThread;
+	private long now;
+
+	@Before
+	public void setUp()
+	{
+		PollPlanner.setEnabled(false);
+		ObdProt.setPidDataListener(null);
+		prot = new ElmProt();
+		prot.reset();
+		adapter = new FakeAdapter(prot);
+		supervisor = new ServiceSupervisor();
+		logic = new TripLogic();
+		totals = new TripTotals();
+		now = START;
+		// the same chain the recorder runs: answer -> reading -> trip and totals
+		ObdProt.setPidDataListener(new ObdProt.PidDataListener()
+		{
+			@Override
+			public void onPidData(int service, int pid, long timestampMs)
+			{
+				for (ReadingExtractor.Reading reading
+					: ReadingExtractor.extract(service, pid, false))
+				{
+					if (reading.pid == TripStore.PID_RPM)
+					{
+						logic.onRpm(reading.metricValue, timestampMs);
+					}
+					logic.onReading(timestampMs);
+					totals.add(timestampMs, reading.pid, reading.metricValue);
+				}
+			}
+		});
+	}
+
+	@After
+	public void detach() throws Exception
+	{
+		ElmProt.runDemo = false;
+		if (demoThread != null)
+		{
+			// the demo thread must be gone before the next test reads the values
+			demoThread.join(5000L);
+			demoThread = null;
+		}
+		ObdProt.setPidDataListener(null);
+	}
+
+	/** the adapter setup, as the app does it when a connection opens */
+	private void connect()
+	{
+		adapter.clear();
+		prot.sendCommand(ElmProt.CMD.RESET, 0);
+		adapter.pump(40);
+		assertEquals("the setup finished and the ECU was found",
+			ElmProt.STAT.ECU_DETECTED, prot.getStatus());
+	}
+
+	/** ask one PID and answer it, then answer the follow up request */
+	private void ask(String command, String answer)
+	{
+		adapter.clear();
+		adapter.answer(command, answer);
+		prot.sendTelegram(command.toCharArray());
+		adapter.pump(3);
+	}
+
+	private double value(int pid)
+	{
+		List<ReadingExtractor.Reading> readings =
+			ReadingExtractor.extract(ObdProt.OBD_SVC_DATA, pid, false);
+		assertFalse("no reading for PID " + Integer.toHexString(pid), readings.isEmpty());
+		return readings.get(0).metricValue;
+	}
+
+	@Test
+	public void theSetupReachesTheEcuDetectedState()
+	{
+		connect();
+		assertEquals(ElmProt.STAT.ECU_DETECTED, prot.getStatus());
+	}
+
+	@Test
+	public void theAnswersBecomeTheValuesTheSpecLists()
+	{
+		connect();
+		ask("010C", "410C1B5C");
+		assertEquals(1751.0, value(TripStore.PID_RPM), 0.5);
+
+		ask("010D", "410D40");
+		assertEquals(64.0, value(TripStore.PID_SPEED), 0.01);
+
+		ask("0110", "41100226");
+		assertEquals(5.50, value(TripStore.PID_MAF), 0.005);
+
+		ask("0111", "41113F");
+		assertEquals(24.7, value(TripStore.PID_TP), 0.05);
+
+		ask("0147", "414782");
+		assertEquals(51.0, value(PID_TP_B), 0.05);
+	}
+
+	@Test
+	public void anRpmAnswerStartsTheTrip()
+	{
+		connect();
+		ask("010C", "410C1B5C");
+		assertTrue("the trip started from the answer alone", logic.isRecording());
+	}
+
+	@Test
+	public void tenMinutesAtSixtyFourGiveTheDistanceAndFuel()
+	{
+		connect();
+		// the clock is simulated so that ten minutes fit in a test; every value
+		// still comes out of a real answer of the protocol
+		ObdProt.setPidDataListener(null);
+		for (int second = 0; second <= 600; second++)
+		{
+			long ts = START + second * 1000L;
+			ask("010D", "410D40");
+			ask("0110", "41100226");
+			ask("0111", "41113F");
+			ask("0147", "414782");
+			ask("010C", "410C1B5C");
+			totals.add(ts, TripStore.PID_SPEED, value(TripStore.PID_SPEED));
+			totals.add(ts, TripStore.PID_MAF, value(TripStore.PID_MAF));
+			totals.add(ts, TripStore.PID_TP, value(TripStore.PID_TP));
+			totals.add(ts, PID_TP_B, value(PID_TP_B));
+			totals.add(ts, TripStore.PID_RPM, value(TripStore.PID_RPM));
+			logic.onRpm(value(TripStore.PID_RPM), ts);
+		}
+		assertTrue(logic.isRecording());
+		assertEquals("10 minutes at 64 km/h", 10.67, totals.getDistanceKm(), 0.1);
+		assertEquals("and 5.50 g/s of air", 0.30, totals.getFuelLitres(), 0.02);
+	}
+
+	@Test
+	public void aFreezeFrameAnswerIsNoReadingAndStartsNoTrip()
+	{
+		connect();
+		adapter.clear();
+		// service 02 is a freeze frame, even with an RPM looking answer
+		prot.sendTelegram("020C1B5C".toCharArray());
+		adapter.pump(3);
+
+		assertTrue("no live reading comes out of it",
+			ReadingExtractor.extract(ObdProt.OBD_SVC_FREEZEFRAME, TripStore.PID_RPM, false).isEmpty());
+		assertFalse(logic.isRecording());
+	}
+
+	@Test
+	public void theCodesAreReadAndLiveDataComesBack()
+	{
+		connect();
+		ask("010C", "410C1B5C");
+		assertTrue(logic.isRecording());
+
+		// live data is running, then the codes are read
+		now += 1000L;
+		ServiceSupervisor.Step step = supervisor.update(prot.getService(), !ObdProt.isBusy(),
+			ObdProt.isAnswerComplete(), true, true, true, now);
+		assertFalse(step.pause);
+
+		adapter.clear();
+		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
+		now += 1000L;
+		step = supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
+			true, true, true, now);
+		assertTrue("the trip waits while the codes are read", step.pause);
+
+		// 0101 number of codes, then 0A permanent, 07 pending and 03 stored
+		adapter.answer("0101", "41010100000000");
+		adapter.answer("0A", "4A000000000000");
+		adapter.answer("07", FakeAdapter.NO_DATA);
+		adapter.answer("03", "7F0A11");
+		adapter.pump(20);
+
+		assertFalse("the queue is empty", ObdProt.isBusy());
+		assertTrue("the last answer arrived", ObdProt.isAnswerComplete());
+		now += 1000L;
+		step = supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
+			true, true, true, now);
+		assertFalse(step.pause);
+		assertTrue("live data comes back", step.startLiveData);
+	}
+
+	@Test
+	public void aFreezeFrameDuringATripGoesBackToLiveDataAfterTheLimit()
+	{
+		connect();
+		ask("010C", "410C1B5C");
+		now += 1000L;
+		supervisor.update(prot.getService(), true, true, true, true, true, now);
+
+		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
+		now += 1000L;
+		ServiceSupervisor.Step step = supervisor.update(prot.getService(), !ObdProt.isBusy(),
+			ObdProt.isAnswerComplete(), true, true, true, now);
+		assertTrue("the screen stays at first", step.pause);
+		assertFalse(step.startLiveData);
+
+		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
+		step = supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
+			true, true, true, now);
+		assertTrue("a running trip takes it back", step.startLiveData);
+	}
+
+	@Test
+	public void aFreezeFrameWithoutATripStaysOpen()
+	{
+		connect();
+		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
+		now += 1000L;
+		supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
+			true, true, false, now);
+
+		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS * 3L;
+		ServiceSupervisor.Step step = supervisor.update(prot.getService(), !ObdProt.isBusy(),
+			ObdProt.isAnswerComplete(), true, true, false, now);
+		assertFalse("no trip, so the screen is never taken away", step.startLiveData);
+		assertFalse(step.pause);
+	}
+
+	@Test
+	public void aReconnectWaitsForTheSetupToFinish()
+	{
+		connect();
+		ask("010C", "410C1B5C");
+		now += 1000L;
+		supervisor.update(prot.getService(), true, true, true, true, true, now);
+
+		// the link drops: the setup is forgotten
+		now += 1000L;
+		supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, false, true, now);
+
+		// it is back but the adapter is still setting itself up
+		now += 1000L;
+		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true,
+			false, true, true, now);
+		assertFalse("no live data before the setup", step.startLiveData);
+
+		// the setup finished and found the ECU
+		now += 1000L;
+		step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, true, true, true, now);
+		assertTrue("then it comes back", step.startLiveData);
+	}
+
+	@Test
+	public void theTripEndsTwoMinutesAfterTheEngineStops()
+	{
+		connect();
+		ObdProt.setPidDataListener(null);
+		ask("010C", "410C1B5C");
+		logic.onRpm(value(TripStore.PID_RPM), START);
+		assertTrue(logic.isRecording());
+
+		// ignition off, the adapter stays powered
+		long stopped = START + 60_000L;
+		ask("010C", "410C0000");
+		logic.onRpm(value(TripStore.PID_RPM), stopped);
+		logic.tick(stopped + TripLogic.END_GRACE_MS + 1000L);
+
+		assertFalse("the trip ends after the grace", logic.isRecording());
+	}
+
+	@Test
+	public void theDemoThreadStartsATrip() throws Exception
+	{
+		demoThread = new Thread(prot, "demo");
+		demoThread.setDaemon(true);
+		demoThread.start();
+
+		long deadline = System.currentTimeMillis() + 15_000L;
+		while (prot.getStatus() != ElmProt.STAT.ECU_DETECTED
+			&& System.currentTimeMillis() < deadline)
+		{
+			Thread.sleep(20L);
+		}
+		assertEquals("the demo protocol found the ECU", ElmProt.STAT.ECU_DETECTED,
+			prot.getStatus());
+
+		// what the recorder does as soon as the ECU is there
+		prot.setService(ObdProt.OBD_SVC_DATA, true);
+		while (!logic.isRecording() && System.currentTimeMillis() < deadline)
+		{
+			Thread.sleep(50L);
+		}
+		assertTrue("the demo data starts a trip", logic.isRecording());
+	}
+}

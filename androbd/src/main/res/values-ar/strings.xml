@@ -204,6 +204,8 @@
     <string name="yaris_trips_demo">الرحلات - تجريبي</string>
     <string name="yaris_fuel_demo">الوقود - تجريبي</string>
     <string name="yaris_recording_now">بيتسجل دلوقتي</string>
+    <string name="yaris_demo">ديمو</string>
+    <string name="yaris_connected">متصل</string>
     <string name="yaris_delete_fill">امسح التعبئة دي</string>
     <string name="yaris_delete_fill_question">أمسح تعبئة %.2f لتر بتاريخ %s؟</string>
     <string name="yaris_delete">امسح</string>

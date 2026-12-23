@@ -163,9 +163,9 @@ public class ServiceSupervisorTest
 	@Test
 	public void aFinishedReadingDoesNotPauseAgainWhenLiveDataCannotStart()
 	{
-		// the codes are over but the adapter is not ready: the switch waits, and
-		// the trip is not paused a second time
-		supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true, now);
+		// the codes are over but the adapter has not finished its setup: the
+		// switch waits, and the trip is not paused a second time
+		supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, false, false, false, true, true, now);
 		now += 1000L;
 		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES,
 			true, true, false, true, true, now);
@@ -175,6 +175,29 @@ public class ServiceSupervisorTest
 		now += 1000L;
 		step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, true, true, false, true, true, now);
 		assertFalse("the pause does not restart", step.pause);
+		assertFalse(step.startLiveData);
+	}
+
+	@Test
+	public void theAdapterSetupIsRememberedForTheConnection()
+	{
+		// the setup finished once, and the momentary status is gone afterwards
+		supervisor.update(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true, now);
+		now += 1000L;
+		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true,
+			false, true, true, now);
+		assertTrue("live data still comes back", step.startLiveData);
+	}
+
+	@Test
+	public void aNewConnectionForgetsTheAdapterSetup()
+	{
+		supervisor.update(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true, now);
+		now += 1000L;
+		supervisor.resetAdapter();
+		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true,
+			false, true, true, now);
+		assertFalse(step.startLiveData);
 	}
 
 	@Test

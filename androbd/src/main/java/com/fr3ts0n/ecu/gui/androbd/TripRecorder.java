@@ -9,13 +9,11 @@ import android.content.Context;
 import android.util.Log;
 
 import com.fr3ts0n.ecu.EcuDataItem;
-import com.fr3ts0n.ecu.EcuDataPv;
+
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.Vector;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
@@ -152,55 +150,42 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 
 	/**
 	 * one PID answer arrived, called on the protocol thread: only read and queue
+	 * <p>
+	 * The data items are kept per service, so the lookup names the service, and
+	 * only live data (01) becomes a trip reading: a freeze frame answer must
+	 * never start or extend a trip.
 	 *
+	 * @param service the service which answered
 	 * @param pid the PID that was answered
 	 * @param timestampMs the time the answer arrived
 	 */
 	@Override
-	public void onPidData(int pid, long timestampMs)
+	public void onPidData(int service, int pid, long timestampMs)
 	{
-		meter.add(timestampMs);
-
-		HashMap<Integer, Vector<EcuDataItem>> byOffset = ObdProt.dataItems.get(Integer.valueOf(pid));
-		if (byOffset == null)
+		if (service != ObdProt.OBD_SVC_DATA)
 		{
 			return;
 		}
-		for (Vector<EcuDataItem> items : byOffset.values())
+		meter.add(timestampMs);
+		for (ReadingExtractor.Reading reading : ReadingExtractor.extract(service, pid, imperialUnits))
 		{
-			for (EcuDataItem item : items)
-			{
-				if (item == null || item.pv == null)
-				{
-					continue;
-				}
-				Object value = item.pv.get(EcuDataPv.FIELDS[EcuDataPv.FID_VALUE]);
-				if (!(value instanceof Number))
-				{
-					continue;
-				}
-				double shown = ((Number) value).doubleValue();
-				Sample sample = new Sample();
-				sample.ts = timestampMs;
-				sample.pid = pid;
-				sample.ofs = item.ofs;
-				sample.value = UnitNormalizer.toMetric(pid, shown, imperialUnits);
-				samples.add(sample);
+			Sample sample = new Sample();
+			sample.ts = timestampMs;
+			sample.pid = reading.pid;
+			sample.ofs = reading.ofs;
+			sample.value = reading.metricValue;
+			samples.add(sample);
 
-				long key = (((long) pid) << 8) | (item.ofs & 0xFF);
-				if (!knownItems.contains(Long.valueOf(key)))
-				{
-					knownItems.add(Long.valueOf(key));
-					PidItem newItem = new PidItem();
-					newItem.pid = pid;
-					newItem.ofs = item.ofs;
-					Object mnemonic = item.pv.get(EcuDataPv.FID_MNEMONIC);
-					Object units = item.pv.get(EcuDataPv.FIELDS[EcuDataPv.FID_UNITS]);
-					newItem.mnemonic = (mnemonic == null) ? null : String.valueOf(mnemonic);
-					newItem.units = (units == null) ? null
-						: UnitNormalizer.metricUnits(pid, String.valueOf(units), imperialUnits);
-					newItems.add(newItem);
-				}
+			long key = (((long) reading.pid) << 8) | (reading.ofs & 0xFF);
+			if (!knownItems.contains(Long.valueOf(key)))
+			{
+				knownItems.add(Long.valueOf(key));
+				PidItem newItem = new PidItem();
+				newItem.pid = reading.pid;
+				newItem.ofs = reading.ofs;
+				newItem.mnemonic = reading.mnemonic;
+				newItem.units = reading.metricUnits;
+				newItems.add(newItem);
 			}
 		}
 	}

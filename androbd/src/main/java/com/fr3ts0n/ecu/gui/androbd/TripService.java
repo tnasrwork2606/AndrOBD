@@ -361,6 +361,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		stopConnection();
 		demoMode = false;
 		connectedSinceMs = -1L;
+		// a new connection sets the adapter up again
+		supervisor.resetAdapter();
 		lastRequest = new Intent(intent);
 		ensureRecorder(false);
 		CommService.elm.clearAdapterProtocol();
@@ -436,6 +438,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a real connection must be closed before demo data is recorded
 		stopConnection();
 		demoMode = true;
+		// demo data is played by the protocol itself, so the setup is done here
+		supervisor.resetAdapter();
 		// nothing of the previous link may be reused by a later reconnect
 		lastRequest = null;
 		reconnectPolicy.reset();
@@ -516,6 +520,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private void stopConnection()
 	{
+		// the adapter setup belongs to the connection which just ended
+		supervisor.resetAdapter();
 		if (comm != null)
 		{
 			try
@@ -731,6 +737,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 	 */
 	private void applyPollMode(long now)
 	{
+		// before the first reading the rate is zero, which says nothing about the
+		// adapter: slow mode only starts once answers are coming in
+		if (recorder.getMeter().totalCount() <= 0L)
+		{
+			slowModePolicy.reset();
+			PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
+			return;
+		}
 		boolean slow = slowModePolicy.update(recorder.getMeter().perSecond(now));
 		if (slow)
 		{
