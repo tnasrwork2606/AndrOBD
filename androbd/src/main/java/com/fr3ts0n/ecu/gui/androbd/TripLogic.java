@@ -53,6 +53,7 @@ public class TripLogic
 	private long tripStartMs;
 	private long lastEngineOnMs;
 	private long disconnectedSinceMs;
+	private long lastReadingMs;
 	private double lastRpm;
 
 	public TripLogic()
@@ -91,9 +92,18 @@ public class TripLogic
 	 * @param rpm revolutions per minute
 	 * @param timestampMs time the reading arrived
 	 */
+	public void onReading(long timestampMs)
+	{
+		if (timestampMs > lastReadingMs)
+		{
+			lastReadingMs = timestampMs;
+		}
+	}
+
 	public void onRpm(double rpm, long timestampMs)
 	{
 		lastRpm = rpm;
+		onReading(timestampMs);
 		if (rpm > 0)
 		{
 			lastEngineOnMs = timestampMs;
@@ -102,6 +112,7 @@ public class TripLogic
 				tripStartMs = timestampMs;
 				state = State.RUNNING;
 				disconnectedSinceMs = 0;
+				lastReadingMs = timestampMs;
 				if (listener != null)
 				{
 					listener.onTripStarted(timestampMs);
@@ -150,14 +161,17 @@ public class TripLogic
 		{
 			if (now - lastEngineOnMs > graceMs)
 			{
-				end(now, REASON_RPM_ZERO);
+				// the trip ends at the last reading with the engine running, so the
+				// two minute wait is never counted in the duration or the average speed
+				end(lastEngineOnMs, REASON_RPM_ZERO);
 			}
 		}
 		else if (state == State.DISCONNECTED)
 		{
 			if (now - disconnectedSinceMs > graceMs)
 			{
-				end(now, REASON_CONNECTION_LOST);
+				long endMs = (lastReadingMs > 0L) ? lastReadingMs : disconnectedSinceMs;
+				end(endMs, REASON_CONNECTION_LOST);
 			}
 		}
 	}
@@ -183,6 +197,7 @@ public class TripLogic
 		tripStartMs = 0;
 		lastEngineOnMs = 0;
 		disconnectedSinceMs = 0;
+		lastReadingMs = 0;
 	}
 
 	private void end(long timestampMs, String reason)

@@ -51,20 +51,6 @@ public final class FuelCalc
 	}
 
 	/**
-	 * deceleration fuel cut, only when the data clearly shows it: closed
-	 * throttle, still rolling, engine turning
-	 *
-	 * @param speedKmh current speed
-	 * @param throttlePct throttle position in percent
-	 * @param rpm engine speed
-	 * @return true when fuel can be treated as zero
-	 */
-	public static boolean isFuelCut(double speedKmh, double throttlePct, double rpm)
-	{
-		return speedKmh > 10.0 && throttlePct <= 1.5 && rpm > 1200.0;
-	}
-
-	/**
 	 * integrate a rate given in units per hour over one interval
 	 *
 	 * @param previousRate rate at the start of the interval

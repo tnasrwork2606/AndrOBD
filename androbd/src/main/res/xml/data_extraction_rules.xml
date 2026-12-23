@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 and later backup rules: the trip databases are excluded from both
+  cloud backup and device to device transfer.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="yaris_monitor.db" />
+        <exclude domain="database" path="yaris_monitor.db-wal" />
+        <exclude domain="database" path="yaris_monitor.db-shm" />
+        <exclude domain="database" path="yaris_monitor_demo.db" />
+        <exclude domain="database" path="yaris_monitor_demo.db-wal" />
+        <exclude domain="database" path="yaris_monitor_demo.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="yaris_monitor.db" />
+        <exclude domain="database" path="yaris_monitor.db-wal" />
+        <exclude domain="database" path="yaris_monitor.db-shm" />
+        <exclude domain="database" path="yaris_monitor_demo.db" />
+        <exclude domain="database" path="yaris_monitor_demo.db-wal" />
+        <exclude domain="database" path="yaris_monitor_demo.db-shm" />
+    </device-transfer>
+</data-extraction-rules>

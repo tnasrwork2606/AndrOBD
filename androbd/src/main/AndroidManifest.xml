@@ -24,6 +24,8 @@
         android:maxSdkVersion="32" />
     <!-- allow access to WIFI adapter -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- needed by the connectedDevice foreground service type for Wi-Fi and Demo -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- post notifications (SDK 33+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -36,7 +38,8 @@
         android:allowBackup="true"
         android:supportsRtl="true"
         android:description="@string/app_description"
-        android:fullBackupContent="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/AppTheme">

@@ -815,6 +815,9 @@ public class MainActivity extends PluginManager
             }
         }
 
+        // the screen is gone: stop forwarding connection messages to it
+        TripService.clearUiHandler(mHandler);
+
         /* don't listen to ELM data changes any more */
         removeDataListeners();
         // don't listen to ELM property changes any more
@@ -830,7 +833,6 @@ public class MainActivity extends PluginManager
             {
                 mCommService.stop();
             }
-            TripService.disconnect(this);
 
             // if bluetooth adapter was switched OFF before ...
             if (mBluetoothAdapter != null && !initialBtStateEnabled)

@@ -122,6 +122,31 @@ public class TripLogicTest
 	}
 
 	@Test
+	public void tripEndsAtTheLastEngineOnReadingNotAfterTheGrace()
+	{
+		// the engine stops at second 600, the grace ends at 721
+		logic.onRpm(900.0, 1000L);
+		logic.onRpm(850.0, 600000L);
+		logic.onRpm(0.0, 601000L);
+		logic.tick(721000L);
+		assertFalse(logic.isRecording());
+		assertEquals(600000L, ended);
+		assertEquals(TripLogic.REASON_RPM_ZERO, endReason);
+	}
+
+	@Test
+	public void aLostConnectionEndsAtTheLastReading()
+	{
+		logic.onRpm(900.0, 1000L);
+		logic.onReading(300000L);
+		logic.onConnection(false, 301000L);
+		logic.tick(301000L + GRACE + 1L);
+		assertFalse(logic.isRecording());
+		assertEquals(300000L, ended);
+		assertEquals(TripLogic.REASON_CONNECTION_LOST, endReason);
+	}
+
+	@Test
 	public void stoppingByUserEndsTheTripImmediately()
 	{
 		logic.onRpm(820.0, 1000L);

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 6 to 11 backup rules.
+  The trip databases hold personal driving history and must never leave the
+  device through a cloud backup.
+-->
+<full-backup-content>
+    <exclude domain="database" path="yaris_monitor.db" />
+    <exclude domain="database" path="yaris_monitor.db-wal" />
+    <exclude domain="database" path="yaris_monitor.db-shm" />
+    <exclude domain="database" path="yaris_monitor_demo.db" />
+    <exclude domain="database" path="yaris_monitor_demo.db-wal" />
+    <exclude domain="database" path="yaris_monitor_demo.db-shm" />
+</full-backup-content>

@@ -35,6 +35,8 @@ public class TripStore
 	public static final int PID_SPEED = 0x0D;
 	public static final int PID_MAF = 0x10;
 	public static final int PID_TP = 0x11;
+	/** relative throttle position, polled slowly */
+	public static final int PID_RELATIVE_TP = 0x45;
 
 	/** one buffered reading */
 	private static final class Reading
@@ -65,15 +67,6 @@ public class TripStore
 		public boolean demo;
 	}
 
-	/** one fuel fill */
-	public static class FillRow
-	{
-		public long id;
-		public long tsMs;
-		public double litres;
-		public boolean fullTank;
-	}
-
 	/** what the app suggests after two full tanks */
 	public static class Suggestion
 	{
@@ -83,6 +76,7 @@ public class TripStore
 		public double distanceKm;
 		public int tripCount;
 		public double factor = Double.NaN;
+		public double odometerDeltaKm = Double.NaN;
 		public boolean tripsMayBeMissing;
 	}
 
@@ -113,12 +107,13 @@ public class TripStore
 	private String protocolName;
 	private String adapterName;
 	private double measuredRate;
+	private final FuelCutDetector fuelCut = new FuelCutDetector();
 
 	public TripStore(Context context, boolean demoMode)
 	{
 		demo = demoMode;
 		helper = new YarisDb(context.getApplicationContext(),
-			demoMode ? YarisDb.DB_DEMO : YarisDb.DB_REAL);
+			YarisStorage.databaseName(demoMode));
 	}
 
 	public boolean isDemo()
@@ -183,6 +178,7 @@ public class TripStore
 		disconnectedSinceMs = -1L;
 		disconnectTotalMs = 0L;
 		measuredRate = 0.0;
+		fuelCut.reset();
 		protocolName = protocol;
 		adapterName = adapter;
 
@@ -249,6 +245,7 @@ public class TripStore
 				}
 				lastSpeedTs = timestampMs;
 				lastSpeedKmh = value;
+				fuelCut.onThrottle(lastTp, value);
 				if (value > maxSpeedKmh)
 				{
 					maxSpeedKmh = value;
@@ -258,7 +255,7 @@ public class TripStore
 			case PID_MAF:
 			{
 				double litresPerHour = FuelCalc.litresPerHour(value);
-				if (FuelCalc.isFuelCut(lastSpeedKmh, lastTp, lastRpmValue))
+				if (fuelCut.isFuelCut(lastSpeedKmh, lastRpmValue, timestampMs))
 				{
 					litresPerHour = 0.0;
 				}
@@ -289,6 +286,11 @@ public class TripStore
 
 			case PID_TP:
 				lastTp = value;
+				fuelCut.onThrottle(value, lastSpeedKmh);
+				break;
+
+			case PID_RELATIVE_TP:
+				fuelCut.onRelativeThrottle(value, timestampMs);
 				break;
 
 			default:
@@ -607,9 +609,9 @@ public class TripStore
 		return db().insert(YarisSchema.T_FUEL_FILL, null, values);
 	}
 
-	public synchronized List<FillRow> listFills(int limit)
+	public synchronized List<FuelFill> listFills(int limit)
 	{
-		List<FillRow> result = new ArrayList<FillRow>();
+		List<FuelFill> result = new ArrayList<FuelFill>();
 		Cursor cursor = db().rawQuery(
 			"SELECT id, ts_ms, litres, full_tank FROM " + YarisSchema.T_FUEL_FILL
 				+ " ORDER BY ts_ms DESC LIMIT " + limit, null);
@@ -617,7 +619,7 @@ public class TripStore
 		{
 			while (cursor.moveToNext())
 			{
-				FillRow row = new FillRow();
+				FuelFill row = new FuelFill();
 				row.id = cursor.getLong(0);
 				row.tsMs = cursor.getLong(1);
 				row.litres = cursor.getDouble(2);
@@ -664,21 +666,30 @@ public class TripStore
 		long from = Math.min(fullTanks[0], fullTanks[1]);
 		long to = Math.max(fullTanks[0], fullTanks[1]);
 
+		// every fill between the two full tanks counts, partial fills included
+		List<FuelFill> fillsBetween = new ArrayList<FuelFill>();
 		Cursor fills = database.rawQuery(
-			"SELECT SUM(litres) FROM " + YarisSchema.T_FUEL_FILL
-				+ " WHERE ts_ms > ? AND ts_ms <= ? AND full_tank = 1",
+			"SELECT ts_ms, litres, full_tank, odometer_km FROM " + YarisSchema.T_FUEL_FILL
+				+ " WHERE ts_ms > ? AND ts_ms <= ?",
 			new String[]{String.valueOf(from), String.valueOf(to)});
 		try
 		{
-			if (fills.moveToFirst() && !fills.isNull(0))
+			while (fills.moveToNext())
 			{
-				suggestion.actualLitres = fills.getDouble(0);
+				FuelFill fill = new FuelFill();
+				fill.tsMs = fills.getLong(0);
+				fill.litres = fills.getDouble(1);
+				fill.fullTank = fills.getInt(2) != 0;
+				fill.odometerKm = fills.isNull(3) ? Double.NaN : fills.getDouble(3);
+				fillsBetween.add(fill);
 			}
 		}
 		finally
 		{
 			fills.close();
 		}
+		suggestion.actualLitres = FuelCalibration.actualLitresBetween(fillsBetween, from, to);
+		suggestion.odometerDeltaKm = FuelCalibration.odometerDelta(fillsBetween, from, to);
 
 		Cursor trips = database.rawQuery(
 			"SELECT SUM(fuel_l_est), SUM(distance_km), COUNT(*) FROM " + YarisSchema.T_TRIP
@@ -701,7 +712,8 @@ public class TripStore
 		suggestion.factor = FuelCalibration.suggestFactor(suggestion.actualLitres,
 			suggestion.estimatedLitres);
 		suggestion.tripsMayBeMissing = FuelCalibration.tripsMayBeMissing(
-			suggestion.estimatedLitres, suggestion.distanceKm, suggestion.tripCount);
+			suggestion.estimatedLitres, suggestion.distanceKm, suggestion.tripCount,
+			suggestion.odometerDeltaKm);
 		suggestion.available = suggestion.actualLitres > 0.0;
 		return suggestion;
 	}

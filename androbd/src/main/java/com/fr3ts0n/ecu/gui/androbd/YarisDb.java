@@ -19,9 +19,9 @@ public class YarisDb extends SQLiteOpenHelper
 	private static final String TAG = "YarisDb";
 
 	/** database file for real trips */
-	public static final String DB_REAL = "yaris_monitor.db";
+	public static final String DB_REAL = YarisStorage.DB_REAL;
 	/** database file for Demo mode trips */
-	public static final String DB_DEMO = "yaris_monitor_demo.db";
+	public static final String DB_DEMO = YarisStorage.DB_DEMO;
 
 	public YarisDb(Context context, String name)
 	{

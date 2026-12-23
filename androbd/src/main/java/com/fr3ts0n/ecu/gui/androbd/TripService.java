@@ -5,6 +5,7 @@
 
 package com.fr3ts0n.ecu.gui.androbd;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -14,6 +15,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
@@ -21,20 +23,23 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
+import android.os.PowerManager;
 import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 
 /**
  * Keeps the adapter connection and the trip recording alive while another app
  * is in front, with a visible notification and a Stop recording action.
  * <p>
- * The connection itself is created here, so a screen that comes and goes (a
- * rotation, or the app being reopened) attaches to the running connection
- * instead of opening a second one.
+ * The connection is created here, so a screen that comes and goes attaches to
+ * the running connection instead of opening a second one. When the connection
+ * drops while a trip is open the service retries it, and the trip survives as
+ * long as its grace period allows.
  */
 public class TripService extends Service implements TripRecorder.EndListener
 {
@@ -53,6 +58,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private static final String CHANNEL_ID = "yaris_recording";
 	private static final int NOTIFICATION_ID = 4711;
 	private static final long TICK_MS = 1000L;
+	/** safety timeout on the wake lock, in case the service is killed */
+	private static final long WAKE_LOCK_TIMEOUT_MS = 3L * 60L * 60L * 1000L;
 
 	/** the screen currently attached, if any */
 	private static volatile Handler uiHandler;
@@ -68,6 +75,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private boolean demoMode;
 	private String deviceName;
 	private String lastNotificationText = "";
+	private Intent lastRequest;
+	private long connectedSinceMs = -1L;
+	private PowerManager.WakeLock wakeLock;
+
+	private final ReconnectPolicy reconnectPolicy = new ReconnectPolicy();
+	private final SlowModePolicy slowModePolicy = new SlowModePolicy();
 
 	/** forwards connection messages to the screen and keeps its own copy */
 	private final Handler router = new Handler(Looper.getMainLooper())
@@ -94,7 +107,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		public void run()
 		{
 			onTick();
-			if (instance != null)
+			if (instance != null && serviceHandler != null)
 			{
 				serviceHandler.postDelayed(this, TICK_MS);
 			}
@@ -110,7 +123,6 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		super.onCreate();
 		instance = this;
-		// recording does disk work, so it never runs on the main thread
 		workerThread = new HandlerThread("yaris-trip");
 		workerThread.start();
 		serviceHandler = new Handler(workerThread.getLooper());
@@ -121,21 +133,23 @@ public class TripService extends Service implements TripRecorder.EndListener
 	@Override
 	public int onStartCommand(Intent intent, int flags, int startId)
 	{
-		startForegroundSafely(getString(R.string.yaris_notif_waiting));
-
-		if (intent != null && intent.getAction() != null)
+		if (intent == null || intent.getAction() == null)
 		{
-			final Intent request = intent;
-			serviceHandler.post(new Runnable()
-			{
-				@Override
-				public void run()
-				{
-					handleAction(request);
-				}
-			});
+			// a restart with nothing to do must not leave an empty service behind
+			stopSelf();
+			return START_NOT_STICKY;
 		}
-		return START_STICKY;
+		startForegroundSafely(getString(R.string.yaris_notif_waiting));
+		final Intent request = intent;
+		serviceHandler.post(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				handleAction(request);
+			}
+		});
+		return START_NOT_STICKY;
 	}
 
 	@Override
@@ -146,19 +160,38 @@ public class TripService extends Service implements TripRecorder.EndListener
 		{
 			serviceHandler.removeCallbacks(ticker);
 		}
-		stopConnection();
-		if (recorder != null)
+		releaseWakeLock();
+		final TripRecorder current = recorder;
+		recorder = null;
+		if (serviceHandler != null)
 		{
-			recorder.stop();
-			recorder = null;
+			serviceHandler.post(new Runnable()
+			{
+				@Override
+				public void run()
+				{
+					stopConnection();
+					if (current != null)
+					{
+						current.stop();
+					}
+				}
+			});
 		}
 		if (workerThread != null)
 		{
 			workerThread.quitSafely();
 			workerThread = null;
 		}
+		serviceHandler = null;
 		instance = null;
 		super.onDestroy();
+	}
+
+	@Override
+	public IBinder onBind(Intent intent)
+	{
+		return null;
 	}
 
 	private void handleAction(Intent intent)
@@ -166,7 +199,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		String action = intent.getAction();
 		if (ACTION_CONNECT.equals(action))
 		{
-			startConnection(intent);
+			startConnection(intent, false);
 		}
 		else if (ACTION_DEMO.equals(action))
 		{
@@ -183,12 +216,6 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 	}
 
-	@Override
-	public IBinder onBind(Intent intent)
-	{
-		return null;
-	}
-
 	/* ------------------------------------------------------------------ */
 	/* static helpers used by the screen                                  */
 	/* ------------------------------------------------------------------ */
@@ -199,20 +226,26 @@ public class TripService extends Service implements TripRecorder.EndListener
 		uiHandler = handler;
 	}
 
-	/** @return true while the service is running */
+	/** detach a screen, but only if it is still the one attached */
+	public static void clearUiHandler(Handler handler)
+	{
+		if (handler != null && uiHandler == handler)
+		{
+			uiHandler = null;
+		}
+	}
+
 	public static boolean isRunning()
 	{
 		return instance != null;
 	}
 
-	/** @return true while a trip is being recorded */
 	public static boolean isRecording()
 	{
 		TripService service = instance;
 		return service != null && service.recorder != null && service.recorder.isRecording();
 	}
 
-	/** @return the running service, or null */
 	public static TripService getInstance()
 	{
 		return instance;
@@ -228,10 +261,37 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 	}
 
-	/** open a connection through the service */
-	public static void connect(Context context, CommService.MEDIUM medium, String address,
-	                           int port, boolean secure)
+	/**
+	 * A foreground service of type connectedDevice needs a qualifying permission
+	 * on Android 12 and later, so the connection is only started when the
+	 * Bluetooth permission is actually granted.
+	 *
+	 * @return true when the service may be started for this medium
+	 */
+	public static boolean canStart(Context context, CommService.MEDIUM medium)
 	{
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+			&& (medium == CommService.MEDIUM.BLUETOOTH || medium == CommService.MEDIUM.BLE))
+		{
+			return context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+				== PackageManager.PERMISSION_GRANTED;
+		}
+		return true;
+	}
+
+	/**
+	 * open a connection through the service
+	 *
+	 * @return true when the service was started
+	 */
+	public static boolean connect(Context context, CommService.MEDIUM medium, String address,
+	                              int port, boolean secure)
+	{
+		if (!canStart(context, medium))
+		{
+			Log.w(TAG, "missing permission for " + medium + ", not starting the service");
+			return false;
+		}
 		Intent intent = new Intent(context, TripService.class);
 		intent.setAction(ACTION_CONNECT);
 		intent.putExtra(EXTRA_MEDIUM, medium.name());
@@ -239,6 +299,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		intent.putExtra(EXTRA_PORT, port);
 		intent.putExtra(EXTRA_SECURE, secure);
 		ContextCompat.startForegroundService(context, intent);
+		return true;
 	}
 
 	/** start recording Demo mode data into the demo database */
@@ -249,9 +310,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 		ContextCompat.startForegroundService(context, intent);
 	}
 
-	/** close the connection and stop the service */
+	/** close the connection and stop the service, only when it is running */
 	public static void disconnect(Context context)
 	{
+		if (!isRunning())
+		{
+			// never start the service just to stop it
+			return;
+		}
 		Intent intent = new Intent(context, TripService.class);
 		intent.setAction(ACTION_DISCONNECT);
 		ContextCompat.startForegroundService(context, intent);
@@ -261,25 +327,26 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/* connection                                                         */
 	/* ------------------------------------------------------------------ */
 
-	private void startConnection(Intent intent)
+	private void startConnection(Intent intent, boolean force)
 	{
 		String mediumName = intent.getStringExtra(EXTRA_MEDIUM);
 		String address = intent.getStringExtra(EXTRA_ADDRESS);
 		int port = intent.getIntExtra(EXTRA_PORT, 0);
 		boolean secure = intent.getBooleanExtra(EXTRA_SECURE, false);
 
-		if (comm != null && connectedMedium != null
-				&& connectedMedium.name().equals(mediumName)
-				&& (address == null ? connectedAddress == null : address.equals(connectedAddress)))
+		if (!force && isConnectionAlive()
+			&& connectedMedium != null && connectedMedium.name().equals(mediumName)
+			&& (address == null ? connectedAddress == null : address.equals(connectedAddress)))
 		{
-			// the same connection is already open: never open a second one
 			Log.i(TAG, "connection already open, reusing it");
 			return;
 		}
 
 		stopConnection();
 		demoMode = false;
-		ensureRecorder();
+		connectedSinceMs = -1L;
+		lastRequest = new Intent(intent);
+		ensureRecorder(false);
 		CommService.elm.clearAdapterProtocol();
 
 		try
@@ -312,8 +379,15 @@ public class TripService extends Service implements TripRecorder.EndListener
 						Log.w(TAG, "no bluetooth adapter");
 						return;
 					}
-					BluetoothDevice device = adapter.getRemoteLeDevice(address,
-						BluetoothDevice.ADDRESS_TYPE_PUBLIC);
+					BluetoothDevice device;
+					if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+					{
+						device = adapter.getRemoteLeDevice(address, BluetoothDevice.ADDRESS_TYPE_PUBLIC);
+					}
+					else
+					{
+						device = adapter.getRemoteDevice(address);
+					}
 					deviceName = device.getName();
 					comm = new BleCommService(getApplicationContext(), router);
 					comm.connect(device, secure);
@@ -343,30 +417,56 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private void startDemoRecording()
 	{
+		// a real connection must be closed before demo data is recorded
 		stopConnection();
 		demoMode = true;
 		CommService.medium = CommService.MEDIUM.DEMO;
-		ensureRecorder();
+		connectedSinceMs = System.currentTimeMillis();
+		ensureRecorder(true);
 		updateNotification(getString(R.string.yaris_notif_waiting));
 		startTicker();
 	}
 
-	private void ensureRecorder()
+	/**
+	 * open the recorder for this mode, closing the old one when the mode changed
+	 * so demo readings can never reach the real database or the other way round
+	 */
+	private void ensureRecorder(boolean demo)
 	{
-		if (recorder == null)
+		if (recorder != null && !YarisStorage.shouldReplaceRecorder(recorder.isDemo(), demo))
 		{
-			recorder = new TripRecorder(getApplicationContext(), demoMode);
-			recorder.setEndListener(this);
-			recorder.setAdapterName(deviceName);
-			recorder.start();
-			startTicker();
+			return;
 		}
+		if (recorder != null)
+		{
+			recorder.stop();
+			recorder = null;
+		}
+		recorder = new TripRecorder(getApplicationContext(), demo);
+		recorder.setEndListener(this);
+		recorder.setAdapterName(deviceName);
+		recorder.start();
+		startTicker();
 	}
 
 	private void startTicker()
 	{
+		if (serviceHandler == null)
+		{
+			return;
+		}
 		serviceHandler.removeCallbacks(ticker);
 		serviceHandler.postDelayed(ticker, TICK_MS);
+	}
+
+	private boolean isConnectionAlive()
+	{
+		if (comm == null)
+		{
+			return false;
+		}
+		CommService.STATE state = comm.getState();
+		return state == CommService.STATE.CONNECTED || state == CommService.STATE.CONNECTING;
 	}
 
 	private void stopConnection()
@@ -385,6 +485,18 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 		connectedMedium = null;
 		connectedAddress = null;
+		connectedSinceMs = -1L;
+	}
+
+	private void retryConnection()
+	{
+		if (lastRequest == null)
+		{
+			return;
+		}
+		Log.i(TAG, "retrying the adapter connection, attempt " + reconnectPolicy.getAttempts());
+		stopConnection();
+		startConnection(lastRequest, true);
 	}
 
 	private void stopRecordingByUser()
@@ -406,11 +518,30 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		if (msg.what == MainActivity.MESSAGE_STATE_CHANGE && msg.obj instanceof CommService.STATE)
 		{
-			CommService.STATE state = (CommService.STATE) msg.obj;
-			boolean connected = state == CommService.STATE.CONNECTED;
-			if (recorder != null)
+			final CommService.STATE state = (CommService.STATE) msg.obj;
+			final boolean connected = state == CommService.STATE.CONNECTED;
+			if (connected)
 			{
-				recorder.onConnection(connected, System.currentTimeMillis());
+				connectedSinceMs = System.currentTimeMillis();
+				reconnectPolicy.reset();
+			}
+			else if (state == CommService.STATE.OFFLINE)
+			{
+				connectedSinceMs = -1L;
+			}
+			if (serviceHandler != null)
+			{
+				serviceHandler.post(new Runnable()
+				{
+					@Override
+					public void run()
+					{
+						if (recorder != null)
+						{
+							recorder.onConnection(connected, System.currentTimeMillis());
+						}
+					}
+				});
 			}
 			if (connected)
 			{
@@ -472,25 +603,102 @@ public class TripService extends Service implements TripRecorder.EndListener
 		recorder.setProtocolName(CommService.elm.getAdapterProtocol());
 		recorder.tick(now);
 		applyPollMode(now);
+		updateWakeLock();
+		enforceServiceLimits(now);
 		updateNotification(buildStatusText(now));
 	}
 
 	/**
-	 * Below 10 answers per second the adapter is on a slow protocol: the medium
+	 * Below nine answers per second the adapter is on a slow protocol: the medium
 	 * group drops to five seconds and the slow group to thirty. Speed, RPM, MAF,
 	 * TP and TP_B stay in the fast group and are never removed.
 	 */
 	private void applyPollMode(long now)
 	{
-		double rate = recorder.getMeter().perSecond(now);
-		boolean slow = rate < 10.0;
+		boolean slow = slowModePolicy.update(recorder.getMeter().perSecond(now));
 		if (slow)
 		{
-			com.fr3ts0n.ecu.prot.obd.PollPlanner.setGroupPeriods(0L, 5000L, 30000L);
+			PollPlanner.setGroupPeriods(0L, 5000L, 30000L);
 		}
 		else
 		{
-			com.fr3ts0n.ecu.prot.obd.PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
+			PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
+		}
+	}
+
+	private void updateWakeLock()
+	{
+		if (recorder != null && recorder.isRecording())
+		{
+			acquireWakeLock();
+		}
+		else
+		{
+			releaseWakeLock();
+		}
+	}
+
+	private void acquireWakeLock()
+	{
+		if (wakeLock == null)
+		{
+			PowerManager powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+			if (powerManager == null)
+			{
+				return;
+			}
+			wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "YarisMonitor:trip");
+			wakeLock.setReferenceCounted(false);
+		}
+		if (!wakeLock.isHeld())
+		{
+			wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
+		}
+	}
+
+	private void releaseWakeLock()
+	{
+		if (wakeLock != null && wakeLock.isHeld())
+		{
+			wakeLock.release();
+		}
+	}
+
+	/** stop retrying, and stop the service, when there is nothing left to record */
+	private void enforceServiceLimits(long now)
+	{
+		boolean recording = recorder.isRecording();
+		CommService.STATE state = (comm == null) ? CommService.STATE.NONE : comm.getState();
+		boolean connected = state == CommService.STATE.CONNECTED;
+		boolean connecting = state == CommService.STATE.CONNECTING;
+
+		if (recording)
+		{
+			// keep the trip alive: try the adapter again during the grace period
+			if (reconnectPolicy.shouldRetry(true, connected, connecting, now))
+			{
+				reconnectPolicy.onAttempt(now);
+				retryConnection();
+			}
+			return;
+		}
+		if (connecting)
+		{
+			return;
+		}
+		if (ServicePolicy.shouldStopAfterFailure(false, false) && state == CommService.STATE.OFFLINE)
+		{
+			Log.i(TAG, "connection failed and no trip is open, stopping");
+			stopConnection();
+			stopSelf();
+			return;
+		}
+		if ((connected || demoMode)
+			&& ServicePolicy.shouldStop(true, false, connectedSinceMs, now))
+		{
+			Log.i(TAG, "no trip started in time, releasing the adapter");
+			stopConnection();
+			stopSelf();
 		}
 	}
 
@@ -511,6 +719,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 			text.append(" | ").append(protocol);
 		}
 		text.append(String.format(" | %.1f/s", Double.valueOf(recorder.getMeter().perSecond(now))));
+		if (slowModePolicy.isSlow())
+		{
+			text.append(" | ").append(getString(R.string.yaris_notif_slow));
+		}
 		return text.toString();
 	}
 
@@ -519,6 +731,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		// a finished trip releases the adapter, so it is not left connected
 		// with the engine off
+		if (serviceHandler == null)
+		{
+			return;
+		}
 		serviceHandler.post(new Runnable()
 		{
 			@Override

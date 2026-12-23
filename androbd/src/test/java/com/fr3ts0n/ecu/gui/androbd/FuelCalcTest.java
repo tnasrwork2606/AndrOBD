@@ -1,7 +1,6 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -33,15 +32,6 @@ public class FuelCalcTest
 	{
 		assertTrue(Double.isNaN(FuelCalc.litresPer100Km(2.0, 0.0)));
 		assertEquals(10.0, FuelCalc.litresPer100Km(6.4, 64.0), 0.01);
-	}
-
-	@Test
-	public void fuelCutOnlyWhenDataShowsIt()
-	{
-		assertTrue(FuelCalc.isFuelCut(64.0, 1.0, 1751.0));
-		assertFalse(FuelCalc.isFuelCut(64.0, 24.7, 1751.0));
-		assertFalse(FuelCalc.isFuelCut(4.0, 0.5, 1751.0));
-		assertFalse(FuelCalc.isFuelCut(64.0, 0.5, 800.0));
 	}
 
 	@Test

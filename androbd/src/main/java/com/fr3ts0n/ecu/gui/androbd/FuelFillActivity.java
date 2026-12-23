@@ -170,6 +170,12 @@ public class FuelFillActivity extends Activity
 				text.append("\n").append(getString(R.string.yaris_calibration_factor)).append(": ")
 					.append(String.format(Locale.getDefault(), "%.3f", Double.valueOf(suggestion.factor)));
 			}
+			if (!Double.isNaN(suggestion.odometerDeltaKm))
+			{
+				text.append("\n").append(getString(R.string.yaris_calibration_odometer)).append(": ")
+					.append(String.format(Locale.getDefault(), "%.1f",
+						Double.valueOf(suggestion.odometerDeltaKm))).append(" km");
+			}
 			if (suggestion.tripsMayBeMissing)
 			{
 				text.append("\n").append(getString(R.string.yaris_calibration_missing_trips));
@@ -186,7 +192,7 @@ public class FuelFillActivity extends Activity
 		}
 
 		StringBuilder history = new StringBuilder();
-		for (TripStore.FillRow fill : store.listFills(10))
+		for (FuelFill fill : store.listFills(10))
 		{
 			history.append(android.text.format.DateFormat.format("dd MMM HH:mm", fill.tsMs))
 				.append("   ")

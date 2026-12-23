@@ -416,4 +416,6 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_calibration_missing_trips">Trips are missing, so the estimate is lower than reality</string>
     <string name="yaris_calibration_current">Factor in use</string>
     <string name="yaris_corrected">corrected</string>
+    <string name="yaris_notif_slow">slow</string>
+    <string name="yaris_calibration_odometer">Odometer distance</string>
 </resources>

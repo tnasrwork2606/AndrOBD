@@ -199,4 +199,6 @@
     <string name="yaris_calibration_missing_trips">في رحلات ناقصة، فالتقدير أقل من الحقيقي</string>
     <string name="yaris_calibration_current">المعامل المستخدم</string>
     <string name="yaris_corrected">مصحح</string>
+    <string name="yaris_notif_slow">بطيء</string>
+    <string name="yaris_calibration_odometer">مسافة العداد</string>
 </resources>

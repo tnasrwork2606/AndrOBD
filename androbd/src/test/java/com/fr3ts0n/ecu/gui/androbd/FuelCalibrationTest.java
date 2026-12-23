@@ -43,9 +43,48 @@ public class FuelCalibrationTest
 	@Test
 	public void missingTripsAreFlagged()
 	{
-		assertTrue(FuelCalibration.tripsMayBeMissing(0.0, 0.0, 0));
-		assertTrue(FuelCalibration.tripsMayBeMissing(5.0, 0.0, 3));
-		assertFalse(FuelCalibration.tripsMayBeMissing(5.0, 80.0, 3));
+		assertTrue(FuelCalibration.tripsMayBeMissing(0.0, 0.0, 0, Double.NaN));
+		assertTrue(FuelCalibration.tripsMayBeMissing(5.0, 0.0, 3, Double.NaN));
+		assertFalse(FuelCalibration.tripsMayBeMissing(5.0, 80.0, 3, Double.NaN));
+	}
+
+	@Test
+	public void theOdometerRevealsMissingTrips()
+	{
+		// 100 km on the odometer, only 80 km recorded
+		assertTrue(FuelCalibration.tripsMayBeMissing(5.0, 80.0, 3, 100.0));
+		// 100 km on the odometer, 98 km recorded
+		assertFalse(FuelCalibration.tripsMayBeMissing(5.0, 98.0, 3, 100.0));
+	}
+
+	@Test
+	public void partialFillsBetweenTwoFullTanksCount()
+	{
+		java.util.List<FuelFill> fills = new java.util.ArrayList<FuelFill>();
+		fills.add(new FuelFill(1000L, 40.0, true, Double.NaN));
+		fills.add(new FuelFill(2000L, 10.0, false, Double.NaN));
+		fills.add(new FuelFill(3000L, 12.5, false, Double.NaN));
+		fills.add(new FuelFill(4000L, 35.0, true, Double.NaN));
+		assertEquals(57.5, FuelCalibration.actualLitresBetween(fills, 1000L, 4000L), 0.0001);
+	}
+
+	@Test
+	public void theOdometerDifferenceIsTakenWhenBothTanksHaveIt()
+	{
+		java.util.List<FuelFill> fills = new java.util.ArrayList<FuelFill>();
+		fills.add(new FuelFill(1000L, 40.0, true, 50000.0));
+		fills.add(new FuelFill(2000L, 10.0, false, 50120.0));
+		fills.add(new FuelFill(4000L, 35.0, true, 50500.0));
+		assertEquals(500.0, FuelCalibration.odometerDelta(fills, 1000L, 4000L), 0.0001);
+	}
+
+	@Test
+	public void withoutOdometerReadingsThereIsNoDifference()
+	{
+		java.util.List<FuelFill> fills = new java.util.ArrayList<FuelFill>();
+		fills.add(new FuelFill(1000L, 40.0, true, Double.NaN));
+		fills.add(new FuelFill(4000L, 35.0, true, Double.NaN));
+		assertTrue(Double.isNaN(FuelCalibration.odometerDelta(fills, 1000L, 4000L)));
 	}
 
 	@Test

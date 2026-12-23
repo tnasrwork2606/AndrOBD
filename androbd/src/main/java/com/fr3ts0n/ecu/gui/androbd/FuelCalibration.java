@@ -53,17 +53,99 @@ public final class FuelCalibration
 	}
 
 	/**
+	 * Litres put in between two full tanks. Partial fills in between count too,
+	 * only the two ends have to be full tanks.
+	 *
+	 * @param fills all fills, any order
+	 * @param fromTs timestamp of the earlier full tank
+	 * @param toTs timestamp of the later full tank
+	 * @return litres filled after the earlier tank up to and including the later one
+	 */
+	public static double actualLitresBetween(java.util.List<FuelFill> fills, long fromTs, long toTs)
+	{
+		if (fills == null)
+		{
+			return 0.0;
+		}
+		double litres = 0.0;
+		for (FuelFill fill : fills)
+		{
+			if (fill != null && fill.tsMs > fromTs && fill.tsMs <= toTs && fill.litres > 0.0)
+			{
+				litres += fill.litres;
+			}
+		}
+		return litres;
+	}
+
+	/**
+	 * Distance covered between two full tanks according to the odometer, when
+	 * both tanks have one.
+	 *
+	 * @param fills all fills, any order
+	 * @param fromTs timestamp of the earlier full tank
+	 * @param toTs timestamp of the later full tank
+	 * @return the odometer difference in km, or NaN when it cannot be known
+	 */
+	public static double odometerDelta(java.util.List<FuelFill> fills, long fromTs, long toTs)
+	{
+		if (fills == null)
+		{
+			return Double.NaN;
+		}
+		double first = Double.NaN;
+		double last = Double.NaN;
+		long firstTs = Long.MAX_VALUE;
+		long lastTs = Long.MIN_VALUE;
+		for (FuelFill fill : fills)
+		{
+			if (fill == null || fill.tsMs < fromTs || fill.tsMs > toTs
+				|| Double.isNaN(fill.odometerKm))
+			{
+				continue;
+			}
+			if (fill.tsMs < firstTs)
+			{
+				firstTs = fill.tsMs;
+				first = fill.odometerKm;
+			}
+			if (fill.tsMs > lastTs)
+			{
+				lastTs = fill.tsMs;
+				last = fill.odometerKm;
+			}
+		}
+		if (Double.isNaN(first) || Double.isNaN(last) || !(last > first))
+		{
+			return Double.NaN;
+		}
+		return last - first;
+	}
+
+	/**
 	 * Trips can be missing when the app was closed or the adapter was not
-	 * connected, which makes the estimate smaller than reality.
+	 * connected, which makes the estimate smaller than reality. When both tanks
+	 * have an odometer reading, the recorded distance is compared with it.
 	 *
 	 * @param estimatedLitres litres the app estimated
 	 * @param distanceKm distance recorded
 	 * @param tripCount trips recorded
+	 * @param odometerDeltaKm distance the odometer says, NaN when unknown
 	 * @return true when the user should be warned that trips are missing
 	 */
-	public static boolean tripsMayBeMissing(double estimatedLitres, double distanceKm, int tripCount)
+	public static boolean tripsMayBeMissing(double estimatedLitres, double distanceKm,
+	                                        int tripCount, double odometerDeltaKm)
 	{
-		return tripCount <= 0 || !(distanceKm > 0.5) || !(estimatedLitres > 0.0);
+		if (tripCount <= 0 || !(estimatedLitres > 0.0))
+		{
+			return true;
+		}
+		if (odometerDeltaKm > 0.5)
+		{
+			// more than five percent of the distance is missing from the trips
+			return distanceKm < odometerDeltaKm * 0.95;
+		}
+		return !(distanceKm > 0.5);
 	}
 
 	/**

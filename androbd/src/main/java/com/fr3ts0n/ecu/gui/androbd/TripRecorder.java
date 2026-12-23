@@ -13,15 +13,18 @@ import com.fr3ts0n.ecu.EcuDataPv;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Vector;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * Receives every PID answer with the time it arrived, stores it, and feeds the
- * trip start and end rules.
+ * Turns the PID answers into stored readings.
  * <p>
- * Called on the protocol thread, so nothing here does disk work: readings go
- * into the store's buffer and are written by {@link #tick(long)} on the service
- * thread, at least every five seconds.
+ * The protocol thread only reads the fresh values and puts them on a queue. All
+ * the work that matters, the trip rules, the aggregates and every database
+ * write, happens on the service thread in {@link #tick(long)}, so one thread
+ * owns the trip logic and the disk is never touched from the protocol thread.
  */
 public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 {
@@ -36,14 +39,37 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		void onTripClosed(long timestampMs, String reason);
 	}
 
+	/** one reading waiting to be stored */
+	private static final class Sample
+	{
+		long ts;
+		int pid;
+		int ofs;
+		double value;
+	}
+
+	/** one PID item seen for the first time */
+	private static final class PidItem
+	{
+		int pid;
+		int ofs;
+		String mnemonic;
+		String units;
+	}
+
 	private final TripStore store;
 	private final TripLogic logic = new TripLogic();
 	private final SampleMeter meter = new SampleMeter();
+	private final ConcurrentLinkedQueue<Sample> samples = new ConcurrentLinkedQueue<Sample>();
+	private final ConcurrentLinkedQueue<PidItem> newItems = new ConcurrentLinkedQueue<PidItem>();
+	private final Set<Long> knownItems = new HashSet<Long>();
+
 	private EndListener endListener;
 	private long lastFlushMs;
 	private String protocolName;
 	private String adapterName;
 	private boolean started;
+	private boolean imperialUnits;
 
 	public TripRecorder(Context context, boolean demo)
 	{
@@ -74,6 +100,11 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	public boolean isRecording()
 	{
 		return logic.isRecording();
+	}
+
+	public boolean isDemo()
+	{
+		return store.isDemo();
 	}
 
 	public void setProtocolName(String name)
@@ -115,10 +146,12 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		}
 		store.close();
 		started = false;
+		samples.clear();
+		newItems.clear();
 	}
 
 	/**
-	 * one PID answer arrived
+	 * one PID answer arrived, called on the protocol thread: only read and queue
 	 *
 	 * @param pid the PID that was answered
 	 * @param timestampMs the time the answer arrived
@@ -146,28 +179,41 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 				{
 					continue;
 				}
-				double numeric = ((Number) value).doubleValue();
-				store.addReading(timestampMs, pid, item.ofs, numeric);
-				Object mnemonic = item.pv.get(EcuDataPv.FID_MNEMONIC);
-				Object units = item.pv.get(EcuDataPv.FIELDS[EcuDataPv.FID_UNITS]);
-				store.rememberPidItem(pid, item.ofs,
-					mnemonic == null ? null : String.valueOf(mnemonic),
-					units == null ? null : String.valueOf(units));
-				if (pid == TripStore.PID_RPM)
+				double shown = ((Number) value).doubleValue();
+				Sample sample = new Sample();
+				sample.ts = timestampMs;
+				sample.pid = pid;
+				sample.ofs = item.ofs;
+				sample.value = UnitNormalizer.toMetric(pid, shown, imperialUnits);
+				samples.add(sample);
+
+				long key = (((long) pid) << 8) | (item.ofs & 0xFF);
+				if (!knownItems.contains(Long.valueOf(key)))
 				{
-					logic.onRpm(numeric, timestampMs);
+					knownItems.add(Long.valueOf(key));
+					PidItem newItem = new PidItem();
+					newItem.pid = pid;
+					newItem.ofs = item.ofs;
+					Object mnemonic = item.pv.get(EcuDataPv.FID_MNEMONIC);
+					Object units = item.pv.get(EcuDataPv.FIELDS[EcuDataPv.FID_UNITS]);
+					newItem.mnemonic = (mnemonic == null) ? null : String.valueOf(mnemonic);
+					newItem.units = (units == null) ? null : String.valueOf(units);
+					newItems.add(newItem);
 				}
 			}
 		}
 	}
 
 	/**
-	 * called about once per second by the service
+	 * called about once per second on the service thread
 	 *
 	 * @param now current time
 	 */
 	public void tick(long now)
 	{
+		imperialUnits = EcuDataItem.cnvSystem == EcuDataItem.SYSTEM_IMPERIAL;
+		writeNewPidItems();
+		drainSamples();
 		logic.tick(now);
 		store.setMeasuredRate(meter.perSecond(now));
 		if (now - lastFlushMs >= FLUSH_INTERVAL_MS)
@@ -177,7 +223,31 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		}
 	}
 
-	/** report a change of the adapter connection */
+	private void writeNewPidItems()
+	{
+		PidItem item;
+		while ((item = newItems.poll()) != null)
+		{
+			store.rememberPidItem(item.pid, item.ofs, item.mnemonic, item.units);
+		}
+	}
+
+	private void drainSamples()
+	{
+		Sample sample;
+		while ((sample = samples.poll()) != null)
+		{
+			logic.onReading(sample.ts);
+			if (sample.pid == TripStore.PID_RPM)
+			{
+				// this may open a trip, so it runs before the reading is stored
+				logic.onRpm(sample.value, sample.ts);
+			}
+			store.addReading(sample.ts, sample.pid, sample.ofs, sample.value);
+		}
+	}
+
+	/** report a change of the adapter connection, called on the service thread */
 	public void onConnection(boolean connected, long timestampMs)
 	{
 		logic.onConnection(connected, timestampMs);
