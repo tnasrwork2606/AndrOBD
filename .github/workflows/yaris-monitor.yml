@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # the build only reads the repository: it can never write a release
+    permissions:
+      contents: read
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -94,3 +97,52 @@ jobs:
           name: yaris-monitor-release-apk
           path: androbd/build/outputs/apk/release/*.apk
           retention-days: 30
+
+  # Publishes the APK the build verified, as a link that downloads the APK
+  # itself. It only downloads that artifact and publishes it: it does not build,
+  # does not sign, and never sees the signing key. One new tag per build, marked
+  # pre-release, and an existing tag is never replaced.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the APK the build made
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          gh run download "$GITHUB_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name yaris-monitor-release-apk \
+            --dir apk
+          ls -l apk
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          TAG="yaris-monitor-phase1-b${GITHUB_RUN_NUMBER}"
+          APK=$(ls -1 apk/*.apk | sed -n '1p')
+          echo "APK: $APK"
+          HASH=$(sha256sum "$APK" | awk '{print $1}')
+          echo "APK SHA-256: $HASH"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "ERROR: release $TAG already exists; an old APK is never replaced" >&2
+            exit 1
+          fi
+
+          {
+            printf 'Commit: %s\n' "$GITHUB_SHA"
+            printf 'APK SHA-256: %s\n' "$HASH"
+          } > "$RUNNER_TEMP/notes.txt"
+
+          gh release create "$TAG" "$APK" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Yaris Monitor - Phase 1 (build ${GITHUB_RUN_NUMBER})" \
+            --notes-file "$RUNNER_TEMP/notes.txt"

@@ -51,8 +51,17 @@ public class TripsActivity extends Activity
 	{
 		super.onResume();
 		adapter.setFactor(store.getAppliedFactor());
-		// the trip that is running now is shown at the top, without closing it
-		TripStore.TripRow open = store.getOpenTrip();
+		// only a running recorder is "recording now": a trip left open by a crash is
+		// closed here instead of being shown as if it were still running
+		TripStore.TripRow open = null;
+		if (TripService.isRecording())
+		{
+			open = store.getOpenTrip();
+		}
+		else
+		{
+			store.closeInterruptedTrips();
+		}
 		adapter.setRecording(open);
 		List<TripStore.TripRow> rows = store.listTrips(TRIP_LIMIT);
 		adapter.setRows(rows);

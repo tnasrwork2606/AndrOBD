@@ -866,6 +866,18 @@ public class ObdProt extends ProtoHeader
     }
 
     /**
+     * True while the protocol still has requests to send. A service such as
+     * reading fault codes leaves the service number set after it has finished,
+     * so this is what tells a caller that the work is over.
+     *
+     * @return true when requests are still queued
+     */
+    public static synchronized boolean isBusy()
+    {
+        return !cmdStack.isEmpty();
+    }
+
+    /**
      * reset all protocol settings
      */
     public void reset()

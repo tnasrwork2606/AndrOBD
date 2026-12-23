@@ -67,6 +67,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** the running service, if any */
 	private static volatile TripService instance;
 
+	/** when the service which is not live data started, or -1 when there is none */
+	private long otherServiceSinceMs = -1L;
+
 	private HandlerThread workerThread;
 	private Handler serviceHandler;
 	private CommService comm;
@@ -706,15 +709,45 @@ public class TripService extends Service implements TripRecorder.EndListener
 		boolean ecuDetected = CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		int service = CommService.elm.getService();
 
-		// a different service is a pause, not the end of the trip
-		recorder.setPaused(LiveDataPolicy.isPausedByAnotherService(service), now);
+		// the protocol keeps the service number of a finished service, so the number
+		// alone cannot say whether it is still reading. It is over when nothing is
+		// queued any more, and a stuck one is over after the backup limit.
+		if (LiveDataPolicy.isOtherServiceRunning(service))
+		{
+			if (otherServiceSinceMs < 0L)
+			{
+				otherServiceSinceMs = now;
+			}
+		}
+		else
+		{
+			otherServiceSinceMs = -1L;
+		}
+		boolean otherFinished = LiveDataPolicy.isOtherServiceFinished(service, ObdProt.isBusy(),
+			otherServiceSinceMs, now);
 
+		// a different service is a pause, not the end of the trip, and once it has
+		// finished the trip goes on where it stopped
+		recorder.setPaused(LiveDataPolicy.isPausedByAnotherService(service) && !otherFinished, now);
+
+		// demo mode has no adapter, but the recorder reads through the same service:
+		// without it every screen would stay empty
+		if (demoMode)
+		{
+			// nothing has been asked for yet, and no other service is being read
+			if (service == ObdProt.OBD_SVC_NONE)
+			{
+				CommService.elm.setService(ObdProt.OBD_SVC_DATA, false);
+			}
+			return;
+		}
 		if (!connected)
 		{
 			return;
 		}
 		if (LiveDataPolicy.shouldStartLiveData(connected, ecuDetected, service)
-			|| LiveDataPolicy.shouldReturnToLiveData(connected, recorder.isRecording(), service))
+			|| LiveDataPolicy.shouldReturnToLiveData(connected, recorder.isRecording(), service)
+			|| otherFinished)
 		{
 			Log.i(TAG, "asking the adapter for live data");
 			CommService.elm.setService(ObdProt.OBD_SVC_DATA, false);

@@ -61,4 +61,33 @@ public class LiveDataPolicyTest
 		assertTrue(LiveDataPolicy.isPausedByAnotherService(LiveDataPolicy.SERVICE_NONE));
 		assertFalse(LiveDataPolicy.isPausedByAnotherService(LiveDataPolicy.SERVICE_DATA));
 	}
+
+	@Test
+	public void anotherServiceStopsBeingBusyWhenItsQueueIsEmpty()
+	{
+		assertFalse(LiveDataPolicy.isOtherServiceFinished(0x03, true, 1000L, 2000L));
+		assertTrue(LiveDataPolicy.isOtherServiceFinished(0x03, false, 1000L, 2000L));
+	}
+
+	@Test
+	public void aStuckServiceIsOverAfterTheLimit()
+	{
+		long start = 1000L;
+		assertFalse(LiveDataPolicy.isOtherServiceFinished(0x03, true, start,
+			start + LiveDataPolicy.OTHER_SERVICE_LIMIT_MS - 1L));
+		assertTrue(LiveDataPolicy.isOtherServiceFinished(0x03, true, start,
+			start + LiveDataPolicy.OTHER_SERVICE_LIMIT_MS));
+	}
+
+	@Test
+	public void liveDataAndNoServiceAreNeverAFinishedService()
+	{
+		assertFalse(LiveDataPolicy.isOtherServiceFinished(LiveDataPolicy.SERVICE_DATA, false,
+			1000L, 999999L));
+		assertFalse(LiveDataPolicy.isOtherServiceFinished(LiveDataPolicy.SERVICE_NONE, false,
+			1000L, 999999L));
+		assertFalse(LiveDataPolicy.isOtherServiceRunning(LiveDataPolicy.SERVICE_NONE));
+		assertFalse(LiveDataPolicy.isOtherServiceRunning(LiveDataPolicy.SERVICE_DATA));
+		assertTrue(LiveDataPolicy.isOtherServiceRunning(0x03));
+	}
 }

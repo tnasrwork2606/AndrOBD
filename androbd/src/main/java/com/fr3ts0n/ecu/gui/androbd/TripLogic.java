@@ -209,8 +209,23 @@ public class TripLogic
 	{
 		if (paused)
 		{
-			// another service is reading: no end rules while it runs
-			return;
+			// a lost connection always ends the trip, pause or no pause
+			if (state == State.DISCONNECTED && now - disconnectedSinceMs > graceMs)
+			{
+				long endMs = (lastReadingMs > 0L) ? lastReadingMs : disconnectedSinceMs;
+				end(endMs, REASON_CONNECTION_LOST);
+				return;
+			}
+			// and a pause never lasts longer than the grace either
+			if (now - pausedSinceMs > graceMs)
+			{
+				setPaused(false, pausedSinceMs + graceMs);
+			}
+			else
+			{
+				// another service is reading: no end rules while it runs
+				return;
+			}
 		}
 		if (state == State.RUNNING)
 		{

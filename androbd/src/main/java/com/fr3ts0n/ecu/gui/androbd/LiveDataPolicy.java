@@ -23,6 +23,8 @@ public final class LiveDataPolicy
 	public static final int SERVICE_NONE = 0x00;
 	/** ObdProt.OBD_SVC_DATA */
 	public static final int SERVICE_DATA = 0x01;
+	/** a backup limit: another service never holds live data back longer than this */
+	public static final long OTHER_SERVICE_LIMIT_MS = 60_000L;
 
 	private LiveDataPolicy()
 	{
@@ -63,5 +65,35 @@ public final class LiveDataPolicy
 	public static boolean isPausedByAnotherService(int currentService)
 	{
 		return currentService != SERVICE_DATA;
+	}
+
+	/**
+	 * @param currentService the service the protocol is running now
+	 * @return true when another service, not live data and not "none", is running
+	 */
+	public static boolean isOtherServiceRunning(int currentService)
+	{
+		return currentService != SERVICE_DATA && currentService != SERVICE_NONE;
+	}
+
+	/**
+	 * Another service keeps its number after it has finished, so the number alone
+	 * cannot say whether it is still reading. It is finished when the protocol has
+	 * nothing left to send, or when it has been running longer than the limit.
+	 *
+	 * @param currentService the service the protocol is running now
+	 * @param libraryBusy the protocol still has requests queued
+	 * @param sinceMs when that service started, negative when it is not running
+	 * @param now current time
+	 * @return true when the other service has finished and live data may come back
+	 */
+	public static boolean isOtherServiceFinished(int currentService, boolean libraryBusy,
+	                                             long sinceMs, long now)
+	{
+		if (!isOtherServiceRunning(currentService) || sinceMs < 0L)
+		{
+			return false;
+		}
+		return !libraryBusy || now - sinceMs >= OTHER_SERVICE_LIMIT_MS;
 	}
 }

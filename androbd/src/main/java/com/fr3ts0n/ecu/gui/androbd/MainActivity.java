@@ -540,9 +540,9 @@ public class MainActivity extends PluginManager
             pids[i++] = pidNum;
         }
         Arrays.sort(pids);
-        // while a trip is being recorded the trip readings stay in the list, so a
+        // while the trip service runs the trip readings stay in the list, so a
         // chart or dashboard selection cannot stop them
-        if (TripService.isRecording())
+        if (TripService.isRunning())
         {
             pids = TripPids.merge(pids);
         }
