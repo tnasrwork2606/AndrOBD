@@ -43,14 +43,51 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :androbd:assembleRelease --stacktrace
 
+      # Prints what the tools say and fails on their own exit codes. The
+      # certificate is picked out by its shape, not by the label before it,
+      # because that label wording changes between apksigner versions.
       - name: Verify signature and package name
+        shell: bash
         run: |
-          set -e
-          APK=$(ls androbd/build/outputs/apk/release/*.apk | head -1)
+          set -eo pipefail
+          APK=$(ls -1 androbd/build/outputs/apk/release/*.apk | sed -n '1p')
           echo "APK: $APK"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (SHA-256|DN)"
-          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|^application-label:"
+
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK" ] || [ ! -d "$SDK/build-tools" ]; then
+            echo "ERROR: build-tools not found. ANDROID_HOME='${ANDROID_HOME:-}' ANDROID_SDK_ROOT='${ANDROID_SDK_ROOT:-}'" >&2
+            exit 1
+          fi
+          BT=$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -1)
+          echo "build-tools: $BT"
+
+          echo "=== apksigner verify --print-certs ==="
+          "$BT/apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
+
+          echo "=== aapt2 dump badging ==="
+          "$BT/aapt2" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
+
+          EXPECTED_CERT=9BC233F6B04812BB5A41C57CFE2780D2D9F7023AB4D1268221A830F6EBE6965A
+          GOT_CERT=$(awk 'match($0, /([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}/) { print substr($0, RSTART, RLENGTH); exit }' "$RUNNER_TEMP/apksigner.txt" | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          echo "certificate SHA-256: ${GOT_CERT:-none}"
+          if [ -z "$GOT_CERT" ]; then
+            echo "ERROR: no SHA-256 certificate in the apksigner output" >&2
+            exit 1
+          fi
+          if [ "$GOT_CERT" != "$EXPECTED_CERT" ]; then
+            echo "ERROR: certificate mismatch: expected $EXPECTED_CERT, got $GOT_CERT" >&2
+            exit 1
+          fi
+
+          EXPECTED_PACKAGE=com.yarismonitor.app
+          GOT_PACKAGE=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/badging.txt" | sed -n '1p')
+          echo "package name: ${GOT_PACKAGE:-none}"
+          if [ "$GOT_PACKAGE" != "$EXPECTED_PACKAGE" ]; then
+            echo "ERROR: package mismatch: expected $EXPECTED_PACKAGE, got ${GOT_PACKAGE:-none}" >&2
+            exit 1
+          fi
+
+          echo "signature and package verified"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
