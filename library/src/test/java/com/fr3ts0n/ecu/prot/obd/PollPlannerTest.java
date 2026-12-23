@@ -1,5 +1,7 @@
 package com.fr3ts0n.ecu.prot.obd;
 
+import com.fr3ts0n.ecu.ObdPid;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -84,12 +86,24 @@ class PollPlannerTest
 		long now = 1000L;
 		assertEquals(Integer.valueOf(0x0C), PollPlanner.choose(onlyTwo, now));
 		assertEquals(Integer.valueOf(0x05), PollPlanner.choose(onlyTwo, now + 10L));
-		for (int i = 0; i < 5; i++)
+		long slowAskedAt = now + 10L;
+		long firstSlowAfter = -1L;
+		for (int i = 0; i < 40 && firstSlowAfter < 0; i++)
 		{
 			now += 1000L;
-			assertEquals(Integer.valueOf(0x0C), PollPlanner.choose(onlyTwo, now));
+			Integer chosen = PollPlanner.choose(onlyTwo, now);
+			if (chosen.intValue() == 0x05)
+			{
+				firstSlowAfter = now - slowAskedAt;
+			}
+			else
+			{
+				assertEquals(Integer.valueOf(0x0C), chosen);
+			}
 		}
-		assertEquals(Integer.valueOf(0x05), PollPlanner.choose(onlyTwo, now + 30000L));
+		// the slow PID must not come back before its thirty seconds, and must come back
+		assertTrue(firstSlowAfter >= 25000L, "came back after " + firstSlowAfter + " ms");
+		assertTrue(firstSlowAfter > 0L && firstSlowAfter <= 35000L, "never came back");
 	}
 
 	@Test

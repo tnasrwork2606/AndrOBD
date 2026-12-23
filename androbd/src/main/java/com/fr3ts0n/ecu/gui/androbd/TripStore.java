@@ -12,6 +12,8 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteStatement;
 import android.util.Log;
 
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
+
 import java.util.ArrayList;
 import java.util.List;
 

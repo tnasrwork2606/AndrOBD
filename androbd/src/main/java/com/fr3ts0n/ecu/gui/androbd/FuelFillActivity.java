@@ -157,8 +157,7 @@ public class FuelFillActivity extends Activity
 			StringBuilder text = new StringBuilder();
 			text.append(getString(R.string.yaris_calibration_actual)).append(": ")
 				.append(String.format(Locale.getDefault(), "%.2f", Double.valueOf(suggestion.actualLitres)))
-				.append(" L
-");
+				.append(" L\n");
 			text.append(getString(R.string.yaris_calibration_estimated)).append(": ")
 				.append(String.format(Locale.getDefault(), "%.2f", Double.valueOf(suggestion.estimatedLitres)))
 				.append(" L");

@@ -62,6 +62,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private HandlerThread workerThread;
 	private Handler serviceHandler;
 	private CommService comm;
+	private CommService.MEDIUM connectedMedium;
+	private String connectedAddress;
 	private TripRecorder recorder;
 	private boolean demoMode;
 	private String deviceName;
@@ -266,6 +268,15 @@ public class TripService extends Service implements TripRecorder.EndListener
 		int port = intent.getIntExtra(EXTRA_PORT, 0);
 		boolean secure = intent.getBooleanExtra(EXTRA_SECURE, false);
 
+		if (comm != null && connectedMedium != null
+				&& connectedMedium.name().equals(mediumName)
+				&& (address == null ? connectedAddress == null : address.equals(connectedAddress)))
+		{
+			// the same connection is already open: never open a second one
+			Log.i(TAG, "connection already open, reusing it");
+			return;
+		}
+
 		stopConnection();
 		demoMode = false;
 		ensureRecorder();
@@ -275,6 +286,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		{
 			CommService.MEDIUM medium = CommService.MEDIUM.valueOf(mediumName);
 			CommService.medium = medium;
+			connectedMedium = medium;
+			connectedAddress = address;
 			switch (medium)
 			{
 				case BLUETOOTH:
@@ -370,6 +383,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 			}
 			comm = null;
 		}
+		connectedMedium = null;
+		connectedAddress = null;
 	}
 
 	private void stopRecordingByUser()
@@ -538,14 +553,23 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private void startForegroundSafely(String text)
 	{
 		Notification notification = buildNotification(text);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+		try
 		{
-			startForeground(NOTIFICATION_ID, notification,
-				ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+			{
+				startForeground(NOTIFICATION_ID, notification,
+					ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+			}
+			else
+			{
+				startForeground(NOTIFICATION_ID, notification);
+			}
 		}
-		else
+		catch (RuntimeException ex)
 		{
-			startForeground(NOTIFICATION_ID, notification);
+			// a platform that refuses the service type must not crash the app
+			Log.w(TAG, "foreground start refused", ex);
+			stopSelf();
 		}
 	}
 

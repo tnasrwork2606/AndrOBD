@@ -9,6 +9,8 @@
 
 package com.fr3ts0n.ecu.prot.obd;
 
+import com.fr3ts0n.ecu.ObdPid;
+
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;

@@ -687,8 +687,12 @@ public class MainActivity extends PluginManager
                             // last device to be auto-connected?
                             if(istRestoreWanted(PRESELECT.LAST_DEV_ADDRESS))
                             {
-                                // auto-connect ...
-                                setMode(MODE.ONLINE);
+                                // auto-connect, unless the recording service already
+                                // holds the connection (a rotation must not open a second one)
+                                if (!TripService.isRunning())
+                                {
+                                    setMode(MODE.ONLINE);
+                                }
                             }
                             else
                             {

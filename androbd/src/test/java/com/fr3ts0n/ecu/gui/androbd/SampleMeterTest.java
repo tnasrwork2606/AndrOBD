@@ -34,7 +34,10 @@ public class SampleMeterTest
 		meter.add(0L);
 		meter.add(1000L);
 		assertEquals(2.0, meter.perSecond(1000L), 0.2);
-		// after the window has passed only the fresh answer counts
+		// both answers are older than the window, so the measured rate is zero
+		assertEquals(0.0, meter.perSecond(20000L), 0.0001);
+		// one fresh answer measures one per second
+		meter.add(20000L);
 		assertEquals(1.0, meter.perSecond(20000L), 0.2);
 	}
 
