@@ -44,6 +44,13 @@ public class TripsActivity extends Activity
 			CommService.medium == CommService.MEDIUM.DEMO);
 		store = new TripStore(this, demo);
 		setTitle(demo ? getString(R.string.yaris_trips_demo) : getString(R.string.yaris_trips));
+		// the label is part of the layout, so the demo database is visible at once
+		TextView header = (TextView) findViewById(R.id.trip_header);
+		if (header != null)
+		{
+			header.setText(demo ? R.string.yaris_trips_demo : R.string.yaris_trips);
+		}
+		ScreenChrome.applyStatusBar(this);
 	}
 
 	@Override

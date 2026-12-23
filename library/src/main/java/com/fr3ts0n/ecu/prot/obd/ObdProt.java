@@ -700,6 +700,11 @@ public class ObdProt extends ProtoHeader
                                                             msgPid,
                                                             hexToBytes(String.valueOf(
                                                                     getPayLoad(buffer))));
+                                if (msgService == OBD_SVC_DATA)
+                                {
+                                    // a live data answer proves the adapter is set up
+                                    noteLiveDataAnswer();
+                                }
                                 /* Yaris Monitor: report fresh data with its arrival time and
                                    the service it belongs to, because a freeze frame answer
                                    is not a live reading */
@@ -888,6 +893,9 @@ public class ObdProt extends ProtoHeader
     /** true when the adapter sent a prompt after the last command went out */
     private static boolean answerArrived;
 
+    /** true once a service 01 answer arrived, which proves the setup finished */
+    private static boolean liveDataSeen;
+
     /** a command went out: its answer is still on its way */
     protected static synchronized void noteTelegramSent()
     {
@@ -916,6 +924,38 @@ public class ObdProt extends ProtoHeader
     public static synchronized void resetAnswerState()
     {
         answerArrived = false;
+        liveDataSeen = false;
+    }
+
+    /** a live data answer arrived: the adapter is set up and reading */
+    protected static synchronized void noteLiveDataAnswer()
+    {
+        liveDataSeen = true;
+    }
+
+    /**
+     * True once a service 01 answer arrived on this connection. It is the second
+     * proof that the adapter setup finished, next to the status event, because the
+     * status is momentary and reads CONNECTED again after the first answer.
+     *
+     * @return true when live data was answered
+     */
+    public static synchronized boolean isLiveDataSeen()
+    {
+        return liveDataSeen;
+    }
+
+    /**
+     * @return the PID codes the car reported as supported
+     */
+    public static synchronized int[] getSupportedPidCodes()
+    {
+        int[] codes = new int[pidSupported.size()];
+        for (int i = 0; i < codes.length; i++)
+        {
+            codes[i] = pidSupported.get(i).intValue();
+        }
+        return codes;
     }
 
     /**

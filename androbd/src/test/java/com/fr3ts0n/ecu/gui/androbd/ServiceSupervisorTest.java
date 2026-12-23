@@ -24,16 +24,18 @@ public class ServiceSupervisorTest
 		now = 1_000_000L;
 	}
 
-	private ServiceSupervisor.Step idle(boolean ready)
+	/** a step with the live data proof coming from the protocol only */
+	private ServiceSupervisor.Step step(int service, boolean queueEmpty, boolean answerComplete,
+	                                    boolean adapterReady, boolean linkUp, boolean tripOpen)
 	{
-		// service none, nothing queued, nothing pending, connected
-		return supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, ready, true, false, now);
+		return supervisor.update(service, queueEmpty, answerComplete, adapterReady, false,
+			linkUp, tripOpen, now);
 	}
 
 	@Test
 	public void liveDataStartsWhenTheAdapterIsReady()
 	{
-		ServiceSupervisor.Step step = idle(true);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, true, true, false);
 		assertTrue(step.startLiveData);
 		assertFalse(step.pause);
 	}
@@ -42,7 +44,7 @@ public class ServiceSupervisorTest
 	public void liveDataIsNotAskedForBeforeTheAdapterIsReady()
 	{
 		// after a reconnect the service is none while the adapter sets itself up
-		ServiceSupervisor.Step step = idle(false);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, false, true, false);
 		assertFalse(step.startLiveData);
 		assertFalse(step.pause);
 	}
@@ -50,8 +52,7 @@ public class ServiceSupervisorTest
 	@Test
 	public void liveDataIsNotAskedForTwice()
 	{
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_DATA,
-			true, true, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true);
 		assertFalse(step.startLiveData);
 		assertFalse(step.pause);
 	}
@@ -59,16 +60,14 @@ public class ServiceSupervisorTest
 	@Test
 	public void nothingIsAskedForWithoutAConnection()
 	{
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE,
-			true, true, true, false, false, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, true, false, false);
 		assertFalse(step.startLiveData);
 	}
 
 	@Test
 	public void faultCodesPauseTheTripWhileTheyAreRead()
 	{
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES,
-			false, false, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
 		assertTrue(step.pause);
 		assertFalse(step.startLiveData);
 	}
@@ -76,11 +75,9 @@ public class ServiceSupervisorTest
 	@Test
 	public void anEmptyQueueIsNotTheEndWhileTheLastAnswerIsMissing()
 	{
-		supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true, now);
-		// the last command is sent, the answer has not arrived yet
+		step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES,
-			true, false, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, true, false, true, true, true);
 		assertTrue(step.pause);
 		assertFalse(step.startLiveData);
 	}
@@ -88,10 +85,9 @@ public class ServiceSupervisorTest
 	@Test
 	public void theCodesAreOverWhenTheLastAnswerArrived()
 	{
-		supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true, now);
+		step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES,
-			true, true, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, true, true, true, true, true);
 		assertFalse(step.pause);
 		assertTrue(step.startLiveData);
 	}
@@ -99,10 +95,9 @@ public class ServiceSupervisorTest
 	@Test
 	public void aStuckCodeReadIsOverAfterTheLimit()
 	{
-		supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true, now);
+		step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
 		now += LIMIT;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES,
-			false, false, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
 		assertFalse(step.pause);
 		assertTrue(step.startLiveData);
 	}
@@ -111,14 +106,12 @@ public class ServiceSupervisorTest
 	public void aUserScreenIsNeverTakenAwayWithoutATrip()
 	{
 		// freeze frame never fills the queue: an empty queue means nothing there
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_FREEZEFRAME,
-			true, true, true, true, false, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_FREEZEFRAME, true, true, true, true, false);
 		assertTrue(step.pause);
 		assertFalse(step.startLiveData);
 
 		now += LIMIT * 10L;
-		step = supervisor.update(LiveDataPolicy.SERVICE_FREEZEFRAME, true, true, true, true,
-			false, now);
+		step = step(LiveDataPolicy.SERVICE_FREEZEFRAME, true, true, true, true, false);
 		assertFalse("the screen stays", step.startLiveData);
 		assertFalse("and the trip is not held paused for ever", step.pause);
 	}
@@ -126,8 +119,7 @@ public class ServiceSupervisorTest
 	@Test
 	public void aUserScreenStaysWhileATripJustStarted()
 	{
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_VEH_INFO,
-			true, true, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_VEH_INFO, true, true, true, true, true);
 		assertTrue(step.pause);
 		assertFalse(step.startLiveData);
 	}
@@ -135,10 +127,9 @@ public class ServiceSupervisorTest
 	@Test
 	public void aUserScreenGoesBackToLiveDataAfterTheLimitDuringATrip()
 	{
-		supervisor.update(LiveDataPolicy.SERVICE_VEH_INFO, true, true, true, true, true, now);
+		step(LiveDataPolicy.SERVICE_VEH_INFO, true, true, true, true, true);
 		now += LIMIT;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_VEH_INFO,
-			true, true, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_VEH_INFO, true, true, true, true, true);
 		assertFalse(step.pause);
 		assertTrue(step.startLiveData);
 	}
@@ -146,17 +137,15 @@ public class ServiceSupervisorTest
 	@Test
 	public void testControlBehavesLikeTheOtherScreens()
 	{
-		supervisor.update(LiveDataPolicy.SERVICE_CTRL_MODE, true, true, true, true, true, now);
+		step(LiveDataPolicy.SERVICE_CTRL_MODE, true, true, true, true, true);
 		now += LIMIT;
-		assertTrue(supervisor.update(LiveDataPolicy.SERVICE_CTRL_MODE, true, true, true, true,
-			true, now).startLiveData);
+		assertTrue(step(LiveDataPolicy.SERVICE_CTRL_MODE, true, true, true, true, true).startLiveData);
 	}
 
 	@Test
 	public void serviceNoneIsNeverAPause()
 	{
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE,
-			true, true, true, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, true, true, true);
 		assertFalse(step.pause);
 	}
 
@@ -165,15 +154,14 @@ public class ServiceSupervisorTest
 	{
 		// the codes are over but the adapter has not finished its setup: the
 		// switch waits, and the trip is not paused a second time
-		supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, false, false, false, true, true, now);
+		step(LiveDataPolicy.SERVICE_READ_CODES, false, false, false, true, true);
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES,
-			true, true, false, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, true, true, false, true, true);
 		assertFalse(step.pause);
 		assertFalse(step.startLiveData);
 
 		now += 1000L;
-		step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, true, true, false, true, true, now);
+		step = step(LiveDataPolicy.SERVICE_READ_CODES, true, true, false, true, true);
 		assertFalse("the pause does not restart", step.pause);
 		assertFalse(step.startLiveData);
 	}
@@ -182,34 +170,64 @@ public class ServiceSupervisorTest
 	public void theAdapterSetupIsRememberedForTheConnection()
 	{
 		// the setup finished once, and the momentary status is gone afterwards
-		supervisor.update(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true, now);
+		step(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true);
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true,
-			false, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, false, true, true);
 		assertTrue("live data still comes back", step.startLiveData);
 	}
 
 	@Test
 	public void aNewConnectionForgetsTheAdapterSetup()
 	{
-		supervisor.update(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true, now);
+		step(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true);
 		now += 1000L;
 		supervisor.resetAdapter();
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true,
-			false, true, true, now);
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, false, true, true);
 		assertFalse(step.startLiveData);
 	}
 
 	@Test
-	public void theReadingStartsAgainAfterTheUserLeavesAndComesBack()
+	public void theStatusEventIsEnoughProofOfTheSetup()
 	{
-		supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, true, true, true, true, true, now);
-		// the user picks live data, then reads the codes again
+		// the tick never sees ECU_DETECTED, but the status event did
+		supervisor.noteAdapterSetUp();
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, false, true, true);
+		assertTrue(step.startLiveData);
+	}
+
+	@Test
+	public void aLiveDataAnswerIsEnoughProofOfTheSetup()
+	{
+		// the screen started live data before the first tick and answers arrived
+		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_DATA, true, true,
+			false, true, true, true, now);
+		assertFalse(step.startLiveData);
+
+		// the codes are read: the setup must still be known
 		now += 1000L;
-		supervisor.update(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true, now);
+		step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, true, true, false, false,
+			true, true, now);
+		assertTrue("live data comes back", step.startLiveData);
+	}
+
+	@Test
+	public void theServiceLimitCanBeShortened()
+	{
+		supervisor.setServiceLimitMs(3000L);
+		step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
+		now += 3000L;
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
+		assertTrue("the demo does not wait a minute", step.startLiveData);
+	}
+
+	@Test
+	public void aNewReadingStartsAgainAfterTheUserLeavesAndComesBack()
+	{
+		step(LiveDataPolicy.SERVICE_READ_CODES, true, true, true, true, true);
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES,
-			false, false, true, true, true, now);
+		step(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true);
+		now += 1000L;
+		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
 		assertTrue("a new reading pauses the trip again", step.pause);
 	}
 }

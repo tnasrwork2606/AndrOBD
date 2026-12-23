@@ -23,6 +23,12 @@ public final class TripTotals
 	private double maxRpm;
 	private double maxCoolantC;
 
+	/** which of the totals were really measured, not just still zero */
+	private boolean speedSeen;
+	private boolean mafSeen;
+	private boolean rpmSeen;
+	private boolean coolantSeen;
+
 	private long lastSpeedTs = -1L;
 	private double lastSpeedKmh;
 	private long lastMafTs = -1L;
@@ -46,6 +52,10 @@ public final class TripTotals
 		lastLitresPerHour = 0.0;
 		lastTp = Double.NaN;
 		lastRpmValue = 0.0;
+		speedSeen = false;
+		mafSeen = false;
+		rpmSeen = false;
+		coolantSeen = false;
 		fuelCut.resetForTrip();
 	}
 
@@ -61,6 +71,7 @@ public final class TripTotals
 		switch (pid)
 		{
 			case TripStore.PID_SPEED:
+				speedSeen = true;
 				if (lastSpeedTs > 0 && timestampMs > lastSpeedTs
 					&& timestampMs - lastSpeedTs < MAX_STEP_MS)
 				{
@@ -78,6 +89,7 @@ public final class TripTotals
 
 			case TripStore.PID_MAF:
 			{
+				mafSeen = true;
 				double litresPerHour = FuelCalc.litresPerHour(value);
 				if (fuelCut.isFuelCut(lastSpeedKmh, lastRpmValue, timestampMs))
 				{
@@ -95,6 +107,7 @@ public final class TripTotals
 			}
 
 			case TripStore.PID_RPM:
+				rpmSeen = true;
 				lastRpmValue = value;
 				if (value > maxRpm)
 				{
@@ -103,6 +116,7 @@ public final class TripTotals
 				break;
 
 			case TripStore.PID_COOLANT:
+				coolantSeen = true;
 				if (value > maxCoolantC)
 				{
 					maxCoolantC = value;
@@ -121,6 +135,36 @@ public final class TripTotals
 			default:
 				break;
 		}
+	}
+
+	/** @return true when a speed reading arrived, so distance means something */
+	public boolean hasDistance()
+	{
+		return speedSeen;
+	}
+
+	/** @return true when a speed reading arrived */
+	public boolean hasSpeed()
+	{
+		return speedSeen;
+	}
+
+	/** @return true when an air flow reading arrived, so fuel means something */
+	public boolean hasFuel()
+	{
+		return mafSeen;
+	}
+
+	/** @return true when an RPM reading arrived */
+	public boolean hasRpm()
+	{
+		return rpmSeen;
+	}
+
+	/** @return true when a coolant reading arrived */
+	public boolean hasCoolant()
+	{
+		return coolantSeen;
 	}
 
 	public double getDistanceKm()

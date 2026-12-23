@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -19,17 +20,31 @@ import org.junit.Test;
 public class FaultCodeReadTest
 {
 	private ElmProt prot;
+	private FakeAdapter adapter;
 	private ServiceSupervisor supervisor;
 	private long now;
 
 	@Before
 	public void freshProtocol()
 	{
+		PollPlanner.setEnabled(false);
 		prot = new ElmProt();
 		prot.reset();
+		adapter = new FakeAdapter(prot);
 		supervisor = new ServiceSupervisor();
+		// the app remembers the setup from the status event, so the test does too
+		prot.addPropertyChangeListener(new AdapterSetupWatcher(supervisor));
 		now = 1_000_000L;
-		assertFalse("no request is queued before the reading starts", ObdProt.isBusy());
+		connect();
+	}
+
+	/** the adapter setup, which is what makes the live data return later */
+	private void connect()
+	{
+		adapter.clear();
+		prot.sendCommand(ElmProt.CMD.RESET, 0);
+		adapter.pump(40);
+		assertEquals(ElmProt.STAT.ECU_DETECTED, prot.getStatus());
 	}
 
 	/** the adapter sends the answer line first, then the prompt */
@@ -42,7 +57,8 @@ public class FaultCodeReadTest
 	private ServiceSupervisor.Step step(boolean tripOpen)
 	{
 		return supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			true, true, tripOpen, now);
+			prot.getStatus() == ElmProt.STAT.ECU_DETECTED, ObdProt.isLiveDataSeen(), true,
+			tripOpen, now);
 	}
 
 	@Test

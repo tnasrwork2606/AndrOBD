@@ -70,6 +70,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** decides whether the recorder keeps live data running and the trip waits */
 	private final ServiceSupervisor supervisor = new ServiceSupervisor();
 
+	/** how long a demo code read may hold the live data back */
+	private static final long DEMO_SERVICE_LIMIT_MS = 3000L;
+
+	/** the demo PID list is loaded once per run */
+	private boolean demoPidsLoaded;
+
 	private HandlerThread workerThread;
 	private Handler serviceHandler;
 	private CommService comm;
@@ -124,11 +130,20 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/* lifecycle                                                          */
 	/* ------------------------------------------------------------------ */
 
+	/**
+	 * The protocol reports its status as it changes. The one-second tick may miss
+	 * ECU_DETECTED, because the screen starts live data at once and the status is
+	 * CONNECTED by the time the tick runs, so the setup is remembered here.
+	 */
+	private final java.beans.PropertyChangeListener statusListener =
+		new AdapterSetupWatcher(supervisor);
+
 	@Override
 	public void onCreate()
 	{
 		super.onCreate();
 		instance = this;
+		CommService.elm.addPropertyChangeListener(statusListener);
 		workerThread = new HandlerThread("yaris-trip");
 		workerThread.start();
 		serviceHandler = new Handler(workerThread.getLooper());
@@ -162,6 +177,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 	public void onDestroy()
 	{
 		Log.i(TAG, "service destroyed");
+		CommService.elm.removePropertyChangeListener(statusListener);
 		if (serviceHandler != null)
 		{
 			serviceHandler.removeCallbacks(ticker);
@@ -438,6 +454,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a real connection must be closed before demo data is recorded
 		stopConnection();
 		demoMode = true;
+		demoPidsLoaded = false;
 		// demo data is played by the protocol itself, so the setup is done here
 		supervisor.resetAdapter();
 		// nothing of the previous link may be reused by a later reconnect
@@ -716,9 +733,20 @@ public class TripService extends Service implements TripRecorder.EndListener
 		boolean adapterReady = demoMode || CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		int service = CommService.elm.getService();
 
+		if (demoMode)
+		{
+			// demo data is played at once, so a code read does not need the full wait
+			supervisor.setServiceLimitMs(DEMO_SERVICE_LIMIT_MS);
+			loadDemoPidList();
+		}
+		else
+		{
+			supervisor.setServiceLimitMs(LiveDataPolicy.OTHER_SERVICE_LIMIT_MS);
+		}
+
 		ServiceSupervisor.Step step = supervisor.update(service,
 			!ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			adapterReady, linkUp, recorder.isRecording(), now);
+			adapterReady, ObdProt.isLiveDataSeen(), linkUp, recorder.isRecording(), now);
 
 		// a different service is a pause, not the end of the trip
 		recorder.setPaused(step.pause, now);
@@ -728,6 +756,27 @@ public class TripService extends Service implements TripRecorder.EndListener
 			Log.i(TAG, "asking the adapter for live data");
 			CommService.elm.setService(ObdProt.OBD_SVC_DATA, false);
 		}
+	}
+
+	/**
+	 * The demo plays every PID, but the polled list may still be a screen selection.
+	 * Once the demo reported which PIDs it supports, the trip list is fixed to the
+	 * full set, so mass air flow and the second throttle reading are there too.
+	 */
+	private void loadDemoPidList()
+	{
+		if (demoPidsLoaded)
+		{
+			return;
+		}
+		if (ObdProt.getSupportedPidCodes().length == 0)
+		{
+			// the demo has not answered the supported PID query yet
+			return;
+		}
+		ObdProt.setFixedPid(TripPids.REQUIRED);
+		demoPidsLoaded = true;
+		Log.i(TAG, "demo PID list loaded");
 	}
 
 	/**

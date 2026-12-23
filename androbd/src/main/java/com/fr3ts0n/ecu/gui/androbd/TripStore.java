@@ -333,24 +333,26 @@ public class TripStore
 		ContentValues values = new ContentValues();
 		long end = (endedMs == null) ? System.currentTimeMillis() : endedMs.longValue();
 		long duration = Math.max(0L, end - startedMs);
-		values.put("distance_km", Double.valueOf(totals.getDistanceKm()));
-		values.put("fuel_l_est", Double.valueOf(totals.getFuelLitres()));
-		values.put("max_speed_kmh", Double.valueOf(totals.getMaxSpeedKmh()));
-		values.put("max_rpm", Double.valueOf(totals.getMaxRpm()));
-		values.put("max_coolant_c", Double.valueOf(totals.getMaxCoolantC()));
+		// a total which was never measured stays empty, so the screen can say
+		// "No data" instead of showing a zero that was never read
+		putTotal(values, "distance_km", totals.hasDistance(), totals.getDistanceKm());
+		putTotal(values, "fuel_l_est", totals.hasFuel(), totals.getFuelLitres());
+		putTotal(values, "max_speed_kmh", totals.hasSpeed(), totals.getMaxSpeedKmh());
+		putTotal(values, "max_rpm", totals.hasRpm(), totals.getMaxRpm());
+		putTotal(values, "max_coolant_c", totals.hasCoolant(), totals.getMaxCoolantC());
 		values.put("n_total", Long.valueOf(nTotal));
 		values.put("n_fast", Long.valueOf(nFast));
 		values.put("n_med", Long.valueOf(nMed));
 		values.put("n_slow", Long.valueOf(nSlow));
 		values.put("requests_per_s", Double.valueOf(measuredRate));
 		values.put("disconnect_ms", Long.valueOf(disconnectTotalMs));
-		if (duration > 0)
+		if (duration > 0 && totals.hasDistance())
 		{
 			values.put("avg_speed_kmh",
 				Double.valueOf(totals.getDistanceKm() * 3600000.0 / duration));
 			double average = FuelCalc.averageLitresPer100Km(totals.getFuelLitres(),
 				totals.getDistanceKm());
-			if (!Double.isNaN(average))
+			if (totals.hasFuel() && !Double.isNaN(average))
 			{
 				values.put("avg_l_100km", Double.valueOf(average));
 			}
@@ -367,6 +369,19 @@ public class TripStore
 		}
 		database.update(YarisSchema.T_TRIP, values, "id = ?",
 			new String[]{String.valueOf(tripId)});
+	}
+
+	/** write a total, or leave the column empty when it was never measured */
+	private static void putTotal(ContentValues values, String column, boolean measured, double value)
+	{
+		if (measured && !Double.isNaN(value))
+		{
+			values.put(column, Double.valueOf(value));
+		}
+		else
+		{
+			values.putNull(column);
+		}
 	}
 
 	/** remember the name and unit of a PID item the first time it is seen */

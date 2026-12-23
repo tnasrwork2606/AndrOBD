@@ -37,7 +37,9 @@ public final class ServiceSupervisor
 	/** a service whose reading is over: it never pauses the trip a second time */
 	private int settledService = -1;
 	/** the adapter setup finished and found the ECU during this connection */
-	private boolean adapterSetUp;
+	private volatile boolean adapterSetUp;
+	/** how long another service may hold the live data back */
+	private volatile long serviceLimitMs = LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
 
 	/**
 	 * Forget the adapter setup, for a disconnect or a new connection. The status
@@ -46,6 +48,30 @@ public final class ServiceSupervisor
 	public void resetAdapter()
 	{
 		adapterSetUp = false;
+	}
+
+	/**
+	 * The protocol reported that the setup finished and the ECU was found. It is
+	 * called from the status change event, which can arrive before the first tick
+	 * and before the status has already moved on to CONNECTED.
+	 */
+	public void noteAdapterSetUp()
+	{
+		adapterSetUp = true;
+	}
+
+	/**
+	 * @param limitMs how long another service may hold the live data back
+	 */
+	public void setServiceLimitMs(long limitMs)
+	{
+		serviceLimitMs = Math.max(1000L, limitMs);
+	}
+
+	/** @return how long another service may hold the live data back */
+	public long getServiceLimitMs()
+	{
+		return serviceLimitMs;
 	}
 
 	/**
@@ -59,15 +85,18 @@ public final class ServiceSupervisor
 	 * @return what to do now
 	 */
 	public Step update(int currentService, boolean queueEmpty, boolean answerComplete,
-	                   boolean adapterReady, boolean linkUp, boolean tripOpen, long now)
+	                   boolean adapterReady, boolean liveDataSeen, boolean linkUp,
+	                   boolean tripOpen, long now)
 	{
 		if (!linkUp)
 		{
 			// nothing is connected: the next connection sets the adapter up again
 			adapterSetUp = false;
 		}
-		else if (adapterReady)
+		else if (adapterReady || liveDataSeen)
 		{
+			// the status event, the momentary status, or a live answer: any of them
+			// proves the adapter is set up and reading
 			adapterSetUp = true;
 		}
 		if (currentService != service)
@@ -99,7 +128,7 @@ public final class ServiceSupervisor
 		// a pause is never open ended, and a reading which is over never pauses again
 		boolean pause = !finished
 			&& currentService != settledService
-			&& running < LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
+			&& running < serviceLimitMs;
 		boolean start = finished && adapterSetUp && linkUp;
 		if (!pause && !start)
 		{
@@ -118,11 +147,10 @@ public final class ServiceSupervisor
 		{
 			// the queue can be empty while the answer to the last command is still
 			// on its way, so both have to say the reading is over
-			return running >= LiveDataPolicy.OTHER_SERVICE_LIMIT_MS
-				|| (queueEmpty && answerComplete);
+			return running >= serviceLimitMs || (queueEmpty && answerComplete);
 		}
 		// freeze frame, vehicle info and test control: only a running trip may take
 		// them away, and only after the limit
-		return tripOpen && running >= LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
+		return tripOpen && running >= serviceLimitMs;
 	}
 }

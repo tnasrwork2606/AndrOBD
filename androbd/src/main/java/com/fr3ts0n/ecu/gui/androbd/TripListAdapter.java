@@ -189,13 +189,6 @@ public class TripListAdapter extends BaseAdapter
 
 	private String formatDuration(long durationMs)
 	{
-		long minutes = durationMs / 60000L;
-		long hours = minutes / 60L;
-		long rest = minutes % 60L;
-		if (hours > 0)
-		{
-			return String.format(Locale.getDefault(), "%d:%02d", Long.valueOf(hours), Long.valueOf(rest));
-		}
-		return String.format(Locale.getDefault(), "%d min", Long.valueOf(minutes));
+		return TripFormat.duration(durationMs);
 	}
 }

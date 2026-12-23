@@ -138,7 +138,7 @@ jobs:
           fi
 
           {
-            printf 'Demo test only - not for the car.\n\n'
+            printf 'Not for the car until reviewed.\n\n'
             printf 'Commit: %s\n' "$GITHUB_SHA"
             printf 'APK SHA-256: %s\n' "$HASH"
           } > "$RUNNER_TEMP/notes.txt"

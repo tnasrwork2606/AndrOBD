@@ -100,6 +100,14 @@ public class LiveDataPathTest
 		adapter.pump(3);
 	}
 
+	/** the supervisor inputs, all taken from the real protocol */
+	private ServiceSupervisor.Step step(boolean tripOpen)
+	{
+		return supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
+			prot.getStatus() == ElmProt.STAT.ECU_DETECTED, ObdProt.isLiveDataSeen(), true,
+			tripOpen, now);
+	}
+
 	private double value(int pid)
 	{
 		List<ReadingExtractor.Reading> readings =
@@ -193,15 +201,13 @@ public class LiveDataPathTest
 
 		// live data is running, then the codes are read
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(prot.getService(), !ObdProt.isBusy(),
-			ObdProt.isAnswerComplete(), true, true, true, now);
+		ServiceSupervisor.Step step = step(true);
 		assertFalse(step.pause);
 
 		adapter.clear();
 		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
 		now += 1000L;
-		step = supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			true, true, true, now);
+		step = step(true);
 		assertTrue("the trip waits while the codes are read", step.pause);
 
 		// 0101 number of codes, then 0A permanent, 07 pending and 03 stored
@@ -214,10 +220,41 @@ public class LiveDataPathTest
 		assertFalse("the queue is empty", ObdProt.isBusy());
 		assertTrue("the last answer arrived", ObdProt.isAnswerComplete());
 		now += 1000L;
-		step = supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			true, true, true, now);
+		step = step(true);
 		assertFalse(step.pause);
 		assertTrue("live data comes back", step.startLiveData);
+	}
+
+	@Test
+	public void anOpenScreenStartsLiveDataBeforeTheFirstTick()
+	{
+		// the screen asks for live data as soon as the ECU is reported, so the
+		// one-second tick may never see ECU_DETECTED at all
+		adapter.clear();
+		prot.sendCommand(ElmProt.CMD.RESET, 0);
+		adapter.pump(40);
+		prot.setService(ObdProt.OBD_SVC_DATA, true);
+		ask("010C", "410C1B5C");
+		assertTrue("a live data answer proves the setup", ObdProt.isLiveDataSeen());
+		assertTrue(logic.isRecording());
+
+		// then the codes are read, with the three answers he listed
+		adapter.clear();
+		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
+		now += 1000L;
+		ServiceSupervisor.Step step = step(true);
+		assertTrue("the trip waits while the codes are read", step.pause);
+
+		adapter.answer("0101", "41010100000000");
+		adapter.answer("0A", "4A000000000000");
+		adapter.answer("07", FakeAdapter.NO_DATA);
+		adapter.answer("03", "7F0A11");
+		adapter.pump(20);
+
+		now += 1000L;
+		step = step(true);
+		assertFalse(step.pause);
+		assertTrue("live data comes back although no tick saw the setup", step.startLiveData);
 	}
 
 	@Test
@@ -226,18 +263,16 @@ public class LiveDataPathTest
 		connect();
 		ask("010C", "410C1B5C");
 		now += 1000L;
-		supervisor.update(prot.getService(), true, true, true, true, true, now);
+		step(true);
 
 		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(prot.getService(), !ObdProt.isBusy(),
-			ObdProt.isAnswerComplete(), true, true, true, now);
+		ServiceSupervisor.Step step = step(true);
 		assertTrue("the screen stays at first", step.pause);
 		assertFalse(step.startLiveData);
 
 		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
-		step = supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			true, true, true, now);
+		step = step(true);
 		assertTrue("a running trip takes it back", step.startLiveData);
 	}
 
@@ -247,12 +282,10 @@ public class LiveDataPathTest
 		connect();
 		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
 		now += 1000L;
-		supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			true, true, false, now);
+		step(false);
 
 		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS * 3L;
-		ServiceSupervisor.Step step = supervisor.update(prot.getService(), !ObdProt.isBusy(),
-			ObdProt.isAnswerComplete(), true, true, false, now);
+		ServiceSupervisor.Step step = step(false);
 		assertFalse("no trip, so the screen is never taken away", step.startLiveData);
 		assertFalse(step.pause);
 	}
@@ -263,21 +296,21 @@ public class LiveDataPathTest
 		connect();
 		ask("010C", "410C1B5C");
 		now += 1000L;
-		supervisor.update(prot.getService(), true, true, true, true, true, now);
+		step(true);
 
-		// the link drops: the setup is forgotten
+		// the link drops and the next connection resets the protocol
 		now += 1000L;
-		supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, false, true, now);
+		prot.reset();
+		supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, false, false, true, now);
 
 		// it is back but the adapter is still setting itself up
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true,
-			false, true, true, now);
+		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, false, true, true, now);
 		assertFalse("no live data before the setup", step.startLiveData);
 
 		// the setup finished and found the ECU
 		now += 1000L;
-		step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, true, true, true, now);
+		step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, true, false, true, true, now);
 		assertTrue("then it comes back", step.startLiveData);
 	}
 
