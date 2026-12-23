@@ -107,6 +107,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # only so the job can download this run's own artifact
+      actions: read
     steps:
       - name: Download the APK the build made
         env:
@@ -136,6 +138,7 @@ jobs:
           fi
 
           {
+            printf 'Demo test only - not for the car.\n\n'
             printf 'Commit: %s\n' "$GITHUB_SHA"
             printf 'APK SHA-256: %s\n' "$HASH"
           } > "$RUNNER_TEMP/notes.txt"
