@@ -1969,7 +1969,7 @@ public class MainActivity extends PluginManager
         }
         if (mode != MODE.ONLINE && mode != MODE.DEMO)
         {
-            mode = MODE.ONLINE;
+            mode = (CommService.medium == CommService.MEDIUM.DEMO) ? MODE.DEMO : MODE.ONLINE;
         }
         updateMenuVisibility();
         TripService.requestState();
