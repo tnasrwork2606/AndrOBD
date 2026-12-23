@@ -65,6 +65,8 @@ public class TripStore
 		public String protocol;
 		public String closeReason;
 		public boolean demo;
+		/** true for the trip that is being recorded right now */
+		public boolean recording;
 	}
 
 	/** what the app suggests after two full tanks */
@@ -587,6 +589,61 @@ public class TripStore
 			cursor.close();
 		}
 		return result;
+	}
+
+	/**
+	 * The trip that is being recorded right now, if any. It is read, never
+	 * changed: showing it must not close it.
+	 *
+	 * @return the open trip, or null when nothing is recording
+	 */
+	public synchronized TripRow getOpenTrip()
+	{
+		Cursor cursor = db().rawQuery(
+			"SELECT id, started_ms, distance_km, fuel_l_est, max_rpm, protocol, is_demo"
+				+ " FROM " + YarisSchema.T_TRIP + " WHERE closed = 0"
+				+ " ORDER BY started_ms DESC LIMIT 1", null);
+		try
+		{
+			if (!cursor.moveToFirst())
+			{
+				return null;
+			}
+			TripRow row = new TripRow();
+			row.id = cursor.getLong(0);
+			row.startedMs = cursor.getLong(1);
+			row.endedMs = 0L;
+			row.durationMs = 0L;
+			row.distanceKm = cursor.isNull(2) ? Double.NaN : cursor.getDouble(2);
+			row.fuelLitres = cursor.isNull(3) ? Double.NaN : cursor.getDouble(3);
+			row.maxRpm = cursor.isNull(4) ? Double.NaN : cursor.getDouble(4);
+			row.avgSpeedKmh = Double.NaN;
+			row.maxSpeedKmh = Double.NaN;
+			row.maxCoolantC = Double.NaN;
+			row.avgLitresPer100Km = Double.NaN;
+			row.requestsPerSecond = Double.NaN;
+			row.protocol = cursor.isNull(5) ? null : cursor.getString(5);
+			row.demo = cursor.getInt(6) != 0;
+			row.recording = true;
+			return row;
+		}
+		finally
+		{
+			cursor.close();
+		}
+	}
+
+	/**
+	 * Delete one fill up. The calibration is not recalculated here: it is only
+	 * ever suggested, and the next look at the screen recomputes it.
+	 *
+	 * @param fillId the row to delete
+	 * @return true when a row was deleted
+	 */
+	public synchronized boolean deleteFill(long fillId)
+	{
+		return db().delete(YarisSchema.T_FUEL_FILL, "id = ?",
+			new String[]{String.valueOf(fillId)}) > 0;
 	}
 
 	/* ------------------------------------------------------------------ */

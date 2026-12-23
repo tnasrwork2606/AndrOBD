@@ -201,4 +201,11 @@
     <string name="yaris_corrected">مصحح</string>
     <string name="yaris_notif_slow">بطيء</string>
     <string name="yaris_calibration_odometer">مسافة العداد</string>
+    <string name="yaris_trips_demo">الرحلات - تجريبي</string>
+    <string name="yaris_fuel_demo">الوقود - تجريبي</string>
+    <string name="yaris_recording_now">بيتسجل دلوقتي</string>
+    <string name="yaris_delete_fill">امسح التعبئة دي</string>
+    <string name="yaris_delete_fill_question">أمسح تعبئة %.2f لتر بتاريخ %s؟</string>
+    <string name="yaris_delete">امسح</string>
+    <string name="yaris_fill_deleted">التعبئة اتمسحت</string>
 </resources>

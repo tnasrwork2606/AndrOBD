@@ -21,6 +21,7 @@ public class TripsActivity extends Activity
 	private static final int TRIP_LIMIT = 200;
 
 	private TripStore store;
+	private boolean demo;
 	private TripListAdapter adapter;
 	private TextView emptyView;
 
@@ -37,7 +38,12 @@ public class TripsActivity extends Activity
 		list.setAdapter(adapter);
 		list.setEmptyView(emptyView);
 
-		store = new TripStore(this, false);
+		// demo and real trips live in two databases: never show one in the other
+		demo = StoreChoice.useDemoStore(TripService.isRunning(),
+			TripService.isDemoRecording(),
+			CommService.medium == CommService.MEDIUM.DEMO);
+		store = new TripStore(this, demo);
+		setTitle(demo ? getString(R.string.yaris_trips_demo) : getString(R.string.yaris_trips));
 	}
 
 	@Override
@@ -45,9 +51,12 @@ public class TripsActivity extends Activity
 	{
 		super.onResume();
 		adapter.setFactor(store.getAppliedFactor());
+		// the trip that is running now is shown at the top, without closing it
+		TripStore.TripRow open = store.getOpenTrip();
+		adapter.setRecording(open);
 		List<TripStore.TripRow> rows = store.listTrips(TRIP_LIMIT);
 		adapter.setRows(rows);
-		emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+		emptyView.setVisibility((rows.isEmpty() && open == null) ? View.VISIBLE : View.GONE);
 	}
 
 	@Override

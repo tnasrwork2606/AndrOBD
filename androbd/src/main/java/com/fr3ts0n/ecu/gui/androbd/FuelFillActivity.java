@@ -6,12 +6,15 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -25,12 +28,14 @@ import java.util.Locale;
 public class FuelFillActivity extends Activity
 {
 	private TripStore store;
+	private boolean demo;
 	private EditText litresField;
 	private EditText priceField;
 	private EditText odometerField;
 	private CheckBox fullTankBox;
 	private TextView suggestionView;
-	private TextView fillsView;
+	private ListView fillsView;
+	private FuelFillAdapter fillsAdapter;
 	private Button applyButton;
 	private TripStore.Suggestion suggestion;
 
@@ -46,7 +51,17 @@ public class FuelFillActivity extends Activity
 		odometerField = (EditText) findViewById(R.id.fuel_odometer);
 		fullTankBox = (CheckBox) findViewById(R.id.fuel_full_tank);
 		suggestionView = (TextView) findViewById(R.id.fuel_suggestion);
-		fillsView = (TextView) findViewById(R.id.fuel_history);
+		fillsView = (ListView) findViewById(R.id.fuel_history);
+		fillsAdapter = new FuelFillAdapter(this);
+		fillsAdapter.setOnDeleteListener(new FuelFillAdapter.OnDeleteListener()
+		{
+			@Override
+			public void onDelete(FuelFill fill)
+			{
+				confirmDelete(fill);
+			}
+		});
+		fillsView.setAdapter(fillsAdapter);
 		applyButton = (Button) findViewById(R.id.fuel_apply);
 
 		fullTankBox.setChecked(true);
@@ -69,7 +84,12 @@ public class FuelFillActivity extends Activity
 			}
 		});
 
-		store = new TripStore(this, false);
+		// demo and real fills live in two databases: never write one into the other
+		demo = StoreChoice.useDemoStore(TripService.isRunning(),
+			TripService.isDemoRecording(),
+			CommService.medium == CommService.MEDIUM.DEMO);
+		store = new TripStore(this, demo);
+		setTitle(demo ? getString(R.string.yaris_fuel_demo) : getString(R.string.yaris_fuel));
 	}
 
 	@Override
@@ -133,6 +153,30 @@ public class FuelFillActivity extends Activity
 		}
 	}
 
+	/** a fill is deleted only after the user confirms it */
+	private void confirmDelete(final FuelFill fill)
+	{
+		new AlertDialog.Builder(this)
+			.setTitle(R.string.yaris_delete_fill)
+			.setMessage(String.format(Locale.getDefault(),
+				getString(R.string.yaris_delete_fill_question),
+				Double.valueOf(fill.litres),
+				android.text.format.DateFormat.format("dd MMM HH:mm", fill.tsMs)))
+			.setPositiveButton(R.string.yaris_delete, new DialogInterface.OnClickListener()
+			{
+				@Override
+				public void onClick(DialogInterface dialog, int which)
+				{
+					store.deleteFill(fill.id);
+					Toast.makeText(FuelFillActivity.this, R.string.yaris_fill_deleted,
+						Toast.LENGTH_SHORT).show();
+					refresh();
+				}
+			})
+			.setNegativeButton(android.R.string.cancel, null)
+			.show();
+	}
+
 	private void applyFactor()
 	{
 		if (suggestion == null || !suggestion.available || Double.isNaN(suggestion.factor))
@@ -191,23 +235,6 @@ public class FuelFillActivity extends Activity
 				&& !FuelCalibration.isNegligible(suggestion.factor));
 		}
 
-		StringBuilder history = new StringBuilder();
-		for (FuelFill fill : store.listFills(10))
-		{
-			history.append(android.text.format.DateFormat.format("dd MMM HH:mm", fill.tsMs))
-				.append("   ")
-				.append(String.format(Locale.getDefault(), "%.2f", Double.valueOf(fill.litres)))
-				.append(" L");
-			if (fill.fullTank)
-			{
-				history.append("  *");
-			}
-			history.append("\n");
-		}
-		if (history.length() == 0)
-		{
-			history.append(getString(R.string.yaris_no_data));
-		}
-		fillsView.setText(history.toString());
+		fillsAdapter.setFills(store.listFills(20));
 	}
 }

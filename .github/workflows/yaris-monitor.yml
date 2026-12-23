@@ -64,6 +64,9 @@ jobs:
           echo "=== apksigner verify --print-certs ==="
           "$BT/apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
 
+          echo "=== APK file hash ==="
+          sha256sum "$APK"
+
           echo "=== aapt2 dump badging ==="
           "$BT/aapt2" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
 

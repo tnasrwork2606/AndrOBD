@@ -272,6 +272,15 @@ public class TripService extends Service implements TripRecorder.EndListener
 	 *
 	 * @return true when the service may be started for this medium
 	 */
+	/**
+	 * @return true when the running recorder is recording demo data
+	 */
+	public static boolean isDemoRecording()
+	{
+		TripService service = instance;
+		return service != null && service.demoMode;
+	}
+
 	public static boolean canStart(Context context, CommService.MEDIUM medium)
 	{
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

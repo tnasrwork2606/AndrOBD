@@ -73,10 +73,10 @@
             android:text="@string/yaris_fill_history"
             android:textStyle="bold" />
 
-        <TextView
+        <ListView
             android:id="@+id/fuel_history"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingTop="4dp" />
+            android:nestedScrollingEnabled="true" />
     </LinearLayout>
 </ScrollView>

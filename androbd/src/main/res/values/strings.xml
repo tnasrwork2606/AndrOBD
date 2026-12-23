@@ -418,4 +418,11 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_corrected">corrected</string>
     <string name="yaris_notif_slow">slow</string>
     <string name="yaris_calibration_odometer">Odometer distance</string>
+    <string name="yaris_trips_demo">Trips - DEMO</string>
+    <string name="yaris_fuel_demo">Fuel - DEMO</string>
+    <string name="yaris_recording_now">Recording now</string>
+    <string name="yaris_delete_fill">Delete this fill</string>
+    <string name="yaris_delete_fill_question">Delete the fill of %.2f L from %s?</string>
+    <string name="yaris_delete">Delete</string>
+    <string name="yaris_fill_deleted">Fill deleted</string>
 </resources>

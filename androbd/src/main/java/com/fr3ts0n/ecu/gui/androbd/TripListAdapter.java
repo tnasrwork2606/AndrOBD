@@ -30,11 +30,23 @@ public class TripListAdapter extends BaseAdapter
 	private final DateFormat dateFormat;
 	/** correction factor the user confirmed, 1.0 when there is none */
 	private double factor = 1.0;
+	/** the trip that is being recorded right now, shown first */
+	private TripStore.TripRow recording;
 
 	public TripListAdapter(Context context)
 	{
 		this.context = context;
 		this.dateFormat = android.text.format.DateFormat.getMediumDateFormat(context);
+	}
+
+	/**
+	 * @param open the trip being recorded right now, shown as the first row;
+	 *             null when nothing is recording
+	 */
+	public void setRecording(TripStore.TripRow open)
+	{
+		recording = open;
+		notifyDataSetChanged();
 	}
 
 	public void setRows(List<TripStore.TripRow> newRows)
@@ -60,19 +72,27 @@ public class TripListAdapter extends BaseAdapter
 	@Override
 	public int getCount()
 	{
-		return rows.size();
+		return rows.size() + (recording != null ? 1 : 0);
 	}
 
 	@Override
 	public Object getItem(int position)
 	{
+		if (recording != null)
+		{
+			if (position == 0)
+			{
+				return recording;
+			}
+			return rows.get(position - 1);
+		}
 		return rows.get(position);
 	}
 
 	@Override
 	public long getItemId(int position)
 	{
-		return rows.get(position).id;
+		return ((TripStore.TripRow) getItem(position)).id;
 	}
 
 	@Override
@@ -83,7 +103,26 @@ public class TripListAdapter extends BaseAdapter
 		{
 			view = LayoutInflater.from(context).inflate(R.layout.row_trip, parent, false);
 		}
-		TripStore.TripRow row = rows.get(position);
+		TripStore.TripRow row = (TripStore.TripRow) getItem(position);
+
+		if (row.recording)
+		{
+			// the running trip: no end time yet, so no duration and no averages
+			setText(view, R.id.trip_date, context.getString(R.string.yaris_recording_now) + "  "
+				+ android.text.format.DateFormat.format("HH:mm", row.startedMs));
+			setText(view, R.id.trip_duration, "");
+			setText(view, R.id.trip_distance, context.getString(R.string.yaris_distance) + ": "
+				+ format(row.distanceKm, "%.1f", " km"));
+			setText(view, R.id.trip_speed, "");
+			setText(view, R.id.trip_rpm, context.getString(R.string.yaris_max_rpm) + ": "
+				+ format(row.maxRpm, "%.0f", " rpm"));
+			setText(view, R.id.trip_coolant, "");
+			setText(view, R.id.trip_fuel, context.getString(R.string.yaris_fuel_est) + ": "
+				+ format(row.fuelLitres, "%.2f", " L"));
+			setText(view, R.id.trip_consumption, "");
+			setText(view, R.id.trip_detail, context.getString(R.string.yaris_recording_now));
+			return view;
+		}
 
 		setText(view, R.id.trip_date, dateFormat.format(new Date(row.startedMs)) + "  "
 			+ android.text.format.DateFormat.format("HH:mm", row.startedMs));
