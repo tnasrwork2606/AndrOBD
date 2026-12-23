@@ -68,18 +68,10 @@ jobs:
           "$BT/aapt2" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
 
           EXPECTED_CERT=9BC233F6B04812BB5A41C57CFE2780D2D9F7023AB4D1268221A830F6EBE6965A
-          # apksigner 37 prints the digest without separators, older versions with
-          # colons between the bytes: accept either shape, which only the 32 byte
-          # SHA-256 can produce, and ignore the SHA-1 and MD5 lines.
-          GOT_CERT=$(awk 'match($0, /([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}/) { print substr($0, RSTART, RLENGTH); exit }
-                          match($0, /[0-9A-Fa-f]{64}/) { print substr($0, RSTART, RLENGTH); exit }' "$RUNNER_TEMP/apksigner.txt" | tr -d ':' | tr '[:lower:]' '[:upper:]')
+          GOT_CERT=$(grep -i 'certificate SHA-256' "$RUNNER_TEMP/apksigner.txt" | tr -d ':' | tr '[:lower:]' '[:upper:]' | grep -oE '[0-9A-F]{64}' | sort -u || true)
           echo "certificate SHA-256: ${GOT_CERT:-none}"
-          if [ -z "$GOT_CERT" ]; then
-            echo "ERROR: no SHA-256 certificate in the apksigner output" >&2
-            exit 1
-          fi
           if [ "$GOT_CERT" != "$EXPECTED_CERT" ]; then
-            echo "ERROR: certificate mismatch: expected $EXPECTED_CERT, got $GOT_CERT" >&2
+            echo "ERROR: certificate mismatch: expected $EXPECTED_CERT, got ${GOT_CERT:-none}" >&2
             exit 1
           fi
 
