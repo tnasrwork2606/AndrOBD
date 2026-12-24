@@ -49,7 +49,7 @@ public final class GraphPainter
 	 */
 	public static final float HEADER_DP = 20f;
 	/** the line below the name which carries the legend of the estimated dots, in dp */
-	public static final float LEGEND_DP = 12f;
+	public static final float LEGEND_DP = 14f;
 	/**
 	 * the room a mark of the curve needs on either side of the plot, in dp: the dot
 	 * of an estimate has a radius, and half the width of the line reaches past the
@@ -249,8 +249,13 @@ public final class GraphPainter
 			}
 		}
 
-		// the moment the finger is on, and its time, exactly
-		if (request.hasTouch)
+		// the axis first: its numbers share the row above the strips, so the finger's
+		// time must be drawn after them or a tick label is written over it
+		paintAxis(shapes, request, plot, density);
+
+		// the moment the finger is on, and its time, exactly. A moment which is not
+		// in the window has no line and no time: it is not on this drawing
+		if (request.hasTouch && request.touchMs >= request.fromMs && request.touchMs <= request.toMs)
 		{
 			float x = xOf(request.touchMs, request, plot);
 			for (int i = 0; i < request.strips.size(); i++)
@@ -269,12 +274,27 @@ public final class GraphPainter
 			// of words: it used to be drawn inside the first strip and covered its name
 			shapes.add(Primitive.rect(textX - 2f * density, plot.axis - size - 3f * density,
 				textWidth + 4f * density, size + 3f * density, COLOR_BACKGROUND));
-			shapes.add(Primitive.text(textX, plot.axis - 2f * density, time, COLOR_TOUCH,
-				size));
+			// the time is written inside its own box, above the axis: the box is the
+			// place of the words, and the text used to be drawn below the axis instead
+			shapes.add(Primitive.text(textX, plot.axis - size - 1.5f * density, time,
+				COLOR_TOUCH, size));
 		}
 
-		paintAxis(shapes, request, plot, density);
 		return shapes;
+	}
+
+	/**
+	 * The place of the readings on the drawing, so a view can keep the curves inside
+	 * it: left, top, right, bottom.
+	 *
+	 * @param request what to draw
+	 * @param density the screen density
+	 * @return the plot rectangle
+	 */
+	public static float[] plotBounds(Request request, float density)
+	{
+		Plot plot = plotOf(request, density);
+		return new float[]{plot.left, plot.axis, plot.right, request.height};
 	}
 
 	/** the one plot area every shape of this drawing uses */
@@ -309,7 +329,7 @@ public final class GraphPainter
 		String label = labelOf(strip);
 		// the baseline sits one line height below the top of the strip, so the whole
 		// word is inside the band instead of reaching up into the axis row
-		shapes.add(Primitive.text(plot.left + 2f * density, top + 10f * density, label,
+		shapes.add(Primitive.text(plot.left + 2f * density, top + 7f * density, label,
 			COLOR_TEXT, 10f * density));
 
 		TripSeries.Variable variable = strip.variable;
@@ -325,7 +345,9 @@ public final class GraphPainter
 			// second line inside the band when the two do not fit side by side
 			float size = 9f * density;
 			float width = GraphText.widthOf(request.estimatedText, size);
-			float y = secondLine ? top + HEADER_DP * density + 9f * density
+			// the second line stays inside the band its own height reserves: it used to
+			// be placed 9 dp below the first line's row and reach into the curve's plot
+			float y = secondLine ? top + HEADER_DP * density + 1f * density
 				: top + 10f * density;
 			shapes.add(Primitive.text(Math.max(plot.left + 2f * density,
 				plot.right - width - 2f * density), y, request.estimatedText, COLOR_DIM,

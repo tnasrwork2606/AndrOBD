@@ -253,6 +253,13 @@ public class TripGraphView extends View
 			request.demoWidth = paint.measureText(request.demoText == null
 				? "DEMO" : request.demoText);
 		}
+		// the place of the readings, which the curves may not leave
+		float[] plot = GraphPainter.plotBounds(request, getResources().getDisplayMetrics().density);
+		float plotLeft = plot[0];
+		float plotTop = plot[1];
+		float plotRight = plot[2];
+		float plotBottom = plot[3];
+		Paint.FontMetrics metrics = new Paint.FontMetrics();
 		for (GraphPainter.Primitive shape : GraphPainter.paint(request))
 		{
 			paint.setColor(shape.color);
@@ -261,12 +268,20 @@ public class TripGraphView extends View
 				case GraphPainter.LINE:
 					paint.setStyle(Paint.Style.STROKE);
 					paint.setStrokeWidth(Math.max(1f, shape.width));
+					// a curve which runs past the edge of the plot when the window is
+					// zoomed stays inside it: the plot is the place of the readings
+					canvas.save();
+					canvas.clipRect(plotLeft, plotTop, plotRight, plotBottom);
 					canvas.drawLine(shape.x1, shape.y1, shape.x2, shape.y2, paint);
+					canvas.restore();
 					break;
 				case GraphPainter.DOT:
 					paint.setStyle(Paint.Style.STROKE);
 					paint.setStrokeWidth(Math.max(1f, shape.size));
+					canvas.save();
+					canvas.clipRect(plotLeft, plotTop, plotRight, plotBottom);
 					canvas.drawCircle(shape.x1, shape.y1, Math.max(1f, shape.width), paint);
+					canvas.restore();
 					break;
 				case GraphPainter.RECT:
 					paint.setStyle(Paint.Style.FILL);
@@ -275,7 +290,11 @@ public class TripGraphView extends View
 				case GraphPainter.TEXT:
 					paint.setStyle(Paint.Style.FILL);
 					paint.setTextSize(shape.size);
-					canvas.drawText(shape.text, shape.x1, shape.y1 + shape.size, paint);
+					// the painter works with the top of the text, as a layout does:
+					// the baseline is the top minus the ascent, not the top plus the
+					// size, which put every word about a third of its height too low
+					paint.getFontMetrics(metrics);
+					canvas.drawText(shape.text, shape.x1, shape.y1 - metrics.ascent, paint);
 					break;
 				default:
 					break;
