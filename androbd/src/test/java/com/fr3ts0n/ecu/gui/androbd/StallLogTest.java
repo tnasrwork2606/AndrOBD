@@ -95,4 +95,39 @@ public class StallLogTest
 		assertEquals("", StallLog.text(new ArrayList<StallLog.Event>()));
 		assertEquals(0, StallLog.newest(null, 20).size());
 	}
+
+	@Test
+	public void aCarWhichStaysOffForHalfAnHourDoesNotWriteALineEveryFourSeconds()
+	{
+		StallLog.SearchFailures failures = new StallLog.SearchFailures();
+		// thirty minutes of a search every four seconds, and the car never answers
+		int lines = 0;
+		int retries = 0;
+		for (int i = 0; i < 450; i++)
+		{
+			retries++;
+			if (failures.update(retries, false) == 1)
+			{
+				lines++;
+			}
+		}
+		assertEquals("one line for the first failed search, not one every four seconds",
+			1, lines);
+		// and one line with the count when the car answers again
+		assertEquals("the count line is written when the setup finishes", 2,
+			failures.update(retries, true));
+		assertEquals("it names every failed search", 450, failures.count());
+	}
+
+	@Test
+	public void aLineHoldsNoLocationNoVinAndNoAccount()
+	{
+		String line = StallLog.detail(StallLog.KIND_SEARCH_FAILED, "0100", "NO DATA",
+			false, 450, "the car answered again after 450 failed searches");
+		String lower = line.toLowerCase(java.util.Locale.US);
+		assertTrue("no coordinates: " + line, !lower.contains("lat") && !lower.contains("lon"));
+		assertTrue("no vin: " + line, !lower.contains("vin") && !lower.contains("wvin"));
+		assertTrue("no address: " + line, !lower.contains("address") && !lower.contains("cairo"));
+		assertTrue("no account: " + line, !lower.contains("@") && !lower.contains("account"));
+	}
 }

@@ -879,8 +879,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** true while the link is up and the adapter has not finished its setup */
 	private static volatile boolean setupSlow;
 
-	/** how many failed searches the log has already recorded */
-	private int searchRetriesLogged;
+	/** the failed searches, counted rather than written one by one */
+	private final StallLog.SearchFailures searchFailures = new StallLog.SearchFailures();
 
 	/** true once the page has said that it is connecting, until the setup finished */
 	private volatile boolean setupSlowShown;
@@ -970,11 +970,21 @@ public class TripService extends Service implements TripRecorder.EndListener
 					"live data back after "
 						+ (now - ObdProt.getLastLiveAnswerMs()) + " ms of silence");
 			}
-			if (CommService.elm.getSearchRetries() > searchRetriesLogged)
+			// A car which is switched off answers nothing for as long as it is off, and
+			// the search is asked again every four seconds: one line for each of those
+			// would be a line every four seconds for half an hour. The first failure
+			// is written, and the count is written once, when the car answers again.
+			int searchLine = searchFailures.update(CommService.elm.getSearchRetries(),
+				adapterReady);
+			if (searchLine == 1)
 			{
-				searchRetriesLogged = CommService.elm.getSearchRetries();
-				logStall(StallLog.KIND_SEARCH_FAILED, 0,
-					"the car did not answer the search");
+				logStall(StallLog.KIND_SEARCH_FAILED, 1, "the car did not answer the search");
+			}
+			else if (searchLine == 2)
+			{
+				logStall(StallLog.KIND_SEARCH_FAILED, searchFailures.count(),
+					"the car answered again after " + searchFailures.count()
+						+ " failed searches");
 			}
 			// once the page has said that it is connecting, it keeps saying it until
 			// the setup has finished: a restart must not make the message vanish for

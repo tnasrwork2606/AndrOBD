@@ -96,6 +96,62 @@ final class StallLog
 	}
 
 	/**
+	 * What a car which is switched off must not do: a line every four seconds for
+	 * as long as it stays off. The first failed search is written, the rest are
+	 * counted, and the count is written once when the car answers again.
+	 */
+	static final class SearchFailures
+	{
+		/** how many failed searches the caller has already seen */
+		private int seen;
+
+		/** failed searches since the first line was written */
+		private int count;
+
+		/** true while the first line of this silence has been written */
+		private boolean logged;
+
+		/** how many failures the line which was just written names */
+		private int lastReported;
+
+		/**
+		 * @param retries how often the search was asked again, from the protocol
+		 * @param adapterReady the setup finished, so the car answered at last
+		 * @return 0 for no line, 1 for the first failed search, 2 for the count line
+		 */
+		int update(int retries, boolean adapterReady)
+		{
+			if (retries > seen)
+			{
+				seen = retries;
+				count++;
+				if (!logged)
+				{
+					logged = true;
+					lastReported = count;
+					return 1;
+				}
+				return 0;
+			}
+			if (logged && adapterReady)
+			{
+				logged = false;
+				lastReported = count;
+				count = 0;
+				seen = retries;
+				return 2;
+			}
+			return 0;
+		}
+
+		/** @return how many failed searches the line which was just written names */
+		int count()
+		{
+			return lastReported;
+		}
+	}
+
+	/**
 	 * @param events the lines, newest first
 	 * @return the text shown on the screen and copied by the button, oldest first
 	 */
