@@ -1137,12 +1137,39 @@ public class ObdProt extends ProtoHeader
         liveDataSeen = false;
         commandOutstanding = false;
         outstandingSinceMs = 0L;
+        lastLiveAnswerMs = 0L;
+        lastRxMs = 0L;
     }
 
     /** a live data answer arrived: the adapter is set up and reading */
     protected static synchronized void noteLiveDataAnswer()
     {
         liveDataSeen = true;
+        lastLiveAnswerMs = System.currentTimeMillis();
+    }
+
+    /** when a live data answer last arrived, 0 when none arrived yet */
+    private static long lastLiveAnswerMs;
+
+    /** when anything last arrived from the adapter */
+    private static long lastRxMs;
+
+    /** a telegram arrived from the adapter, whatever it said */
+    protected static synchronized void noteTelegramReceived()
+    {
+        lastRxMs = System.currentTimeMillis();
+    }
+
+    /** @return when a valid live data answer last arrived, 0 when none yet */
+    public static synchronized long getLastLiveAnswerMs()
+    {
+        return lastLiveAnswerMs;
+    }
+
+    /** @return when anything last arrived from the adapter, 0 when none yet */
+    public static synchronized long getLastRxMs()
+    {
+        return lastRxMs;
     }
 
     /**

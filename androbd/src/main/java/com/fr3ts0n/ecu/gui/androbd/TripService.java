@@ -788,6 +788,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 	 * While another service, such as fault codes, is being read the trip is only
 	 * paused: it is not a lost connection and it must not close the trip.
 	 */
+	/** watches the answers themselves, for a link which goes quiet */
+	private final StallWatchdog watchdog = new StallWatchdog();
+
+	/** what the watchdog decided on the tick before, so a state is logged once */
+	private StallWatchdog.Action lastWatchdogAction = StallWatchdog.Action.NONE;
+
 	private void keepLiveData(long now)
 	{
 		if (!demoMode)
@@ -821,10 +827,61 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a different service is a pause, not the end of the trip
 		recorder.setPaused(step.pause, now);
 
+		if (!demoMode)
+		{
+			watchTheAnswers(linkUp, adapterReady, service, now);
+		}
+
 		if (step.startLiveData)
 		{
 			Log.i(TAG, "asking the adapter for live data");
 			CommService.elm.setService(ObdProt.OBD_SVC_DATA, false);
+		}
+	}
+
+	/**
+	 * The answers themselves are watched, not only the command queue: a link can
+	 * go quiet with one command on the line and nothing arriving, which is what
+	 * happened on 24 Dec. Five seconds without a valid live answer, a second of
+	 * quiet, then one request; five, ten and twenty seconds after that, then the
+	 * adapter is set up again. The trip stays open, and the missing time stays a
+	 * gap: nothing is filled in.
+	 */
+	private void watchTheAnswers(boolean linkUp, boolean adapterReady, int service, long now)
+	{
+		StallWatchdog.State state = new StallWatchdog.State();
+		state.linkUp = linkUp;
+		state.setupDone = adapterReady;
+		state.liveService = service == ObdProt.OBD_SVC_DATA;
+		state.otherService = service != ObdProt.OBD_SVC_DATA
+			&& LiveDataPolicy.isReadingService(service);
+		state.lastLiveAnswerMs = ObdProt.getLastLiveAnswerMs();
+		state.lastRxMs = ObdProt.getLastRxMs();
+		StallWatchdog.Action action = watchdog.update(state, now);
+		if (action == StallWatchdog.Action.NONE && lastWatchdogAction == StallWatchdog.Action.NONE)
+		{
+			return;
+		}
+		lastWatchdogAction = action;
+		switch (action)
+		{
+			case WAIT_QUIET:
+				Log.i(TAG, "live data stopped, waiting for the line to go quiet");
+				break;
+			case SEND_ONE:
+				boolean sent = CommService.elm.requestOneNow();
+				Log.i(TAG, "live data stopped, one request sent at " + now
+					+ ", attempt " + watchdog.getAttempts() + ", sent " + sent
+					+ ", last answer " + ObdProt.getLastLiveAnswerMs()
+					+ ", last received " + ObdProt.getLastRxMs());
+				break;
+			case RESET_ADAPTER:
+				Log.i(TAG, "live data did not come back, setting the adapter up again at "
+					+ now + ", last answer " + ObdProt.getLastLiveAnswerMs());
+				CommService.elm.reset();
+				break;
+			default:
+				break;
 		}
 	}
 

@@ -588,6 +588,27 @@ public class ElmProt
 	private int stoppedRetries;
 
 	/**
+	 * Drop the requests which were waiting on a link which has gone quiet, and
+	 * ask exactly one question. It is what the watchdog uses when the line has
+	 * been silent for a second: the answers which never came are of no use now.
+	 *
+	 * @return true when a request went out
+	 */
+	public synchronized boolean requestOneNow()
+	{
+		// the line was quiet for a second: whatever was on it is lost
+		clearOutstandingCommand();
+		cmdStack.clear();
+		if (service == OBD_SVC_NONE)
+		{
+			return false;
+		}
+		pushTelegram(String.valueOf(createTelegram(emptyBuffer, service, getNextSupportedPid())));
+		sendQueuedTelegram();
+		return isCommandOutstanding();
+	}
+
+	/**
 	 * Give the queue a chance to go on, from the service tick and from the
 	 * receive path.
 	 * <p>
@@ -832,6 +853,8 @@ public class ElmProt
 	{
 		int result = 0;
 		String bufferStr = new String(buffer);
+		// the line is not quiet any more, whatever arrived
+		noteTelegramReceived();
 		log.fine(this.toString() + " RX:'" + bufferStr + "'");
 
 		// empty result
