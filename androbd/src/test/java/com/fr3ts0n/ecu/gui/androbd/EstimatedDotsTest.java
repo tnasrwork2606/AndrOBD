@@ -323,12 +323,42 @@ public class EstimatedDotsTest
 				}
 				boolean name = shape.text.startsWith("السرعة") || shape.text.startsWith("ΔTP");
 				boolean legend = shape.text.equals(request.estimatedText);
-				if ((name || legend) && shape.y1 >= top && shape.y1 <= words)
+				if (!(name || legend) || shape.y1 < top || shape.y1 > words)
 				{
-					// y1 is the baseline: the body of the word is above it, so a
-					// baseline inside the band means the whole word is inside it
-					assertTrue(where + ": the words end above the plot, " + shape.text,
-						shape.y1 <= words + 0.01f);
+					continue;
+				}
+				assertTrue(where + ": the words end above the plot, " + shape.text,
+					shape.y1 <= words + 0.01f);
+
+				// and nothing of the data may touch the word itself: the box of the
+				// glyphs is the test, not the arithmetic of the band, so a page where
+				// the band is too short for the words fails here as it fails on screen
+				// the box of the glyphs as the phone's font really draws them: an
+				// Arabic letter reaches well below its baseline, so the descent is
+				// taken generously, not at a Latin quarter of the size
+				float textTop = shape.y1 - 1.0f * shape.size;
+				float textBottom = shape.y1 + 0.6f * shape.size;
+				for (GraphPainter.Primitive mark : shapes)
+				{
+					if (mark.kind == GraphPainter.DOT)
+					{
+						float markTop = mark.y1 - mark.width;
+						float markBottom = mark.y1 + mark.width;
+						assertFalse(where + ": a dot covers the word " + shape.text,
+							markBottom > textTop && markTop < textBottom);
+					}
+					else if (mark.kind == GraphPainter.LINE && mark.width >= 1.5f
+						&& mark.color != GraphPainter.COLOR_DIM
+						&& mark.color != GraphPainter.COLOR_TEXT
+						&& ((mark.color >>> 24) & 0xFF) >= 0x80
+						&& mark.color != GraphPainter.COLOR_MARK
+						&& mark.color != GraphPainter.COLOR_TOUCH)
+					{
+						float markTop = Math.min(mark.y1, mark.y2);
+						float markBottom = Math.max(mark.y1, mark.y2);
+						assertFalse(where + ": the curve covers the word " + shape.text,
+							markBottom > textTop && markTop < textBottom);
+					}
 				}
 			}
 		}

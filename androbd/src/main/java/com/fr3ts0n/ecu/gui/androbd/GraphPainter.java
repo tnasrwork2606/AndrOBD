@@ -43,16 +43,19 @@ public final class GraphPainter
 	public static final float SCALE_DP = 46f;
 	/** the smallest gap between a line and the edge of a strip, in dp */
 	public static final float PAD_DP = 4f;
-	/** the line above each curve which carries the name and the unit, in dp */
-	public static final float HEADER_DP = 13f;
+	/**
+	 * the line above each curve which carries the name and the unit, in dp: the
+	 * height of the words themselves, their descent, and the room the marks need
+	 */
+	public static final float HEADER_DP = 20f;
 	/** the line below the name which carries the legend of the estimated dots, in dp */
-	public static final float LEGEND_DP = 11f;
+	public static final float LEGEND_DP = 12f;
 	/**
 	 * the room a mark of the curve needs on either side of the plot, in dp: the dot
 	 * of an estimate has a radius, and half the width of the line reaches past the
 	 * value it draws, so neither may touch the words above the curve
 	 */
-	public static final float MARK_DP = 3f;
+	public static final float MARK_DP = 4f;
 
 	/** one shape */
 	public static final class Primitive
