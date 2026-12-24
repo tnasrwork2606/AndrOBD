@@ -395,10 +395,21 @@ public abstract class CockpitViewBase extends View
 	 * the page are from before the silence, so the page says they are being brought
 	 * back instead of showing them as if they were live.
 	 */
+	/**
+	 * true on a page whose landscape layout leaves a free band between its two
+	 * tapes: the message then goes there, centred, instead of into a corner
+	 */
+	protected boolean messageBetweenTapes;
+
 	protected void drawReconnecting(Canvas canvas)
 	{
 		if ((!reconnecting && !connecting) || disconnected)
 		{
+			return;
+		}
+		if (messageBetweenTapes && geometry != null && geometry.landscape)
+		{
+			drawMessageBetweenTapes(canvas);
 			return;
 		}
 		// its own place, in the bright text colour: the recording mark owns the top
@@ -419,6 +430,24 @@ public abstract class CockpitViewBase extends View
 				: getHeight() - dp(28f));
 		canvas.drawText(message, dp(12f), baseline, text);
 		text.setTextAlign(Paint.Align.CENTER);
+	}
+
+	/**
+	 * The message in the free band of a landscape page: between the two tapes,
+	 * under the battery bar and above the divider, centred. The corner it used to
+	 * take is on the speed tape at this size.
+	 */
+	private void drawMessageBetweenTapes(Canvas canvas)
+	{
+		float size = geometry.cellLabelSize * 1.1f;
+		String message = reconnecting ? labels.reconnecting : labels.connecting;
+		paintText(size, COLOR_TEXT, true);
+		float middle = (geometry.speedTapeRight + geometry.rpmTapeLeft) / 2f;
+		float baseline = geometry.batteryBarY
+			+ (geometry.separatorY - geometry.batteryBarY) * 0.55f + size * 0.35f;
+		text.setTextAlign(Paint.Align.CENTER);
+		canvas.drawText(message, middle, baseline, text);
+		text.setTextAlign(Paint.Align.LEFT);
 	}
 
 	/** the disconnected message, in the middle of the page */

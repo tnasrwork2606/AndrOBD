@@ -119,6 +119,9 @@ public final class CockpitAircraftView extends CockpitViewBase
 		labels.notConnected = getContext().getString(R.string.cockpit_not_connected);
 		labels.reconnecting = getContext().getString(R.string.cockpit_reconnecting);
 		labels.connecting = getContext().getString(R.string.cockpit_connecting_car);
+		// in landscape this page keeps a free band between its two tapes, and the
+		// message belongs there rather than over the speed tape
+		messageBetweenTapes = true;
 		consumptionLabel = labels.per100km;
 	}
 
