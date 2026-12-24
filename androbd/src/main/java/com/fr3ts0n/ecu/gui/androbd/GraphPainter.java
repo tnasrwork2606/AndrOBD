@@ -425,13 +425,15 @@ public final class GraphPainter
 		}
 		long origin = (request.tripStartMs > 0L) ? request.tripStartMs : request.fromMs;
 		float size = 9f * density;
-		// the step is chosen from the width of the text it writes
-		float room = plot.width() / 3f;
+		// the step is the smallest one whose labels still have room for the width
+		// of their own text: two labels never overlap, whatever the window is
+		String widest = GraphText.offsetOf(span);
+		float needed = GraphText.widthOf(widest, size) + 8f * density;
 		long step = AXIS_STEPS[AXIS_STEPS.length - 1];
 		for (long candidate : AXIS_STEPS)
 		{
-			String sample = GraphText.offsetOf(candidate * 1000L);
-			if (GraphText.widthOf(sample, size) + 12f * density <= room)
+			float spacing = plot.width() * candidate / (float) span;
+			if (spacing >= needed)
 			{
 				step = candidate;
 				break;
