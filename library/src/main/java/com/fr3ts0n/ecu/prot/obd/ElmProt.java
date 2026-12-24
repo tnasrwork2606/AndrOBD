@@ -621,6 +621,24 @@ public class ElmProt
 	/** how long to wait before the search for the car is asked again */
 	public static final long SEARCH_RETRY_MS = 4000L;
 
+	/** true when a setup command used all its retries and the setup cannot finish */
+	private volatile boolean setupCommandGaveUp;
+
+	/**
+	 * @return true when a setup command has used all its retries, so the setup has
+	 *         to be started again from the beginning
+	 */
+	public boolean hasSetupCommandGivenUp()
+	{
+		return setupCommandGaveUp;
+	}
+
+	/** the setup was started again: the count starts over */
+	public void clearSetupCommandGaveUp()
+	{
+		setupCommandGaveUp = false;
+	}
+
 	/** when the search is asked again, 0 when it is not waiting */
 	private long searchRetryAtMs;
 
@@ -874,6 +892,9 @@ public class ElmProt
 		if (count >= MAX_SETUP_RETRIES)
 		{
 			log.warning("setup command " + lost + " got no answer " + count + " times, giving up on it");
+			// the setup cannot finish with this command unanswered: the service
+			// sets the adapter up again from the beginning
+			setupCommandGaveUp = true;
 			return;
 		}
 		setupRetries.put(lost, Integer.valueOf(count + 1));
@@ -1063,6 +1084,7 @@ public class ElmProt
 		droppedCommands = 0;
 		doubleSent = 0;
 		setupRetries.clear();
+		setupCommandGaveUp = false;
 		searchRetryAtMs = 0L;
 		searchCommand = null;
 		// reset all learned protocol data

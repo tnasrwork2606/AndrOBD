@@ -53,13 +53,33 @@ final class SetupRestart
 		{
 			return false;
 		}
-		if (now - connectedSinceMs < GIVE_UP_MS)
+		// the silence is counted from the later of the two: the connection opening
+		// and the last text from the adapter. Text which keeps arriving means the
+		// protocol can still move on by itself, and a restart would only cut a slow
+		// setup short; text which stopped thirty seconds ago means it cannot.
+		long from = Math.max(connectedSinceMs, lastTextMs);
+		if (now - from < GIVE_UP_MS)
 		{
 			return false;
 		}
-		// any text at all means the adapter is alive and the protocol can still
-		// move on by itself: then a restart would only cut a slow setup short
-		if (lastTextMs > connectedSinceMs)
+		return lastRestartMs <= 0L || now - lastRestartMs >= MIN_GAP_MS;
+	}
+
+	/**
+	 * A setup command which used all its retries cannot be answered any more, so
+	 * waiting for the silence would only delay the restart: it happens at once,
+	 * with the same twenty second gap between two of them.
+	 *
+	 * @param linkUp the adapter is connected
+	 * @param adapterReady the setup finished and the ECU was found
+	 * @param commandGaveUp a setup command used all its retries
+	 * @param now the moment to measure from
+	 * @return true when the adapter should be set up again now
+	 */
+	boolean shouldRestartAtOnce(boolean linkUp, boolean adapterReady, boolean commandGaveUp,
+	                            long now)
+	{
+		if (!linkUp || adapterReady || !commandGaveUp)
 		{
 			return false;
 		}

@@ -840,8 +840,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 			|| CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		int service = CommService.elm.getService();
 
-		if (!demoMode && setupRestart.shouldRestart(linkUp, adapterReady, connectedSinceMs,
-			ObdProt.getLastRxMs(), now))
+		boolean setupCommandGaveUp = !demoMode && CommService.elm.hasSetupCommandGivenUp();
+		if (!demoMode && (setupRestart.shouldRestart(linkUp, adapterReady, connectedSinceMs,
+			ObdProt.getLastRxMs(), now)
+			|| setupRestart.shouldRestartAtOnce(linkUp, adapterReady, setupCommandGaveUp, now)))
 		{
 			// nothing at all came back since the connection: the setup cannot move
 			// on by itself, so it is started again from the beginning
@@ -851,6 +853,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			supervisor.resetAdapter(System.currentTimeMillis());
 			protocolQuery.reset();
 			connectedSinceMs = now;
+			CommService.elm.clearSetupCommandGaveUp();
 			CommService.elm.reset();
 		}
 
