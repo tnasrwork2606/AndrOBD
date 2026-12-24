@@ -1075,8 +1075,10 @@ public class ElmProt
 		else if (isAnswerOfAnotherRequest(bufferStr))
 		{
 			// an answer for a request we are not waiting for any more: it must not be
-			// stored under the PID of the request which is on the line now
-			log.info("answer of another request ignored: '" + bufferStr + "'");
+			// stored under the PID of the request which is on the line now. The log
+			// keeps the answer together with the command it was compared to.
+			log.info("answer of another request ignored: '" + bufferStr + "' for command '"
+				+ (lastCommand == null ? "" : new String(lastCommand).trim()) + "'");
 			return result;
 		}
 		else

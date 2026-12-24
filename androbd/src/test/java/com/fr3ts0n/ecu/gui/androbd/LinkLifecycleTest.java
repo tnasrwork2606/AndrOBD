@@ -176,6 +176,48 @@ public class LinkLifecycleTest
 		assertEquals("one command at a time", 0, prot.getDoubleSent());
 	}
 
+	/**
+	 * Starting and stopping the demo again and again, one after the other, in one
+	 * process: every stop has to end its thread and leave nothing which the next
+	 * connection could inherit. Twenty rounds here, because one stop costs about
+	 * half a second of thread teardown: two hundred rounds took over a hundred
+	 * seconds and do not belong in the suite which runs on every change.
+	 */
+	@Test
+	public void twentyStartsAndStopsLeaveNothingBehind()
+	{
+		for (int i = 0; i < 20; i++)
+		{
+			assertTrue("the demo starts, round " + i, DemoRunner.start(prot));
+			assertTrue("the demo stops, round " + i, DemoRunner.stopAndReport());
+			assertFalse("no demo data is left, round " + i, ObdProt.isLiveDataSeen());
+			assertFalse("nothing is on the line, round " + i, ObdProt.isCommandOutstanding());
+		}
+	}
+
+	/**
+	 * The demo stopped while the freeze frame screen is reading: the answers it was
+	 * playing must not go on arriving after the stop.
+	 */
+	@Test
+	public void aDemoStoppedDuringAFreezeFrameReadStopsAnswering()
+	{
+		assertTrue(DemoRunner.start(prot));
+		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
+		long deadline = System.currentTimeMillis() + 5000L;
+		while (System.currentTimeMillis() < deadline && prot.getLastRxMs() <= 0L)
+		{
+			waitFor(20);
+		}
+		assertTrue("the demo answered", prot.getLastRxMs() > 0L);
+
+		assertTrue("the demo thread ended with the stop", DemoRunner.stopAndReport());
+		long lastRx = prot.getLastRxMs();
+		waitFor(500);
+		assertEquals("no demo answer arrives after the stop", lastRx, prot.getLastRxMs());
+		assertFalse("and no demo data is left", ObdProt.isLiveDataSeen());
+	}
+
 	/** run the demo for a moment, with that service open */
 	private void playDemo(int service)
 	{

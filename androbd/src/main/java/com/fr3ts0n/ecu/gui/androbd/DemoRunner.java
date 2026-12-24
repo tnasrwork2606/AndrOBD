@@ -88,6 +88,31 @@ public final class DemoRunner
 		}
 	}
 
+	/**
+	 * Stop the demo and report whether the thread has really ended. A thread which
+	 * will not end is written to the log, and the session number it was started with
+	 * makes its answers harmless even then.
+	 *
+	 * @return true when no demo thread is running any more
+	 */
+	public static boolean stopAndReport()
+	{
+		synchronized (LOCK)
+		{
+			stopLocked();
+			Thread running = thread;
+			boolean ended = running == null || !running.isAlive();
+			if (!ended)
+			{
+				// it happens: a demo thread which will not end. Its answers are already
+				// harmless, because only the thread which owns the current demo run may
+				// play one, and this stop took that away.
+				android.util.Log.w("YarisMonitor", "the demo thread did not end after the stop");
+			}
+			return ended;
+		}
+	}
+
 	private static void stopLocked()
 	{
 		ElmProt.runDemo = false;
@@ -100,6 +125,9 @@ public final class DemoRunner
 		{
 			try
 			{
+				// the thread is interrupted at once, so it leaves its sleep and ends:
+				// waiting for the sleep to run out made every stop half a second long
+				running.interrupt();
 				running.join(STOP_TIMEOUT_MS);
 				if (running.isAlive())
 				{
