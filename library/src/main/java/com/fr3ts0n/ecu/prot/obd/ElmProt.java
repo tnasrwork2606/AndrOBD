@@ -713,6 +713,9 @@ public class ElmProt
 	/** true when an answer which belongs to the request on the line has arrived */
 	private boolean answerMatched;
 
+	/** the connection the command on the line belongs to */
+	private long commandSession;
+
 	/**
 	 * The line is busy while a command is on it, and also while the answer of a
 	 * command which was taken as lost may still be on its way. A request which
@@ -947,6 +950,12 @@ public class ElmProt
 		}
 		log.fine(this.toString() + " TX:'" + String.valueOf(buffer) + "'");
 		lastCommand = buffer;
+		// this command has no answer yet: the flag of the one before it must not
+		// let a prompt of its own open the gate for this one
+		answerMatched = false;
+		// the connection this command belongs to, so that its answer is not taken
+		// by the connection which follows this one
+		commandSession = ObdProt.currentSession();
 		super.sendTelegram(buffer);
 		if (runDemo)
 		{
@@ -1392,6 +1401,23 @@ public class ElmProt
 			
 			// handle data response
 			default:
+				if (commandSession != ObdProt.currentSession())
+				{
+					// the connection the request went out in has ended while this
+					// answer was on its way: it belongs to no request of this one
+					log.info("answer of an earlier connection ignored: '" + bufferStr + "'");
+					return result;
+				}
+				if (lastCommand != null && new String(lastCommand).trim()
+					.toUpperCase(java.util.Locale.US).startsWith(CMD.CMD_HEADER))
+				{
+					// the adapter's own answer, whatever it says: it is not a reading,
+					// it does not say that the car is connected, and its text must
+					// never be parsed as vehicle data
+					log.info("adapter text ignored: '" + bufferStr + "' for "
+						+ new String(lastCommand).trim());
+					return result;
+				}
 				// if we are still initializing check for address entries
 				switch (status)
 				{
