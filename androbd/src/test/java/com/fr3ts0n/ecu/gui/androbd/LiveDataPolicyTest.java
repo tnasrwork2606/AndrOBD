@@ -48,4 +48,21 @@ public class LiveDataPolicyTest
 		assertTrue(LiveDataPolicy.isUserScreenService(LiveDataPolicy.SERVICE_CTRL_MODE));
 		assertFalse(LiveDataPolicy.isUserScreenService(LiveDataPolicy.SERVICE_READ_CODES));
 	}
+
+	/** the OBD data list greys a reading which is no longer live */
+	@Test
+	public void aReadingIsStaleWhenItIsOldOrNothingIsLive()
+	{
+		long now = 1_000_000L;
+		assertTrue("a stalled link makes every reading stale",
+			LiveDataPolicy.isReadingStale(true, now - 100L, 3000L, now));
+		assertTrue("a reading which never came is stale",
+			LiveDataPolicy.isReadingStale(false, -1L, 3000L, now));
+		assertTrue("an answer older than its own limit is stale",
+			LiveDataPolicy.isReadingStale(false, now - 3001L, 3000L, now));
+		assertFalse("a fresh answer is live",
+			LiveDataPolicy.isReadingStale(false, now - 200L, 3000L, now));
+		assertFalse("and one exactly at its limit is still live",
+			LiveDataPolicy.isReadingStale(false, now - 3000L, 3000L, now));
+	}
 }

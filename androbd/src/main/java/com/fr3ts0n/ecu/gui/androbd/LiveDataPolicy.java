@@ -50,6 +50,28 @@ public final class LiveDataPolicy
 	/** how long the live answers may be missing before the screens say so */
 	public static final long SILENCE_MS = 5000L;
 
+	/**
+	 * A reading which is no longer live: the answers have stopped, it never came,
+	 * or it is older than the age its own PID may have. The OBD data list greys
+	 * these and says that the answers have stopped, instead of showing the numbers
+	 * from before the silence as if they were live.
+	 *
+	 * @param stalled true while the answers have stopped
+	 * @param answeredAtMs when this PID last answered, -1 when never
+	 * @param ageLimitMs how old an answer of this PID may be
+	 * @param now the moment to measure from
+	 * @return true when the reading is not live
+	 */
+	public static boolean isReadingStale(boolean stalled, long answeredAtMs, long ageLimitMs,
+	                                     long now)
+	{
+		if (stalled || answeredAtMs < 0L)
+		{
+			return true;
+		}
+		return now - answeredAtMs > Math.max(1L, ageLimitMs);
+	}
+
 	/** how long a connection may take to set the adapter up before the screens say so */
 	public static final long SETUP_NOTICE_MS = 10_000L;
 

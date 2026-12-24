@@ -181,9 +181,14 @@ class ObdItemAdapter extends ArrayAdapter<Object>
      * @see android.widget.ArrayAdapter#getView(int, android.view.View,
      * android.view.ViewGroup)
      */
+    /** the colour of a live reading, and of one which is no longer live */
+    private static final int LIVE_COLOR = 0xFFE8EAED;
+    private static final int STALE_COLOR = 0xFF9AA0A6;
+
     @Override
     public View getView(int position, View convertView, ViewGroup parent)
     {
+        long now = System.currentTimeMillis();
         ViewHolder holder;
         
         // get data PV
@@ -249,9 +254,19 @@ class ObdItemAdapter extends ArrayAdapter<Object>
         {
             fmtText = String.valueOf(colVal);
         }
-        // set value
+        // a reading which is not live is greyed, and its bar is not drawn: the
+        // numbers from before the silence must not look like the car's numbers
+        boolean stale = LiveDataPolicy.isReadingStale(TripService.isLiveDataStalled(),
+                LiveValues.timestamp(pid, now), LiveValues.limitFor(pid), now);
         holder.tvValue.setText(fmtText);
         holder.tvUnits.setText(currPv.getUnits());
+        holder.tvValue.setTextColor(stale ? STALE_COLOR : LIVE_COLOR);
+        holder.tvDescr.setTextColor(stale ? STALE_COLOR : LIVE_COLOR);
+        holder.tvUnits.setTextColor(stale ? STALE_COLOR : LIVE_COLOR);
+        if (stale)
+        {
+            holder.progressBar.setVisibility(ProgressBar.GONE);
+        }
 
         return convertView;
     }

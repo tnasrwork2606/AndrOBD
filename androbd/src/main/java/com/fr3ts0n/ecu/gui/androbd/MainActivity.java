@@ -56,6 +56,7 @@ import android.widget.AbsListView;
 import android.widget.AdapterView;
 import android.widget.ListView;
 import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 
@@ -806,6 +807,8 @@ public class MainActivity extends PluginManager
             }
         };
         updateTimer.schedule(updateTask, 0, DISPLAY_UPDATE_TIME);
+        // the data list says when the answers have stopped, and greys its numbers
+        startWatchingTheAnswers();
 
         super.onResume();
     }
@@ -1784,6 +1787,64 @@ public class MainActivity extends PluginManager
         if (changed && recreateIfChanged)
         {
             recreate();
+        }
+    }
+
+    /** the line which says that the answers have stopped, on the data list page */
+    private TextView obdMessage;
+
+    /** how often the data list looks at whether the answers are still coming */
+    private static final long MESSAGE_CHECK_MS = 1000L;
+
+    private final Runnable messageCheck = new Runnable()
+    {
+        @Override
+        public void run()
+        {
+            showStallMessage();
+            mHandler.postDelayed(this, MESSAGE_CHECK_MS);
+        }
+    };
+
+    private void startWatchingTheAnswers()
+    {
+        mHandler.removeCallbacks(messageCheck);
+        mHandler.post(messageCheck);
+    }
+
+    private void showStallMessage()
+    {
+        if (obdMessage == null)
+        {
+            obdMessage = findViewById(R.id.obdMessage);
+        }
+        if (obdMessage == null)
+        {
+            return;
+        }
+        boolean stalled = TripService.isLiveDataStalled();
+        boolean connecting = !stalled && TripService.isSetupSlow();
+        if (stalled)
+        {
+            obdMessage.setText(R.string.cockpit_reconnecting);
+            obdMessage.setVisibility(View.VISIBLE);
+        }
+        else if (connecting)
+        {
+            obdMessage.setText(R.string.cockpit_connecting_car);
+            obdMessage.setVisibility(View.VISIBLE);
+        }
+        else
+        {
+            obdMessage.setVisibility(View.GONE);
+        }
+        if (stalled || connecting)
+        {
+            // and the rows themselves are greyed by the adapter
+            if (currDataAdapter != null)
+            {
+                currDataAdapter.notifyDataSetChanged();
+            }
         }
     }
 

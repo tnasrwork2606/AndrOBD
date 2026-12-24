@@ -20,6 +20,20 @@
         android:contentDescription="@string/select_fault_code"
         android:minHeight="48dp" />
 
+    <!-- The page says when the answers have stopped: the numbers in the list are
+         then from before the silence, and they are greyed to say so. -->
+    <TextView
+        android:id="@+id/obdMessage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:textColor="#FFE8EAED"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <ListView
         android:id="@android:id/list"
         android:layout_width="match_parent"
