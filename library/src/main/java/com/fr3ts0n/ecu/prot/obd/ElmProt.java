@@ -596,8 +596,6 @@ public class ElmProt
 	/** the line has to be quiet this long before a lost command is replaced */
 	public static final long QUIET_MS = 1000L;
 
-	/** how long a request sent into a silent line may take to be answered */
-	public static final long SILENT_RETRY_TIMEOUT_MS = 1000L;
 
 	/** true while the answer of a command which was taken as lost is still coming */
 	private boolean discardingStale;
@@ -797,13 +795,11 @@ public class ElmProt
 			// the protocol search happen inside it
 			return SETUP_TIMEOUT_MS;
 		}
-		if (lastRxMs <= sentAtMs && sentAtMs - lastRxMs >= STALL_TIMEOUT_MS)
-		{
-			// the request went out into a line which had already been quiet for a
-			// while, so it is the recovery request the watchdog is waiting for: a
-			// second is enough to see that it is not answered
-			return SILENT_RETRY_TIMEOUT_MS;
-		}
+		// A request is given the same two seconds whether the line was quiet
+		// before it or not: an adapter which needs 1.3 seconds for an answer was
+		// having its answer dropped at one second, and the request sent again
+		// before it had finished. Two seconds is longer than any answer of his
+		// link and short enough that a dead line is noticed.
 		return STALL_TIMEOUT_MS;
 	}
 
@@ -1422,6 +1418,9 @@ public class ElmProt
 					// never be parsed as vehicle data
 					log.info("adapter text ignored: '" + bufferStr + "' for "
 						+ new String(lastCommand).trim());
+					// and it is no answer of ours: a prompt which follows it must not
+					// open the gate of the command which is really on the line
+					answerMatched = false;
 					return result;
 				}
 				// if we are still initializing check for address entries

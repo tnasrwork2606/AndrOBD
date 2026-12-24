@@ -97,6 +97,15 @@ final class BenchLink implements TelegramWriter
 		answerDelayMs = delayMs;
 	}
 
+	/** @param delayMs how long every answer takes, from now on */
+	void answerEvery(long delayMs)
+	{
+		stepDelayMs = delayMs;
+	}
+
+	/** the delay every answer takes, when it is set */
+	private long stepDelayMs;
+
 	/** @param delayMs how late the prompt of the next answer arrives */
 	void promptAfter(long delayMs)
 	{
@@ -427,7 +436,7 @@ final class BenchLink implements TelegramWriter
 		}
 		// the delay belongs to the next command only
 		long delay = answerDelayMs;
-		answerDelayMs = STEP_MS;
+		answerDelayMs = (stepDelayMs > 0L) ? stepDelayMs : STEP_MS;
 		if (busStartMs > 0L && "0100".equals(command))
 		{
 			delay = busStartMs;

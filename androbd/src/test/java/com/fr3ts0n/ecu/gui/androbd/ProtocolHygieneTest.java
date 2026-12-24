@@ -112,9 +112,41 @@ public class ProtocolHygieneTest
 		assertTrue("nothing was stored as a reading", storedPids.isEmpty());
 		assertFalse("the text did not make the protocol think it is connected",
 			prot.getStatus() == ElmProt.STAT.CONNECTED);
-		// and the prompt of that answer still closes the command
+		// the prompt which follows text that was not an answer of ours does not
+		// open the gate either: the command is taken as lost by the tick, which is
+		// what keeps a stray answer from being stored under the next request
 		prot.handleTelegram(">".toCharArray());
-		assertFalse("the command is finished", prot.isCommandOutstanding());
+		assertTrue("the gate stays shut", prot.isCommandOutstanding());
+		clock.nowMs += ElmProt.SETUP_TIMEOUT_MS + 1L;
+		assertTrue("the command is taken as lost by the tick", prot.tick(clock.nowMs));
+	}
+
+	/**
+	 * The exact order: the text of the old connection arrives after the new
+	 * connection has already sent its first command. The first command of a
+	 * connection is always the adapter reset, so the text is adapter text and the
+	 * data path never sees it, and the new connection's own answer still works.
+	 */
+	@Test(timeout = 60000)
+	public void oldTextArrivingAfterTheNewConnectionsFirstCommandIsNotStored()
+	{
+		// a request on the connection which is about to end
+		prot.sendTelegram("010C".toCharArray());
+		// the connection ends, the next one starts and sends its first command
+		ObdProt.resetLinkState();
+		prot.sendTelegram("ATZ".toCharArray());
+		assertTrue("the reset is on the line", prot.isCommandOutstanding());
+
+		// the answer of the old request arrives now
+		prot.handleTelegram("410C1B5C".toCharArray());
+		assertTrue("the old answer stored nothing", storedPids.isEmpty());
+
+		// and the new connection goes on with its own answer
+		prot.handleTelegram("ELM327 v1.5".toCharArray());
+		prot.handleTelegram(">".toCharArray());
+		assertTrue("the reset was answered and the setup started",
+			prot.getStatus() == ElmProt.STAT.INITIALIZING
+				|| prot.getStatus() == ElmProt.STAT.INITIALIZED);
 	}
 
 	/**

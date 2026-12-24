@@ -108,11 +108,12 @@ public class CommandLimitTest
 	}
 
 	/**
-	 * A request which goes out into a line that had already been quiet is dropped
-	 * after a second: not at once, and not after the full two seconds either.
+	 * A request which goes out into a line that had already been quiet is given
+	 * the same two seconds as any other: not dropped at once, and not before an
+	 * answer of 1.3 seconds could have arrived.
 	 */
 	@Test
-	public void aRequestIntoASilentLineIsDroppedWithinASecond()
+	public void aRequestIntoASilentLineIsGivenTwoSeconds()
 	{
 		ElmProt silentProt = new ElmProt();
 		BenchLink link = new BenchLink(silentProt, clock);
@@ -131,12 +132,66 @@ public class CommandLimitTest
 		link.advance(5000L);
 		int dropped = silentProt.getDroppedCommands();
 		silentProt.sendTelegram("0100".toCharArray());
-		link.advance(300L);
-		assertEquals("not dropped 300 ms after it went out",
+		link.advance(1300L);
+		assertEquals("not dropped 1.3 s after it went out, which is a slow answer",
 			dropped, silentProt.getDroppedCommands());
 		link.advance(800L);
-		assertTrue("dropped within a second",
+		assertTrue("dropped after two seconds",
 			silentProt.getDroppedCommands() > dropped);
+	}
+
+	/**
+	 * An adapter which needs 1.3 seconds for every answer, and loses one answer
+	 * with its prompt. The recovery request goes into a line which has been quiet,
+	 * and it must be given long enough: a real answer arrives in 1.3 seconds, and
+	 * the request must not be dropped before it, or the recovery is cut short and
+	 * the adapter is asked for the same thing again before it has answered.
+	 * Live data has to be back within ten seconds, and no second command may ever
+	 * be on the line, which is what makes an adapter answer STOPPED.
+	 */
+	@Test(timeout = 60000)
+	public void aSlowAdapterIsGivenTimeForItsAnswer()
+	{
+		ObdProt.resetAnswerState();
+		ElmProt slowProt = new ElmProt();
+		BenchLink slowLink = new BenchLink(slowProt, clock);
+		slowLink.answerEvery(1300L);
+		slowProt.reset();
+		slowLink.advance(60000L);
+		assertTrue("the slow adapter is set up",
+			slowProt.getStatus() == ElmProt.STAT.ECU_DETECTED
+				|| slowProt.getStatus() == ElmProt.STAT.CONNECTED);
+
+		slowProt.setService(ObdProt.OBD_SVC_DATA, false);
+		// live data is flowing
+		long waited = 0L;
+		int before = slowLink.liveAnswers();
+		while (slowLink.liveAnswers() < before + 2 && waited < 20000L)
+		{
+			slowLink.advance(250L);
+			waited += 250L;
+		}
+		assertTrue("live data flows on the slow link", slowLink.liveAnswers() >= before + 2);
+
+		// one answer and its prompt are lost
+		slowLink.loseAnswerAndPrompt();
+		long lostAt = slowLink.now();
+		int droppedBefore = slowProt.getDroppedCommands();
+		int live = slowLink.liveAnswers();
+		waited = 0L;
+		while (slowLink.liveAnswers() == live && slowLink.now() - lostAt < 10000L)
+		{
+			slowLink.advance(250L);
+		}
+		assertTrue("live data came back within ten seconds, it took "
+				+ (slowLink.now() - lostAt) + " ms",
+			slowLink.liveAnswers() > live);
+		assertTrue("live data came back inside ten seconds",
+			slowLink.now() - lostAt <= 10000L);
+		assertEquals("no second command was ever on the line, so the adapter never "
+			+ "answers STOPPED", 0, slowProt.getDoubleSent());
+		assertEquals("the recovery request was not dropped before its answer",
+			droppedBefore, slowProt.getDroppedCommands());
 	}
 
 	/** the numbers themselves, as the tick uses them */
