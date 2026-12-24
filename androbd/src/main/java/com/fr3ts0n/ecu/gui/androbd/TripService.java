@@ -580,6 +580,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		recorder.start();
 		enablePlanner();
 		startTicker();
+		startCleanup();
 	}
 
 	/**
@@ -878,6 +879,127 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	/** true while the link is up and the adapter has not finished its setup */
 	private static volatile boolean setupSlow;
+
+	/** true while a cleanup step is posted or running */
+	private boolean cleanupRunning;
+
+	/** the stepped cleanup of old readings, driven from this thread */
+	private final TripCleanup.Steps cleanupSteps = new TripCleanup.Steps()
+	{
+		@Override
+		public long now()
+		{
+			return System.currentTimeMillis();
+		}
+
+		@Override
+		public boolean tripRecording()
+		{
+			TripRecorder current = recorder;
+			return current != null && current.isRecording();
+		}
+
+		@Override
+		public boolean doneOn(long dayMs)
+		{
+			return store().cleanupDoneOn(dayMs);
+		}
+
+		@Override
+		public long lastDoneMs()
+		{
+			return store().lastCleanupDoneMs();
+		}
+
+		@Override
+		public long oldestTripToClean(long thresholdMs)
+		{
+			return store().oldestTripToClean(thresholdMs);
+		}
+
+		@Override
+		public void cleanOneTrip(long tripId, long thresholdMs)
+		{
+			store().cleanOneTrip(tripId, thresholdMs);
+		}
+
+		@Override
+		public void markDone(long dayMs)
+		{
+			store().markCleanupDone(dayMs);
+		}
+
+		private TripStore store()
+		{
+			TripRecorder current = recorder;
+			return current == null ? null : current.getStore();
+		}
+	};
+
+	/** one step of the cleanup: one trip, then the next step is posted */
+	private final Runnable cleanupStep = new Runnable()
+	{
+		@Override
+		public void run()
+		{
+			cleanupRunning = false;
+			if (recorder == null || serviceHandler == null)
+			{
+				return;
+			}
+			int next;
+			try
+			{
+				next = new TripCleanup(cleanupSteps).step();
+			}
+			catch (RuntimeException e)
+			{
+				Log.w(TAG, "a cleanup step failed: " + e);
+				next = TripCleanup.STEP_WAIT;
+			}
+			switch (next)
+			{
+				case TripCleanup.STEP_NEXT:
+					// the next trip is its own step, so the ticks and the commands
+					// run between two of them instead of after the whole cleanup
+					postCleanup(0L);
+					break;
+				case TripCleanup.STEP_WAIT:
+					postCleanup(TripCleanup.TRIP_PAUSE_MS);
+					break;
+				default:
+					Log.i(TAG, "the cleanup of old readings is finished");
+					break;
+			}
+		}
+	};
+
+	private void postCleanup(long delayMs)
+	{
+		if (serviceHandler == null)
+		{
+			return;
+		}
+		cleanupRunning = true;
+		if (delayMs <= 0L)
+		{
+			serviceHandler.post(cleanupStep);
+		}
+		else
+		{
+			serviceHandler.postDelayed(cleanupStep, delayMs);
+		}
+	}
+
+	/** start the cleanup of old readings, one trip per step, on the trip thread */
+	private void startCleanup()
+	{
+		if (cleanupRunning)
+		{
+			return;
+		}
+		postCleanup(0L);
+	}
 
 	/** the failed searches, counted rather than written one by one */
 	private final StallLog.SearchFailures searchFailures = new StallLog.SearchFailures();

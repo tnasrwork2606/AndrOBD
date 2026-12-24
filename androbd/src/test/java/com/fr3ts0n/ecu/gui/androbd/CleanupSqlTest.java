@@ -73,6 +73,24 @@ public class CleanupSqlTest
 	}
 
 	@Test
+	public void oneTripIsCleanedAndTheReadingsNearAMomentAreKept()
+	{
+		String sql = YarisSchema.PRUNE_TRIP_SQL.toUpperCase(java.util.Locale.US);
+		assertTrue("the cleanup deletes raw readings: " + sql,
+			sql.contains("DELETE FROM " + YarisSchema.T_READING.toUpperCase(
+				java.util.Locale.US)));
+		assertTrue("of one trip only, so a step cannot touch the trip being recorded",
+			sql.contains("TRIP_ID = ?"));
+		assertTrue("but never one near a moment of the trip", sql.contains("NOT EXISTS"));
+		assertTrue("and never one close to it", sql.contains("ABS("));
+		String update = YarisSchema.ROLLUP_UPDATE_TRIP_SQL.toUpperCase(java.util.Locale.US);
+		assertTrue("the roll up of a step is one trip as well: " + update,
+			update.contains("WHERE READING_MINUTE.TRIP_ID = ?"));
+		assertTrue("with the same guard as before", update.contains(">= N"));
+		assertFalse("and no newer upsert form: " + update, update.contains("ON CONFLICT"));
+	}
+
+	@Test
 	public void theSchemaOfAnOlderDatabaseStillOpens()
 	{
 		// a trip recorded by b8 has no PID 01 column of its own, but the version

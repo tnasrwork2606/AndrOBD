@@ -163,8 +163,11 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		{
 			return;
 		}
-		store.open();
+		// the listener is attached before the database is opened: opening a full
+		// database takes a moment, and every reading which arrives during it is
+		// kept with the time it arrived at instead of being dropped
 		ObdProt.setPidDataListener(this);
+		store.open();
 		lastFlushMs = System.currentTimeMillis();
 		started = true;
 		Log.i(TAG, "recorder started, demo=" + store.isDemo());

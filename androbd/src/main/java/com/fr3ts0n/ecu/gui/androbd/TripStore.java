@@ -129,8 +129,10 @@ public class TripStore
 	{
 		db();
 		closeInterruptedTrips();
-		rollUpAndPrune();
 		restoreClosedThrottle();
+		// the roll up of old readings is not done here any more: it is the long
+		// part, and doing it here held back the first readings of the trip which is
+		// about to start. The trip service runs it one trip at a time, between ticks.
 	}
 
 	public synchronized void close()
@@ -702,6 +704,96 @@ public class TripStore
 			cursor.close();
 		}
 		return closed;
+	}
+
+	/** @return the oldest trip which still has raw readings past the cutoff, 0 when none */
+	public synchronized long oldestTripToClean(long threshold)
+	{
+		Cursor cursor = db().rawQuery(YarisSchema.OLDEST_TRIP_TO_CLEAN_SQL,
+			new String[]{String.valueOf(threshold)});
+		try
+		{
+			return cursor.moveToNext() ? cursor.getLong(0) : 0L;
+		}
+		finally
+		{
+			cursor.close();
+		}
+	}
+
+	/**
+	 * One step of the cleanup: one trip, one transaction, the three statements of
+	 * the roll up and the drop of the same readings. If the app is closed in the
+	 * middle, the transaction is not there at all, so no reading is lost and
+	 * nothing is counted twice; the step simply runs again.
+	 *
+	 * @param tripId the trip to clean
+	 * @param threshold readings older than this are rolled up and dropped
+	 * @return true when the step ran
+	 */
+	public synchronized boolean cleanOneTrip(long tripId, long threshold)
+	{
+		SQLiteDatabase database = db();
+		database.beginTransaction();
+		try
+		{
+			Object[] bound = new Object[7];
+			for (int i = 0; i < 6; i++)
+			{
+				bound[i] = Long.valueOf(threshold);
+			}
+			bound[6] = Long.valueOf(tripId);
+			database.execSQL(YarisSchema.ROLLUP_UPDATE_TRIP_SQL, bound);
+			database.execSQL(YarisSchema.ROLLUP_INSERT_TRIP_SQL,
+				new Object[]{Long.valueOf(threshold), Long.valueOf(tripId)});
+			database.execSQL(YarisSchema.PRUNE_TRIP_SQL,
+				new Object[]{Long.valueOf(tripId), Long.valueOf(threshold),
+					TripMark.KIND_FAULT, TripMark.KIND_LAMP_AT_START, TripMark.KIND_MANUAL,
+					Long.valueOf(ReadingRetention.MARK_WINDOW_MS)});
+			database.setTransactionSuccessful();
+		}
+		finally
+		{
+			database.endTransaction();
+		}
+		return true;
+	}
+
+	/** @return true when a full cleanup has finished on that day already */
+	public synchronized boolean cleanupDoneOn(long dayMs)
+	{
+		return getMetaMs(META_CLEANUP_DAY) == dayMs;
+	}
+
+	/** remember the day a full cleanup finished on */
+	public synchronized void markCleanupDone(long dayMs)
+	{
+		setMeta(META_CLEANUP_DAY, String.valueOf(dayMs));
+	}
+
+	/** @return when the last full cleanup finished, 0 when it never did */
+	public synchronized long lastCleanupDoneMs()
+	{
+		return getMetaMs(META_CLEANUP_DAY);
+	}
+
+	private static final String META_CLEANUP_DAY = "cleanup_done_day";
+
+	private long getMetaMs(String key)
+	{
+		String stored = getMeta(key);
+		if (stored == null)
+		{
+			return 0L;
+		}
+		try
+		{
+			return Long.parseLong(stored);
+		}
+		catch (NumberFormatException e)
+		{
+			return 0L;
+		}
 	}
 
 	/**

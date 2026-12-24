@@ -98,6 +98,44 @@ public final class YarisSchema
 			+ " AND (SELECT COUNT(*)" + from + group + ") > 0";
 	}
 
+	/** the same three statements, for one trip at a time */
+	public static final String ROLLUP_INSERT_TRIP_SQL =
+		"INSERT OR IGNORE INTO " + T_READING_MINUTE
+			+ " (trip_id, minute_ms, pid, ofs, vmin, vavg, vmax, n)"
+			+ " SELECT trip_id, (ts_ms / 60000) * 60000, pid, ofs,"
+			+ " MIN(value), AVG(value), MAX(value), COUNT(*)"
+			+ " FROM " + T_READING + " WHERE ts_ms < ? AND trip_id = ?"
+			+ " GROUP BY trip_id, (ts_ms / 60000) * 60000, pid, ofs";
+
+	/** the update of the same trip: the same rule, one trip at a time */
+	public static final String ROLLUP_UPDATE_TRIP_SQL = rollupUpdateTripSql();
+
+	/** the drop of the raw readings of one trip, the same mark windows kept */
+	public static final String PRUNE_TRIP_SQL =
+		"DELETE FROM " + T_READING
+			+ " WHERE trip_id = ? AND ts_ms < ? AND NOT EXISTS (SELECT 1 FROM " + T_APP_EVENT
+			+ " WHERE kind IN (?, ?, ?) AND ABS(" + T_APP_EVENT + ".ts_ms - "
+			+ T_READING + ".ts_ms) <= ?)";
+
+	/** the oldest trip which still has raw readings past the cutoff, if any */
+	public static final String OLDEST_TRIP_TO_CLEAN_SQL =
+		"SELECT trip_id FROM " + T_READING + " WHERE ts_ms < ? ORDER BY trip_id LIMIT 1";
+
+	private static String rollupUpdateTripSql()
+	{
+		String from = " FROM " + T_READING + " r WHERE r.ts_ms < ?";
+		String group = sameGroup("r");
+		return "UPDATE " + T_READING_MINUTE + " SET"
+			+ " vmin = (SELECT MIN(r.value)" + from + group + "),"
+			+ " vavg = (SELECT AVG(r.value)" + from + group + "),"
+			+ " vmax = (SELECT MAX(r.value)" + from + group + "),"
+			+ " n = (SELECT COUNT(*)" + from + group + ")"
+			+ " WHERE " + T_READING_MINUTE + ".trip_id = ?"
+			+ " AND (SELECT COUNT(*)" + from + group + ") >= n"
+			+ " AND (SELECT COUNT(*)" + from + group + ") > 0";
+
+	}
+
 	/** the raw readings older than the cutoff, which are rolled up and dropped */
 	public static final String PRUNE_SQL =
 		"DELETE FROM " + T_READING
