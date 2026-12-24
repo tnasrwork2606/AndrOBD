@@ -31,4 +31,5 @@ public final class CockpitLabels
 	public String demo = "DEMO";
 	public String notConnected = "Not connected";
 	public String reconnecting = "Reconnecting data";
+	public String connecting = "Connecting to the car";
 }

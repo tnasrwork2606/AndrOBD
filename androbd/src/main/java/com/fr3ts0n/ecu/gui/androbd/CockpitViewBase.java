@@ -65,6 +65,8 @@ public abstract class CockpitViewBase extends View
 	protected boolean disconnected;
 	/** the link is up but the answers have stopped: the numbers are not live */
 	protected boolean reconnecting;
+	/** the link is up and the adapter is still setting itself up */
+	protected boolean connecting;
 	protected boolean demo;
 	protected boolean recording;
 
@@ -198,6 +200,7 @@ public abstract class CockpitViewBase extends View
 		recording = trip.recording;
 		disconnected = !trip.connected && !trip.demo;
 		reconnecting = trip.liveDataStalled;
+		connecting = !reconnecting && TripService.isSetupSlow();
 		boolean changed = refreshValues(now);
 		if (changed || isEasing(now))
 		{
@@ -394,7 +397,7 @@ public abstract class CockpitViewBase extends View
 	 */
 	protected void drawReconnecting(Canvas canvas)
 	{
-		if (!reconnecting || disconnected)
+		if ((!reconnecting && !connecting) || disconnected)
 		{
 			return;
 		}
@@ -403,12 +406,18 @@ public abstract class CockpitViewBase extends View
 		// end of the pages which draw it at the end, so the message takes the corner
 		// that mark leaves free
 		float size = geometry == null ? sp(16f) : geometry.cellLabelSize * 1.1f;
+		String message = reconnecting ? labels.reconnecting : labels.connecting;
 		paintText(size, COLOR_TEXT, true);
 		text.setTextAlign(Paint.Align.LEFT);
 		boolean markAbove = geometry == null
 			|| geometry.recordingStyle == CockpitGeometry.RECORDING_ABOVE;
-		float baseline = markAbove ? dp(10f) + size : getHeight() - dp(8f);
-		canvas.drawText(labels.reconnecting, dp(12f), baseline, text);
+		// the pages which draw the mark at the end keep the message above their last
+		// row, never on the last line of the screen: the phone's navigation bar or
+		// gesture line is there, and the page does not know its insets
+		float baseline = markAbove ? dp(10f) + size
+			: (geometry.separatorY > 0f ? geometry.separatorY - size * 0.6f
+				: getHeight() - dp(28f));
+		canvas.drawText(message, dp(12f), baseline, text);
 		text.setTextAlign(Paint.Align.CENTER);
 	}
 
