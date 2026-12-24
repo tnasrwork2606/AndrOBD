@@ -114,6 +114,14 @@ final class BenchLink implements TelegramWriter
 		stopped = true;
 	}
 
+	/** the adapter answers nothing at all: the line is silent */
+	void silent(boolean silent)
+	{
+		this.silent = silent;
+	}
+
+	private boolean silent;
+
 	void answerAgain()
 	{
 		stopped = false;
@@ -218,6 +226,15 @@ final class BenchLink implements TelegramWriter
 				prot.handleTelegram(">".toCharArray());
 				return;
 			}
+		}
+		if (silent)
+		{
+			// nothing comes back at all: no answer, no prompt, no text
+			synchronized (waiting)
+			{
+				waiting.remove(sent);
+			}
+			return;
 		}
 		if (stopped)
 		{

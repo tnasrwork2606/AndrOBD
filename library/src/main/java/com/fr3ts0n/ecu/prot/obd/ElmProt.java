@@ -594,6 +594,9 @@ public class ElmProt
 	/** the line has to be quiet this long before a lost command is replaced */
 	public static final long QUIET_MS = 1000L;
 
+	/** how long a request sent into a silent line may take to be answered */
+	public static final long SILENT_RETRY_TIMEOUT_MS = 1000L;
+
 	/** true while the answer of a command which was taken as lost is still coming */
 	private boolean discardingStale;
 
@@ -680,12 +683,13 @@ public class ElmProt
 		{
 			return false;
 		}
-		// any text from the adapter, such as SEARCHING... or BUS INIT, means it is
-		// still working on the command, so the limit starts again from that text.
-		// Before anything has arrived there is no text to count from.
-		long sinceText = (lastRxMs <= 0L) ? 0L : nowMs - lastRxMs;
-		long since = Math.max(waiting, sinceText);
-		long limit = limitOfOutstanding();
+		// The limit runs from the later of two moments: the moment the command went
+		// out, and the last text from the adapter. Text such as SEARCHING... means
+		// the adapter is still working, so it renews the limit; text from before
+		// the command was sent belongs to the request before it and does not count.
+		long sentAt = nowMs - waiting;
+		long since = unansweredFor(sentAt, nowMs);
+		long limit = limitOfOutstanding(sentAt);
 		if (waiting >= MAX_COMMAND_MS)
 		{
 			// an adapter which keeps sending text must not hold the gate for ever
@@ -743,9 +747,24 @@ public class ElmProt
 	}
 
 	/**
+	 * How long the command on the line has been unanswered: measured from the
+	 * later of the moment it went out and the last text from the adapter.
+	 *
+	 * @param sentAtMs when the command went out
+	 * @param nowMs the moment to measure from
+	 * @return the time without an answer
+	 */
+	public long unansweredFor(long sentAtMs, long nowMs)
+	{
+		long from = Math.max(sentAtMs, lastRxMs);
+		return nowMs - from;
+	}
+
+	/**
+	 * @param sentAtMs when the command went out
 	 * @return how long the command which is on the line may take, by its kind
 	 */
-	private long limitOfOutstanding()
+	public long limitOfOutstanding(long sentAtMs)
 	{
 		String command = (lastCommand == null) ? "" : new String(lastCommand).trim();
 		if ("ATZ".equalsIgnoreCase(command) || "ATWS".equalsIgnoreCase(command))
@@ -759,6 +778,13 @@ public class ElmProt
 			// the first request and everything during the setup: the bus start-up and
 			// the protocol search happen inside it
 			return SETUP_TIMEOUT_MS;
+		}
+		if (lastRxMs <= sentAtMs && sentAtMs - lastRxMs >= STALL_TIMEOUT_MS)
+		{
+			// the request went out into a line which had already been quiet for a
+			// while, so it is the recovery request the watchdog is waiting for: a
+			// second is enough to see that it is not answered
+			return SILENT_RETRY_TIMEOUT_MS;
 		}
 		return STALL_TIMEOUT_MS;
 	}
