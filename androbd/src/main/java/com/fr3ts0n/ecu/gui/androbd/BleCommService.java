@@ -90,6 +90,8 @@ public class BleCommService
     @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     public void stop() {
         gatt.disconnect();
+        // the connection is over: the next one starts with a clean line
+        com.fr3ts0n.ecu.prot.obd.ObdProt.resetLinkState();
     }
 
     @Override

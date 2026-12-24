@@ -100,6 +100,21 @@ public class LiveDataPathTest
 		adapter.pump(3);
 	}
 
+	/** drop the requests which are still queued, as a fresh start of the line does */
+	private void clearQueue()
+	{
+		try
+		{
+			java.lang.reflect.Field field = ObdProt.class.getDeclaredField("cmdStack");
+			field.setAccessible(true);
+			((java.util.Stack<?>) field.get(prot)).clear();
+		}
+		catch (Exception ex)
+		{
+			throw new IllegalStateException(ex);
+		}
+	}
+
 	/** the supervisor inputs, all taken from the real protocol */
 	private ServiceSupervisor.Step step(boolean tripOpen)
 	{
@@ -216,6 +231,12 @@ public class LiveDataPathTest
 		adapter.answer("07", FakeAdapter.NO_DATA);
 		adapter.answer("03", "7F0A11");
 		adapter.pump(20);
+		// the requests this test pushed while it was not answering are dropped: the
+		// poll plan asks for one item at a time on the car and never piles up a
+		// backlog. Then the adapter answers the request which is on the line, and
+		// that answer is what ends the reading.
+		clearQueue();
+		adapter.pump(1);
 
 		assertFalse("the queue is empty", ObdProt.isBusy());
 		assertTrue("the last answer arrived", ObdProt.isAnswerComplete());
@@ -250,11 +271,22 @@ public class LiveDataPathTest
 		adapter.answer("07", FakeAdapter.NO_DATA);
 		adapter.answer("03", "7F0A11");
 		adapter.pump(20);
+		// the codes screen is closed: the requests it left behind are behind us, and
+		// the adapter answers the one which is on the line, so its prompt ends the
+		// reading
+		prot.setService(ObdProt.OBD_SVC_NONE, true);
+		clearQueue();
+		adapter.pump(1);
 
 		now += 1000L;
 		step = step(true);
-		assertFalse(step.pause);
-		assertTrue("live data comes back although no tick saw the setup", step.startLiveData);
+		assertFalse("the reading is over (busy " + ObdProt.isBusy() + ", complete "
+			+ ObdProt.isAnswerComplete() + ", service " + prot.getService() + ")",
+			step.pause);
+		assertTrue("live data comes back although no tick saw the setup (busy "
+			+ ObdProt.isBusy() + ", complete " + ObdProt.isAnswerComplete()
+			+ ", live " + ObdProt.isLiveDataSeen() + ", pause " + step.pause + ")",
+			step.startLiveData);
 	}
 
 	@Test

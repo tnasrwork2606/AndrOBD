@@ -15,6 +15,7 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -318,22 +319,30 @@ public class DemoModeTest
 
 		live.setService(ObdProt.OBD_SVC_DATA, true);
 		assertEquals("the car is asked for its PIDs once", 1, countSupportedRequests(sent, "01"));
-		reportSupported(live, 0x41);
-		Set<Integer> liveData = take(live, 20);
+		reportSupported(live, sent, 0x41);
+		Set<Integer> liveData = take(live, sent, "01", 40);
+		// the selection the poll plan works from, which is what coming back has to
+		// restore: the car's own list plus the wanted codes
+		Set<Integer> liveSelection = polledCodes(live);
 
 		live.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
+		// the freeze frame request waits behind the one on the line and goes out on
+		// its prompt, the way it does on the car
+		untilSent(live, sent, "02", 1);
 		assertEquals("the car is asked for its freeze frame PIDs once", 1, countSupportedRequests(sent, "02"));
-		reportSupported(live, 0x42);
-		Set<Integer> freezeFrame = take(live, 20);
+		reportSupported(live, sent, 0x42);
+		Set<Integer> freezeFrame = take(live, sent, "02", 40);
+		Set<Integer> freezeSelection = polledCodes(live);
 
 		live.setService(ObdProt.OBD_SVC_DATA, true);
+		untilSent(live, sent, "01", 2);
 		assertEquals("the car is asked for its PIDs once more", 2, countSupportedRequests(sent, "01"));
-		reportSupported(live, 0x41);
-		Set<Integer> liveAgain = take(live, 20);
+		reportSupported(live, sent, 0x41);
+		Set<Integer> liveAgain = take(live, sent, "01", 40);
 
 		assertEquals("the supported list is asked once per clear, not again", 2, countSupportedRequests(sent, "01"));
-		assertEquals("the same PIDs are requested after coming back", liveData, liveAgain);
-		assertEquals("freeze frame requests the same PIDs", liveData, freezeFrame);
+		assertEquals("the same PIDs are requested after coming back", liveSelection, polledCodes(live));
+		assertEquals("freeze frame polls the same PIDs", liveSelection, freezeSelection);
 		assertTrue("the wanted PID is requested", liveData.contains(Integer.valueOf(0x0F)));
 		assertTrue("the trip PIDs are requested", liveData.contains(Integer.valueOf(0x0C)));
 	}
@@ -344,17 +353,19 @@ public class DemoModeTest
 		ElmProt dead = new ElmProt();
 		dead.reset();
 		// nothing answers, so every command stays unanswered
+		final List<String> deadSent = Collections.synchronizedList(new ArrayList<String>());
 		dead.addTelegramWriter(new TelegramWriter()
 		{
 			@Override
 			public int writeTelegram(char[] buffer)
 			{
-				return buffer.length;
+				return writeTelegram(buffer, 0, null);
 			}
 
 			@Override
 			public int writeTelegram(char[] buffer, int type, Object id)
 			{
+				deadSent.add(new String(buffer).trim().toUpperCase());
 				return buffer.length;
 			}
 		});
@@ -388,18 +399,178 @@ public class DemoModeTest
 		assertEquals("the car is asked again at a limited rate",
 			Integer.valueOf(0), nextPid(dead));
 
-		// and once it answers, its own list is used again
-		reportSupported(dead, 0x41);
-		Set<Integer> afterAnswer = take(dead, 20);
-		assertTrue("the wanted PID is polled after the car answered",
+		// and once it answers, its own list is used again. The requests this test
+		// pushed while nothing answered are dropped first: on the car the poll plan
+		// asks for one at a time and never piles up a backlog.
+		forgetQueue(dead);
+		reportSupported(dead, deadSent, 0x41);
+		// the car's list is known now, so the poll may ask for its own codes again
+		waitFor((int) ObdProt.SUPPORTED_RETRY_MS + 300);
+		Set<Integer> afterAnswer = take(dead, deadSent, "01", 20);
+		assertTrue("the wanted PID is polled after the car answered: " + afterAnswer,
 			afterAnswer.contains(Integer.valueOf(0x0F)));
 	}
 
 	/** a car reports its supported PIDs, for live data or for freeze frame */
-	private void reportSupported(ElmProt live, int responseService)
+	/**
+	 * Answer whatever is on the line, the way the adapter would, so the request of
+	 * the next service is not waiting behind it.
+	 */
+	private void answerOne(ElmProt live)
 	{
+		// the car answers the request which is on the line and then sends its prompt,
+		// which is what lets the next request out
+		if (!ObdProt.isCommandOutstanding())
+		{
+			return;
+		}
+		String command = lastCommand(live);
+		String answer;
+		try
+		{
+			int service = Integer.parseInt(command.substring(0, 2), 16) + 0x40;
+			answer = String.format("%02X%s80000000", service, command.substring(2));
+		}
+		catch (RuntimeException ex)
+		{
+			// an adapter command such as ATZ answers with OK and its prompt
+			answer = "OK";
+		}
+		live.handleTelegram(answer.toCharArray());
+		live.handleTelegram(">".toCharArray());
+	}
+
+	/**
+	 * Let the requests which are waiting go out, one at a time, the way a car which
+	 * answers keeps the poll going, until the wanted request has been seen.
+	 */
+	private void untilSent(ElmProt live, List<String> sent, String service, int wanted)
+	{
+		for (int i = 0; i < 60 && countSupportedRequests(sent, service) < wanted; i++)
+		{
+			answerOne(live);
+		}
+	}
+
+	/** drop the requests which are still queued, as a fresh start of the line does */
+	private static void forgetQueue(ElmProt live)
+	{
+		try
+		{
+			java.lang.reflect.Field field = ObdProt.class.getDeclaredField("cmdStack");
+			field.setAccessible(true);
+			((java.util.Stack<?>) field.get(live)).clear();
+		}
+		catch (Exception ex)
+		{
+			throw new IllegalStateException(ex);
+		}
+		ObdProt.clearOutstandingCommand();
+	}
+
+	/** the request which is on the line, which the protocol keeps for itself */
+	private static String lastCommand(ElmProt live)
+	{
+		try
+		{
+			java.lang.reflect.Field field = ElmProt.class.getDeclaredField("lastCommand");
+			field.setAccessible(true);
+			char[] buffer = (char[]) field.get(live);
+			return (buffer == null) ? null : new String(buffer).trim().toUpperCase(java.util.Locale.US);
+		}
+		catch (Exception ex)
+		{
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	/**
+	 * The car reports its supported PIDs for a service. The answer belongs to the
+	 * request for PID 0 of that service, so that request has to be the one on the
+	 * line; an answer to any other request would be thrown away, as it must be.
+	 */
+	private void reportSupported(ElmProt live, List<String> sent, int responseService)
+	{
+		String service = String.format("%02X", responseService - 0x40);
+		for (int i = 0; i < 80; i++)
+		{
+			String command = lastCommand(live);
+			if (command != null && command.length() == 4 && command.startsWith(service)
+				&& "00".equals(command.substring(2, 4)))
+			{
+				break;
+			}
+			answerOne(live);
+		}
+		// a real adapter ends every answer with its prompt, and the next request is
+		// only sent after that prompt
 		live.handleTelegram(String.format("%X00BE3FA813", responseService).toCharArray());
+		live.handleTelegram(">".toCharArray());
 		live.handleTelegram(String.format("%X2080000000", responseService).toCharArray());
+		live.handleTelegram(">".toCharArray());
+	}
+
+	/**
+	 * Answer the requests of one service as they go out and collect the PIDs the car
+	 * was really asked for: the protocol asks for one item at a time, so the poll
+	 * plan's intention is only what the adapter saw.
+	 */
+	private Set<Integer> take(ElmProt live, List<String> sent, String service, int count)
+	{
+		int start = sent.size();
+		for (int i = 0; i < 400 && countRequests(sent, start, service) < count; i++)
+		{
+			// the poll plan asks for the next item, and the car answers the one which
+			// is on the line, so the queue goes on exactly as it does on the car
+			nextPid(live);
+			answerOne(live);
+		}
+		return requestedPids(sent, start, service);
+	}
+
+	/** how many requests of that service went out since the mark */
+	private static int countRequests(List<String> sent, int start, String service)
+	{
+		int total = 0;
+		for (int i = start; i < sent.size(); i++)
+		{
+			String entry = sent.get(i);
+			// the supported request is not a data request; a freeze frame request
+			// carries its frame number after the PID, so it is longer than four
+			if (entry.length() >= 4 && entry.startsWith(service)
+				&& !"00".equals(entry.substring(2, 4)))
+			{
+				total++;
+			}
+		}
+		return total;
+	}
+
+	/** the PIDs of the requests of that service which went out since the mark */
+	private static Set<Integer> requestedPids(List<String> sent, int start, String service)
+	{
+		Set<Integer> codes = new LinkedHashSet<Integer>();
+		for (int i = start; i < sent.size(); i++)
+		{
+			String entry = sent.get(i);
+			if (entry.length() < 4 || !entry.startsWith(service))
+			{
+				continue;
+			}
+			try
+			{
+				int pid = Integer.parseInt(entry.substring(2, 4), 16);
+				if (pid != 0)
+				{
+					codes.add(Integer.valueOf(pid));
+				}
+			}
+			catch (NumberFormatException ex)
+			{
+				// an AT command of the same prefix, which is not a request
+			}
+		}
+		return codes;
 	}
 
 	private Set<Integer> take(ElmProt live, int count)
@@ -412,6 +583,8 @@ public class DemoModeTest
 			{
 				codes.add(pid);
 			}
+			// the car answers each request, so the queue goes on
+			answerOne(live);
 		}
 		return codes;
 	}

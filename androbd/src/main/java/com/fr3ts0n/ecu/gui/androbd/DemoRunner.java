@@ -66,6 +66,9 @@ public final class DemoRunner
 			// a thread which is still finishing is ended before a new one starts
 			stopLocked();
 			ElmProt.runDemo = true;
+			// the demo does not inherit the line of a connection which was open
+			// before it, and the next connection must not inherit the demo's
+			com.fr3ts0n.ecu.prot.obd.ObdProt.resetLinkState();
 			Thread started = new Thread(prot, "obd-demo");
 			started.setDaemon(true);
 			thread = started;
@@ -88,26 +91,30 @@ public final class DemoRunner
 		ElmProt.runDemo = false;
 		Thread running = thread;
 		thread = null;
-		if (running == null || running == Thread.currentThread())
+		if (running != null && running != Thread.currentThread())
 		{
-			return;
-		}
-		try
-		{
-			running.join(STOP_TIMEOUT_MS);
-			if (running.isAlive())
+			try
 			{
-				// a thread which started after the stop set the flag again: the
-				// flag is cleared once more, now that the thread is really running
-				ElmProt.runDemo = false;
-				running.interrupt();
 				running.join(STOP_TIMEOUT_MS);
+				if (running.isAlive())
+				{
+					// a thread which started after the stop set the flag again: the
+					// flag is cleared once more, now that the thread is really running
+					ElmProt.runDemo = false;
+					running.interrupt();
+					running.join(STOP_TIMEOUT_MS);
+				}
+			}
+			catch (InterruptedException ex)
+			{
+				Thread.currentThread().interrupt();
 			}
 		}
-		catch (InterruptedException ex)
-		{
-			Thread.currentThread().interrupt();
-		}
+		// the demo left a command on the line and answers which are not a car's:
+		// the next connection starts with a clean line. This is cleared only after
+		// the demo thread has really ended, or its last answer would set the live
+		// data flag again after the reset.
+		com.fr3ts0n.ecu.prot.obd.ObdProt.resetLinkState();
 	}
 
 	private static boolean isAlive()

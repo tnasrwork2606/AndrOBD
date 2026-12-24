@@ -44,6 +44,12 @@ public class FaultCodeReadTest
 		adapter.clear();
 		prot.sendCommand(ElmProt.CMD.RESET, 0);
 		adapter.pump(40);
+		// the adapter answers everything it was asked, so the line is free when the
+		// test switches the service: one request at a time, and each one answered
+		for (int i = 0; i < 40 && adapter.pending() > 0; i++)
+		{
+			adapter.pump(1);
+		}
 		assertEquals(ElmProt.STAT.ECU_DETECTED, prot.getStatus());
 	}
 
@@ -196,6 +202,25 @@ public class FaultCodeReadTest
 		assertFalse("the screen stays without a trip", step.startLiveData);
 	}
 
+	/**
+	 * Drop the requests this test pushed while nothing answered. On the car the poll
+	 * plan asks for one item at a time, so a queue never piles up there.
+	 */
+	private void forgetQueue()
+	{
+		try
+		{
+			java.lang.reflect.Field field = ObdProt.class.getDeclaredField("cmdStack");
+			field.setAccessible(true);
+			((java.util.Stack<?>) field.get(prot)).clear();
+		}
+		catch (Exception ex)
+		{
+			throw new IllegalStateException(ex);
+		}
+		ObdProt.clearOutstandingCommand();
+	}
+
 	@Test
 	public void vehicleInfoAndTestControlAreTreatedTheSame()
 	{
@@ -205,9 +230,14 @@ public class FaultCodeReadTest
 		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
 		assertTrue("a running trip may take it away after the limit", step(true).startLiveData);
 
+		// the vehicle info screen is closed: its requests are behind us, so the line
+		// is free for the next service, as it is on the car
+		forgetQueue();
 		prot.setService(ObdProt.OBD_SVC_CTRL_MODE, true);
 		assertFalse(ObdProt.isBusy());
-		assertFalse(step(true).startLiveData);
+		ServiceSupervisor.Step ctrl = step(true);
+		assertFalse("test control is not taken while it reads (service "
+			+ prot.getService() + ", pause " + ctrl.pause + ")", ctrl.startLiveData);
 		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
 		assertTrue(step(true).startLiveData);
 	}

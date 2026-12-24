@@ -1,0 +1,373 @@
+package com.fr3ts0n.ecu.gui.androbd;
+
+import com.fr3ts0n.ecu.prot.obd.ElmProt;
+import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.prot.TelegramWriter;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * An ELM327 on the bench with a clock of its own, answering four times a second.
+ * <p>
+ * The protocol takes its time from {@link ObdProt#setClock}, so a stall can be
+ * measured in a few milliseconds of test time instead of minutes, and the same
+ * run is repeatable: the whole class runs in one normal Gradle run, in seconds.
+ * <p>
+ * The adapter can lose an answer with its prompt, lose only the prompt, deliver
+ * either of them late, keep saying SEARCHING..., answer STOPPED for ever, and
+ * take a slow bus start. Everything the test asserts is measured here: how many
+ * commands were on the line at once, which answers the protocol accepted, and
+ * which values it stored under which PID.
+ */
+final class BenchLink implements TelegramWriter
+{
+	/** four answers per second, his link */
+	static final long STEP_MS = 250L;
+
+	private final ElmProt prot;
+	private final ObdProt.Clock clock;
+	private final Deque<Sent> waiting = new ArrayDeque<Sent>();
+	private final List<String> log = new ArrayList<String>();
+	private final List<Long> logAt = new ArrayList<Long>();
+
+	private int mostOutstanding;
+	private int liveAnswers;
+	private int lostAnswers;
+	private int lostPrompts;
+
+	/** lose the answer and its prompt this many times */
+	private int dropAnswerAndPrompt;
+	/** lose only the prompt this many times */
+	private int dropPromptOnly;
+	/** deliver the answer this much after the command instead of one step */
+	private long answerDelayMs = STEP_MS;
+	/** deliver the prompt this much after its answer */
+	private long promptDelayMs;
+	/** answer every command with STOPPED */
+	private boolean stopped;
+	/** the adapter keeps saying it is working */
+	private boolean chatter;
+	/** a slow bus start: the first 0100 answer takes this long */
+	private long busStartMs;
+
+	/** how many commands the protocol has taken as lost so far */
+	private int seenDropped;
+
+	/** one command which went out and has not been answered yet */
+	private static final class Sent
+	{
+		final String command;
+		final long atMs;
+		long answerAtMs;
+		long promptAtMs;
+
+		Sent(String command, long atMs)
+		{
+			this.command = command;
+			this.atMs = atMs;
+			this.answerAtMs = atMs;
+			this.promptAtMs = 0L;
+		}
+	}
+
+	BenchLink(ElmProt prot, ObdProt.Clock clock)
+	{
+		this.prot = prot;
+		this.clock = clock;
+		prot.addTelegramWriter(this);
+	}
+
+	void loseAnswerAndPrompt()
+	{
+		dropAnswerAndPrompt++;
+	}
+
+	void losePrompt()
+	{
+		dropPromptOnly++;
+	}
+
+	/** @param delayMs how long the answer of the next command takes */
+	void answerAfter(long delayMs)
+	{
+		answerDelayMs = delayMs;
+	}
+
+	/** @param delayMs how late the prompt of the next answer arrives */
+	void promptAfter(long delayMs)
+	{
+		promptDelayMs = delayMs;
+	}
+
+	/** @param ms how long the first request of the connection takes, as a slow bus */
+	void busStart(long ms)
+	{
+		busStartMs = ms;
+	}
+
+	void stopAnswering()
+	{
+		stopped = true;
+	}
+
+	void answerAgain()
+	{
+		stopped = false;
+	}
+
+	void chatter()
+	{
+		chatter = true;
+	}
+
+	int liveAnswers()
+	{
+		return liveAnswers;
+	}
+
+	int lostAnswers()
+	{
+		return lostAnswers;
+	}
+
+	int lostPrompts()
+	{
+		return lostPrompts;
+	}
+
+	int mostOutstanding()
+	{
+		return mostOutstanding;
+	}
+
+	/** @return how many commands were sent in total */
+	int sentCount()
+	{
+		return log.size();
+	}
+
+	/** @return the commands which were sent, oldest first */
+	List<String> sent()
+	{
+		return new ArrayList<String>(log);
+	}
+
+	/**
+	 * Run the bench for a stretch of time: the clock moves in quarter seconds, the
+	 * protocol is ticked the way the service ticks it, and every answer which is
+	 * due is delivered.
+	 *
+	 * @param ms how much time passes
+	 */
+	void advance(long ms)
+	{
+		long left = ms;
+		while (left > 0L)
+		{
+			long step = Math.min(STEP_MS, left);
+			((MutableClock) clock).nowMs += step;
+			left -= step;
+			prot.tick(clock.now());
+			deliverDue();
+		}
+	}
+
+	/** @return the moment of the bench clock */
+	long now()
+	{
+		return clock.now();
+	}
+
+	private void deliverDue()
+	{
+		long now = clock.now();
+		List<Sent> due = new ArrayList<Sent>();
+		synchronized (waiting)
+		{
+			for (Sent sent : waiting)
+			{
+				if (sent.answerAtMs > 0L && sent.answerAtMs <= now)
+				{
+					due.add(sent);
+				}
+				else if (sent.answerAtMs == 0L && sent.promptAtMs > 0L
+					&& sent.promptAtMs <= now)
+				{
+					due.add(sent);
+				}
+			}
+		}
+		for (Sent sent : due)
+		{
+			deliver(sent, now);
+		}
+	}
+
+	private void deliver(Sent sent, long now)
+	{
+		synchronized (waiting)
+		{
+			if (sent.answerAtMs == 0L && sent.promptAtMs > 0L)
+			{
+				// only the prompt was left
+				waiting.remove(sent);
+				prot.handleTelegram(">".toCharArray());
+				return;
+			}
+		}
+		if (stopped)
+		{
+			prot.handleTelegram("STOPPED".toCharArray());
+			sent.answerAtMs = 0L;
+			sent.promptAtMs = now + STEP_MS;
+			return;
+		}
+		String reply = replyTo(sent.command);
+		prot.handleTelegram(reply.toCharArray());
+		if (reply.startsWith("41"))
+		{
+			liveAnswers++;
+		}
+		sent.answerAtMs = 0L;
+		if (dropPromptOnly > 0)
+		{
+			dropPromptOnly--;
+			lostPrompts++;
+			synchronized (waiting)
+			{
+				waiting.remove(sent);
+			}
+			return;
+		}
+		sent.promptAtMs = now + Math.max(STEP_MS, promptDelayMs);
+		promptDelayMs = 0L;
+	}
+
+	/** @return what this adapter answers to a command */
+	private static String replyTo(String command)
+	{
+		String upper = command.toUpperCase(Locale.US);
+		if ("ATZ".equals(upper) || "ATI".equals(upper))
+		{
+			return "ELM327 v1.5";
+		}
+		if ("ATDP".equals(upper))
+		{
+			return "AUTO, ISO 15765-4 (CAN 11/500)";
+		}
+		if (upper.startsWith("AT"))
+		{
+			return "OK";
+		}
+		if ("0100".equals(upper))
+		{
+			return "4100BE3FA813";
+		}
+		if ("0120".equals(upper))
+		{
+			return "412080000000";
+		}
+		if (upper.startsWith("01") && upper.length() >= 4)
+		{
+			return "41" + upper.substring(2, 4) + "5000";
+		}
+		return "OK";
+	}
+
+	@Override
+	public int writeTelegram(char[] buffer)
+	{
+		return writeTelegram(buffer, 0, null);
+	}
+
+	@Override
+	public int writeTelegram(char[] buffer, int type, Object id)
+	{
+		String command = new String(buffer).trim().toUpperCase(Locale.US);
+		long now = clock.now();
+		// a command the protocol has given up is not on the line any more, so it is
+		// not counted as a second unanswered command
+		int dropped = prot.getDroppedCommands();
+		if (dropped > seenDropped)
+		{
+			synchronized (waiting)
+			{
+				int toMark = dropped - seenDropped;
+				for (Sent old : waiting)
+				{
+					if (toMark <= 0)
+					{
+						break;
+					}
+					if (old.answerAtMs > 0L)
+					{
+						old.answerAtMs = -1L;
+						toMark--;
+					}
+				}
+			}
+			seenDropped = dropped;
+		}
+		Sent sent = new Sent(command, now);
+		if (dropAnswerAndPrompt > 0)
+		{
+			// the answer and the prompt are lost on the way
+			dropAnswerAndPrompt--;
+			lostAnswers++;
+			synchronized (waiting)
+			{
+				waiting.addLast(sent);
+			}
+			return buffer.length;
+		}
+		// the delay belongs to the next command only
+		long delay = answerDelayMs;
+		answerDelayMs = STEP_MS;
+		if (busStartMs > 0L && "0100".equals(command))
+		{
+			delay = busStartMs;
+			busStartMs = 0L;
+		}
+		sent.answerAtMs = now + delay;
+		synchronized (waiting)
+		{
+			waiting.addLast(sent);
+			int unanswered = 0;
+			for (Sent other : waiting)
+			{
+				if (other.answerAtMs > 0L)
+				{
+					unanswered++;
+				}
+			}
+			if (unanswered > mostOutstanding)
+			{
+				mostOutstanding = unanswered;
+			}
+		}
+		log.add(command);
+		logAt.add(Long.valueOf(now));
+		return buffer.length;
+	}
+
+	/** a clock a test can move */
+	static final class MutableClock implements ObdProt.Clock
+	{
+		long nowMs;
+
+		MutableClock(long startMs)
+		{
+			nowMs = startMs;
+		}
+
+		@Override
+		public long now()
+		{
+			return nowMs;
+		}
+	}
+}

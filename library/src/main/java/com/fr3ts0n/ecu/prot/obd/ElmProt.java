@@ -597,6 +597,15 @@ public class ElmProt
 	/** when the command which was taken as lost was dropped */
 	private long discardedAtMs;
 
+	/** how many commands were taken as lost on this connection */
+	private int droppedCommands;
+
+	/** @return how many commands were taken as lost, so a caller can count them */
+	public synchronized int getDroppedCommands()
+	{
+		return droppedCommands;
+	}
+
 	/** how often a STOPPED answer may put the same command back on the line */
 	public static final int MAX_STOPPED_RETRIES = 3;
 
@@ -645,7 +654,10 @@ public class ElmProt
 			// way. It must not open the gate and it must not be stored under the PID
 			// of the request which is sent next, so nothing is sent until the line
 			// has been quiet for a second
-			if (nowMs - lastRxMs < QUIET_MS)
+			// the quiet second starts when the command was counted as lost, and any
+			// text which arrived since restarts it
+			long quietSince = Math.max(discardedAtMs, lastRxMs);
+			if (nowMs - quietSince < QUIET_MS)
 			{
 				return false;
 			}
@@ -660,18 +672,64 @@ public class ElmProt
 			return false;
 		}
 		// any text from the adapter, such as SEARCHING... or BUS INIT, means it is
-		// still working on the command, so the limit starts again from that text
-		long since = Math.max(waiting, nowMs - lastRxMs);
+		// still working on the command, so the limit starts again from that text.
+		// Before anything has arrived there is no text to count from.
+		long sinceText = (lastRxMs <= 0L) ? 0L : nowMs - lastRxMs;
+		long since = Math.max(waiting, sinceText);
 		long limit = limitOfOutstanding();
+		if (waiting >= MAX_COMMAND_MS)
+		{
+			// an adapter which keeps sending text must not hold the gate for ever
+			limit = MAX_COMMAND_MS;
+			since = waiting;
+		}
 		if (since < limit)
 		{
 			return false;
 		}
 		clearOutstandingCommand();
+		droppedCommands++;
 		discardingStale = true;
 		discardedAtMs = nowMs;
 		log.warning("no answer for " + since + " ms (limit " + limit + "), command dropped");
 		return true;
+	}
+
+	/** true when an answer which belongs to the request on the line has arrived */
+	private boolean answerMatched;
+
+	/** no command may hold the gate longer than this, whatever the adapter says */
+	public static final long MAX_COMMAND_MS = 30000L;
+
+	/**
+	 * @param answer what the adapter sent
+	 * @return true when it is a service answer for a PID which is not the one on the
+	 *         line
+	 */
+	private boolean isAnswerOfAnotherRequest(String answer)
+	{
+		if (lastCommand == null || !isCommandOutstanding())
+		{
+			return false;
+		}
+		String command = new String(lastCommand).trim().toUpperCase(java.util.Locale.US);
+		if (!command.matches("0[1-9A][0-9A-F]{2}"))
+		{
+			// an AT command has no service and no PID: its answer cannot be somebody
+			// else's
+			return false;
+		}
+		// every service answer carries the service it answers, plus 0x40: 01 answers
+		// with 41, 02 with 42, 09 with 49. A PID which is not the one on the line
+		// belongs to an earlier request.
+		String positive = String.format("%02X", Integer.parseInt(command.substring(0, 2), 16) + 0x40);
+		int at = answer.indexOf(positive);
+		if (at < 0 || answer.length() < at + 4)
+		{
+			return false;
+		}
+		String answeredPid = answer.substring(at + 2, at + 4).toUpperCase(java.util.Locale.US);
+		return !answeredPid.equals(command.substring(2));
 	}
 
 	/**
@@ -744,12 +802,60 @@ public class ElmProt
 		if (tgm != null && !tgm.isEmpty()) { cmdStack.push(tgm); }
 	}
 	
+	/**
+	 * Every request goes through the same gate, also the ones which are built from a
+	 * service and a PID, such as the first request of a service or the next live
+	 * data item. The base class would send them at once, which is the second chain.
+	 *
+	 * @param buffer the payload buffer
+	 * @param type the service
+	 * @param id the PID
+	 * @return the length of the buffer
+	 */
 	@Override
-	public void sendTelegram(char[] buffer)
+	public synchronized int writeTelegram(char[] buffer, int type, Object id)
 	{
+		char[] command = createTelegram(buffer, type, id);
+		if (isCommandOutstanding())
+		{
+			// the line is busy: the request waits its turn and goes out on the prompt
+			pushTelegram(String.valueOf(command));
+			return buffer.length;
+		}
+		sendTelegram(command);
+		return buffer.length;
+	}
+
+	/** how often a command went out while another one was still on the line */
+	private int doubleSent;
+
+	/** @return how often two commands were on the line at once, which must be never */
+	public synchronized int getDoubleSent()
+	{
+		return doubleSent;
+	}
+
+	@Override
+	public synchronized void sendTelegram(char[] buffer)
+	{
+		if (isCommandOutstanding())
+		{
+			// the one invariant of the whole link: a second command while the first one
+			// is unanswered makes the adapter answer STOPPED and the two chains
+			// interrupt each other
+			doubleSent++;
+			log.warning("a second command went out while one was on the line: "
+				+ String.valueOf(buffer));
+		}
 		log.fine(this.toString() + " TX:'" + String.valueOf(buffer) + "'");
 		lastCommand = buffer;
 		super.sendTelegram(buffer);
+		if (runDemo)
+		{
+			// the demo plays the answers itself: there is no adapter which would send
+			// a prompt, so nothing may wait for one
+			clearOutstandingCommand();
+		}
 	}
 	
 	/**
@@ -785,6 +891,15 @@ public class ElmProt
 	 */
 	public void reset()
 	{
+		// a new connection does not inherit the line of the one before it, and
+		// neither does a connection which follows a demo run
+		ObdProt.resetLinkState();
+		discardingStale = false;
+		discardedAtMs = 0L;
+		answerMatched = false;
+		stoppedRetries = 0;
+		droppedCommands = 0;
+		doubleSent = 0;
 		// reset all learned protocol data
 		super.reset();
 		// either RESET or INFO command needs to be enabled
@@ -944,6 +1059,29 @@ public class ElmProt
 			// until the line has been quiet for a second
 			log.info("stale answer ignored: '" + bufferStr + "'");
 			return result;
+		}
+
+		if (getResponseId(bufferStr) == RSP_ID.PROMPT)
+		{
+			if (!answerMatched)
+			{
+				// a prompt which follows no answer of ours: it must not open the gate,
+				// or every later answer would be one request behind for ever
+				log.info("prompt without an answer of ours ignored");
+				return result;
+			}
+			answerMatched = false;
+		}
+		else if (isAnswerOfAnotherRequest(bufferStr))
+		{
+			// an answer for a request we are not waiting for any more: it must not be
+			// stored under the PID of the request which is on the line now
+			log.info("answer of another request ignored: '" + bufferStr + "'");
+			return result;
+		}
+		else
+		{
+			answerMatched = true;
 		}
 
 		// Yaris Monitor: remember the protocol name the adapter reports for ATDP
@@ -1364,20 +1502,20 @@ public class ElmProt
 		{
 			try
 			{
-				handleTelegram(RSP_ID.MODEL.toString().toCharArray());
+				demoTelegram(RSP_ID.MODEL.toString().toCharArray());
 				// test case for issue AndrOBD/#61
-				handleTelegram("+CONNECTING<<94:65:2D:9E:DF:B5".toCharArray());
+				demoTelegram("+CONNECTING<<94:65:2D:9E:DF:B5".toCharArray());
 				
 				setStatus(STAT.ECU_DETECT);
-				handleTelegram("SEARCHING...".toCharArray());
-				handleTelegram("7EA074100000000".toCharArray());
-				handleTelegram("486B104100BF9FA8919B".toCharArray());
-				handleTelegram("...486B104100BF9FA8919B".toCharArray());
-				handleTelegram("7E8064100000000".toCharArray());
-				handleTelegram("7E9074100000000".toCharArray());
-				handleTelegram("7EA074100000000".toCharArray());
+				demoTelegram("SEARCHING...".toCharArray());
+				demoTelegram("7EA074100000000".toCharArray());
+				demoTelegram("486B104100BF9FA8919B".toCharArray());
+				demoTelegram("...486B104100BF9FA8919B".toCharArray());
+				demoTelegram("7E8064100000000".toCharArray());
+				demoTelegram("7E9074100000000".toCharArray());
+				demoTelegram("7EA074100000000".toCharArray());
 				// test case for issue AndrOBD/#60
-				handleTelegram("18DAF110064100BE3EB811".toCharArray());
+				demoTelegram("18DAF110064100BE3EB811".toCharArray());
 				setStatus(STAT.ECU_DETECTED);
 
 				/* Yaris Monitor: which service this loop has already answered for,
@@ -1402,7 +1540,7 @@ public class ElmProt
 						supportedReported = true;
 						for (String answer : DemoSupportedPids.responses(OBD_SVC_DATA))
 						{
-							handleTelegram(answer.toCharArray());
+							demoTelegram(answer.toCharArray());
 						}
 					}
 
@@ -1414,23 +1552,23 @@ public class ElmProt
 						case OBD_SVC_PERMACODES:
 							// simulate 12 TCs set as multy line response
 							// number of codes = 12 + MIL ON
-							handleTelegram("41018C000000".toCharArray());
+							demoTelegram("41018C000000".toCharArray());
 							// send codes as multy line response
-							handleTelegram("014".toCharArray());
-							handleTelegram("0:438920B920BD".toCharArray());
-							handleTelegram("1:C002242A246E02".toCharArray());
-							handleTelegram("2:36010101162453".toCharArray());
+							demoTelegram("014".toCharArray());
+							demoTelegram("0:438920B920BD".toCharArray());
+							demoTelegram("1:C002242A246E02".toCharArray());
+							demoTelegram("2:36010101162453".toCharArray());
 
 							// simulate 12 TCs set as subsequent single line responses
 							// send codes as subsequent single line responses
-							handleTelegram("478420BA20BC".toCharArray());
-							handleTelegram("4784C004242B".toCharArray());
+							demoTelegram("478420BA20BC".toCharArray());
+							demoTelegram("4784C004242B".toCharArray());
 
 							// test pattern from AndrOBD/#78
 							// 4 DFCs, 10 byte multiline response , padded
-							handleTelegram("00A".toCharArray());
-							handleTelegram("0:4A8401180122".toCharArray());
-							handleTelegram("1:02232610000000".toCharArray());
+							demoTelegram("00A".toCharArray());
+							demoTelegram("0:4A8401180122".toCharArray());
+							demoTelegram("1:02232610000000".toCharArray());
 
 							Thread.sleep(500);
 							break;
@@ -1455,7 +1593,7 @@ public class ElmProt
 									bytes = new int[]{value, value, value, value};
 								}
 								// format new data message and handle it as new reception
-								handleTelegram(String.format(
+								demoTelegram(String.format(
 									service == OBD_SVC_DATA ? "4%X%02X%02X%02X%02X%02X"
 									                        : "4%X%02X00%02X%02X%02X%02X",
 									service, pid, bytes[0], bytes[1], bytes[2], bytes[3]).toCharArray());
@@ -1466,12 +1604,12 @@ public class ElmProt
 								int i;
 								for (i = 0; i < 0xE0; i += 0x20)
 								{
-									handleTelegram(String.format(
+									demoTelegram(String.format(
 										service == OBD_SVC_DATA ? "4%X%02XFFFFFFFF"
 										                        : "4%X%02X00FFFFFFFF", service, i)
 										               .toCharArray());
 								}
-								handleTelegram(String.format(
+								demoTelegram(String.format(
 									service == OBD_SVC_DATA ? "4%X%02XFFFFFFFE"
 									                        : "4%X%02X00FFFFFFFE", service, i)
 									               .toCharArray());
@@ -1483,29 +1621,29 @@ public class ElmProt
 							if (pid == 0)
 							{
 								// simulate "ALL pids supported"
-								handleTelegram("490054000000".toCharArray());
+								demoTelegram("490054000000".toCharArray());
 							}
 							
 							// send VIN "0123456789ABCDEFG"
-							handleTelegram("014".toCharArray());
-							handleTelegram("1:49020130313233".toCharArray());
-							handleTelegram("2:343536373839".toCharArray());
-							handleTelegram("3:41424344454647".toCharArray());
+							demoTelegram("014".toCharArray());
+							demoTelegram("1:49020130313233".toCharArray());
+							demoTelegram("2:343536373839".toCharArray());
+							demoTelegram("3:41424344454647".toCharArray());
 							
 							// send 2 CAL-IDs "GSPA..." without length id
-							handleTelegram("0:490402475350".toCharArray());
-							handleTelegram("1:412D3132333435".toCharArray());
-							handleTelegram("2:363738393030".toCharArray());
-							handleTelegram("3:30313233".toCharArray());
-							handleTelegram("4:343536373839".toCharArray());
-							handleTelegram("5:414243444546".toCharArray());
+							demoTelegram("0:490402475350".toCharArray());
+							demoTelegram("1:412D3132333435".toCharArray());
+							demoTelegram("2:363738393030".toCharArray());
+							demoTelegram("3:30313233".toCharArray());
+							demoTelegram("4:343536373839".toCharArray());
+							demoTelegram("5:414243444546".toCharArray());
 							
 							// CAL-ID 01234567
-							handleTelegram("490601234567".toCharArray());
+							demoTelegram("490601234567".toCharArray());
 							break;
 						
 						case OBD_SVC_CTRL_MODE:
-							handleTelegram("4800C0000000".toCharArray());
+							demoTelegram("4800C0000000".toCharArray());
 							break;
 
 						case OBD_SVC_NONE:
@@ -1514,7 +1652,7 @@ public class ElmProt
 						
 						default:
 							// respond "service not supported"
-							handleTelegram(String.format("7F%02X11", service).toCharArray());
+							demoTelegram(String.format("7F%02X11", service).toCharArray());
 							Thread.sleep(500);
 							break;
 						
@@ -1529,6 +1667,24 @@ public class ElmProt
 		}
 		log.info("ELM DEMO thread finished");
 	}
+
+	/**
+	 * A demo answer. The demo thread plays a whole sequence of answers, and demo
+	 * mode can be switched off in the middle of it: an answer played after that
+	 * must not reach the protocol any more, or it would set the live data flag of
+	 * the connection which comes next.
+	 *
+	 * @param line the answer the demo plays
+	 */
+	private void demoTelegram(char[] line)
+	{
+		if (!runDemo)
+		{
+			return;
+		}
+		handleTelegram(line);
+	}
+
 	
 	/**
 	 * set custom initialisation commands

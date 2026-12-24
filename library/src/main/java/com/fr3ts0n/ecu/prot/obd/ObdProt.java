@@ -1082,7 +1082,7 @@ public class ObdProt extends ProtoHeader
     {
         answerArrived = false;
         commandOutstanding = true;
-        outstandingSinceMs = System.currentTimeMillis();
+        outstandingSinceMs = now();
     }
 
     /** the adapter sent a prompt, which is the end of the answer to a command */
@@ -1107,6 +1107,28 @@ public class ObdProt extends ProtoHeader
     public static synchronized long outstandingForMs(long nowMs)
     {
         return commandOutstanding ? Math.max(0L, nowMs - outstandingSinceMs) : -1L;
+    }
+
+    /**
+     * Forget everything the link learned about the connection before this one.
+     * <p>
+     * The protocol object and these fields live as long as the app process, so a
+     * demo run, a disconnect and the next real connection would otherwise share
+     * the command which was on the line, its timestamp and the last answers: the
+     * new connection would wait for a prompt which was never sent, or would count
+     * a demo answer as its own. Called when a connection starts, when it ends, and
+     * when demo mode starts or stops.
+     */
+    public static synchronized void resetLinkState()
+    {
+        commandOutstanding = false;
+        outstandingSinceMs = 0L;
+        lastLiveAnswerMs = 0L;
+        lastRxMs = 0L;
+        answerArrived = false;
+        // a demo answer is not proof that a car was set up: the next connection has
+        // to see its own live data before it may start reading
+        liveDataSeen = false;
     }
 
     /**
@@ -1145,7 +1167,7 @@ public class ObdProt extends ProtoHeader
     protected static synchronized void noteLiveDataAnswer()
     {
         liveDataSeen = true;
-        lastLiveAnswerMs = System.currentTimeMillis();
+        lastLiveAnswerMs = now();
     }
 
     /** when a live data answer last arrived, 0 when none arrived yet */
@@ -1154,10 +1176,42 @@ public class ObdProt extends ProtoHeader
     /** when anything last arrived from the adapter */
     protected static long lastRxMs;
 
+    /** where the protocol takes its time from, so a test can drive it */
+    public interface Clock
+    {
+        /** @return the moment, in milliseconds */
+        long now();
+    }
+
+    private static final Clock SYSTEM_CLOCK = new Clock()
+    {
+        @Override
+        public long now()
+        {
+            return System.currentTimeMillis();
+        }
+    };
+
+    private static volatile Clock clock = SYSTEM_CLOCK;
+
+    /**
+     * @param newClock the clock to use, or null for the system clock
+     */
+    public static void setClock(Clock newClock)
+    {
+        clock = (newClock == null) ? SYSTEM_CLOCK : newClock;
+    }
+
+    /** @return the moment, from the clock in use */
+    protected static long now()
+    {
+        return clock.now();
+    }
+
     /** a telegram arrived from the adapter, whatever it said */
     protected static synchronized void noteTelegramReceived()
     {
-        lastRxMs = System.currentTimeMillis();
+        lastRxMs = now();
     }
 
     /** @return when a valid live data answer last arrived, 0 when none yet */
