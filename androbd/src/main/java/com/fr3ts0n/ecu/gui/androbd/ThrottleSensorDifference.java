@@ -112,19 +112,18 @@ public final class ThrottleSensorDifference
 				}
 				TripSeries.Point before = first.get(index);
 				TripSeries.Point after = first.get(index + 1);
-				if (Math.abs(after.value - before.value) > STEADY_PCT)
-				{
-					// the throttle was moving while the sensors were read
-					continue;
-				}
+				boolean moving = Math.abs(after.value - before.value) > STEADY_PCT;
 				TripSeries.Point nearest =
 					(second.tsMs - before.tsMs <= after.tsMs - second.tsMs) ? before : after;
 				if (Math.abs(nearest.tsMs - second.tsMs) > PAIR_WINDOW_MS)
 				{
 					continue;
 				}
+				// a pair read while the throttle moved is kept as an estimate: the
+				// graph shows it as a hollow dot, so the driver sees where a value is
+				// missing instead of a hole in the line with no reason given
 				points.add(new TripSeries.Point(Math.max(nearest.tsMs, second.tsMs),
-					volts(nearest.value, second.value)));
+					volts(nearest.value, second.value), moving));
 			}
 		}
 		return TripSeries.variable(SYNTHETIC_PID, 0, "ΔTP", "V", points);

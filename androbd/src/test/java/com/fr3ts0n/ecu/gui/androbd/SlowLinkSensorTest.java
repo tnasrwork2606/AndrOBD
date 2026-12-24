@@ -119,8 +119,17 @@ public class SlowLinkSensorTest
 			int inside = 0;
 			double insideLowest = Double.MAX_VALUE;
 			double insideHighest = -Double.MAX_VALUE;
+			int estimates = 0;
 			for (TripSeries.Point point : difference.points)
 			{
+				if (point.estimated)
+				{
+					// a value worked out while the throttle moved: a mark on the graph,
+					// never one of the readings this test is about, and never on its
+					// scale
+					estimates++;
+					continue;
+				}
 				double volts = point.value;
 				lowest = Math.min(lowest, volts);
 				highest = Math.max(highest, volts);
@@ -143,9 +152,10 @@ public class SlowLinkSensorTest
 				}
 			}
 			report.add(String.format(Locale.US,
-				"%.1f answers/s: %d points, %.3f..%.3f V, %d inside the fault,"
-					+ " %.3f..%.3f V there",
+				"%.1f answers/s: %d points, %d of them estimates, %.3f..%.3f V,"
+					+ " %d inside the fault, %.3f..%.3f V there",
 				Double.valueOf(rate), Integer.valueOf(difference.size()),
+				Integer.valueOf(estimates),
 				Double.valueOf(lowest), Double.valueOf(highest), Integer.valueOf(inside),
 				Double.valueOf(insideLowest), Double.valueOf(insideHighest)));
 
@@ -155,7 +165,7 @@ public class SlowLinkSensorTest
 					"the fault shows about 0.80 V at %.1f answers/s, was %.3f V",
 					Double.valueOf(rate), Double.valueOf(insideLowest)),
 				insideLowest >= 0.79 && insideLowest <= 0.81);
-			assertTrue("the peaks of the old graph are gone at " + rate + " answers/s, was "
+			assertTrue("the readings are the trip's own at " + rate + " answers/s, was "
 					+ lowest + " V", lowest >= 0.75);
 			assertTrue("and its dips too, was " + highest + " V", highest <= 1.25);
 		}
@@ -163,10 +173,11 @@ public class SlowLinkSensorTest
 	}
 
 	@Test
-	public void aReadingWhichIsNotSteadyIsNoPoint()
+	public void aReadingWhichIsNotSteadyIsAnEstimateAndNoReading()
 	{
-		// the throttle moves between the two sensors being read: no value at all,
-		// never a guess, which is what made the false peaks
+		// the throttle moves between the two sensors being read: the value is kept,
+		// but only as an estimate, which the graph draws as a hollow dot and leaves
+		// out of its scale. It is never one of the readings.
 		List<TripSeries.Point> tp = new ArrayList<TripSeries.Point>();
 		List<TripSeries.Point> tpB = new ArrayList<TripSeries.Point>();
 		tp.add(new TripSeries.Point(0L, 10.0));
@@ -176,6 +187,8 @@ public class SlowLinkSensorTest
 		TripSeries.Variable difference = ThrottleSensorDifference.series(
 			TripSeries.variable(ThrottleSensorDifference.PID_TP, 0, "TP", "%", tp),
 			TripSeries.variable(ThrottleSensorDifference.PID_TP_B, 0, "TP_B", "%", tpB));
-		assertEquals("the pedal was moving: no point", 0, difference.size());
+		assertEquals("the pedal was moving: the value is kept as an estimate", 1,
+			difference.size());
+		assertTrue("and it says it is one", difference.points.get(0).estimated);
 	}
 }

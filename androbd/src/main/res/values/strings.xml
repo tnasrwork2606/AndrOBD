@@ -472,6 +472,7 @@ period of time while the ECU recalibrates itself.
     <string name="graph_age">before it by %1$s s</string>
     <string name="graph_at">at %1$s</string>
     <string name="graph_demo">DEMO</string>
+    <string name="graph_estimated">estimated, throttle moving</string>
     <string name="graph_nothing">--</string>
     <string name="graph_pick_variables">Pick up to %1$d variables</string>
     <string name="graph_too_many">Six variables at most</string>

@@ -63,11 +63,23 @@ public final class TripSeries
 	{
 		public final long tsMs;
 		public final double value;
+		/**
+		 * true for a value which was not read but worked out from readings that were
+		 * taken while the car moved: it is drawn as a hollow dot, never as a curve,
+		 * and it never sets the scale
+		 */
+		public final boolean estimated;
 
 		public Point(long tsMs, double value)
 		{
+			this(tsMs, value, false);
+		}
+
+		public Point(long tsMs, double value, boolean estimated)
+		{
 			this.tsMs = tsMs;
 			this.value = value;
+			this.estimated = estimated;
 		}
 	}
 
@@ -273,6 +285,14 @@ public final class TripSeries
 				{
 					current = null;
 				}
+				if (point.estimated)
+				{
+					// a hollow dot is not part of the line: the line stops here and
+					// starts again after it
+					current = null;
+					previous = point;
+					continue;
+				}
 				if (current == null)
 				{
 					current = new ArrayList<Point>();
@@ -346,6 +366,11 @@ public final class TripSeries
 			{
 				if (point.tsMs < fromMs || point.tsMs > toMs)
 				{
+					continue;
+				}
+				if (point.estimated)
+				{
+					// the columns are the readings; an estimate is not one of them
 					continue;
 				}
 				int index = (int) ((point.tsMs - fromMs) / width);

@@ -34,6 +34,8 @@ public final class GraphPainter
 	public static final int RECT = 1;
 	/** a text, for a label, a scale or a time */
 	public static final int TEXT = 2;
+	/** a hollow dot: an estimated reading, which is a mark and not a curve */
+	public static final int DOT = 3;
 
 	/** how tall the time axis at the top is, in dp */
 	public static final float AXIS_DP = 22f;
@@ -81,6 +83,11 @@ public final class GraphPainter
 			return new Primitive(RECT, x, y, x + w, y + h, color, 0f, null, 0f);
 		}
 
+		static Primitive dot(float x, float y, float radius, int color, float stroke)
+		{
+			return new Primitive(DOT, x, y, 0f, 0f, color, radius, null, stroke);
+		}
+
 		static Primitive text(float x, float y, String text, int color, float size)
 		{
 			return new Primitive(TEXT, x, y, 0f, 0f, color, 0f, text, size);
@@ -115,6 +122,8 @@ public final class GraphPainter
 		public int width;
 		public int height;
 		public float density = 1f;
+		/** the legend of the estimated dots, empty when they need no name */
+		public String estimatedText;
 		/** the moment the finger is on, if any */
 		public boolean hasTouch;
 		public long touchMs;
@@ -122,6 +131,15 @@ public final class GraphPainter
 		public final List<TripMark> marks = new ArrayList<TripMark>();
 		/** true for a demo trip, which says so on the graph */
 		public boolean demo;
+		/** the word the graph writes for a demo trip */
+		public String demoText;
+		/**
+		 * the width of that word in pixels, measured with the font that draws it.
+		 * GraphText only estimates a width, and an estimate that comes out narrow
+		 * lets the word run off the right edge of the page: the screen measures it
+		 * with its own paint and hands the width over.
+		 */
+		public float demoWidth;
 		/** true when the trip is older than the raw data and only per minute rows exist */
 		public boolean perMinute;
 		/** the words the graph writes, so the screen follows the phone language */
@@ -273,12 +291,28 @@ public final class GraphPainter
 				(drawTop + bottom) / 2f, "--", COLOR_DIM, 14f * density));
 			return;
 		}
+		if (request.estimatedText != null && request.estimatedText.length() > 0
+			&& hasEstimated(variable, request))
+		{
+			// what the hollow dots are, once, on the line that names the variable
+			float size = 9f * density;
+			float width = GraphText.widthOf(request.estimatedText, size);
+			shapes.add(Primitive.text(Math.max(plot.left + 2f * density,
+				plot.right - width - 2f * density), top + 2f * density,
+				request.estimatedText, COLOR_DIM, size));
+		}
 		double min = Double.MAX_VALUE;
 		double max = -Double.MAX_VALUE;
 		for (TripSeries.Point point : variable.points)
 		{
 			if (point.tsMs < request.fromMs || point.tsMs > request.toMs)
 			{
+				continue;
+			}
+			if (point.estimated)
+			{
+				// an estimate never sets the scale: it is a mark on the graph, not a
+				// reading of the car
 				continue;
 			}
 			min = Math.min(min, point.value);
@@ -292,6 +326,20 @@ public final class GraphPainter
 			}
 			min = Math.min(min, band.min);
 			max = Math.max(max, band.max);
+		}
+		if (min > max)
+		{
+			// nothing but estimates in this window: they still have to be somewhere
+			// the eye can see, so the scale comes from them
+			for (TripSeries.Point point : variable.points)
+			{
+				if (point.tsMs < request.fromMs || point.tsMs > request.toMs)
+				{
+					continue;
+				}
+				min = Math.min(min, point.value);
+				max = Math.max(max, point.value);
+			}
 		}
 		if (min > max)
 		{
@@ -358,6 +406,8 @@ public final class GraphPainter
 			}
 			return;
 		}
+		paintEstimated(shapes, request, plot, variable, color, drawTop, bottom, min, span,
+			density);
 		// zoomed in: the line itself, broken at every gap
 		for (List<TripSeries.Point> stretch : variable.segments(request.fromMs, request.toMs))
 		{
@@ -378,6 +428,59 @@ public final class GraphPainter
 				first = false;
 			}
 		}
+	}
+
+	/** true when this variable has an estimate inside the window */
+	static boolean hasEstimated(TripSeries.Variable variable, Request request)
+	{
+		for (TripSeries.Point point : variable.points)
+		{
+			if (point.estimated && point.tsMs >= request.fromMs && point.tsMs <= request.toMs)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The estimated readings: a hollow dot in a lighter shade of the curve's colour,
+	 * never joined to the curve, because the line between two readings is a claim the
+	 * estimate cannot make.
+	 */
+	private static void paintEstimated(List<Primitive> shapes, Request request, Plot plot,
+	                                   TripSeries.Variable variable, int color, float drawTop,
+	                                   float bottom, double min, double span, float density)
+	{
+		int lighter = lighter(color);
+		for (TripSeries.Point point : variable.points)
+		{
+			if (!point.estimated || point.tsMs < request.fromMs || point.tsMs > request.toMs)
+			{
+				continue;
+			}
+			float x = xOf(point.tsMs, request, plot);
+			float y = yOf(point.value, min, span, drawTop, bottom);
+			shapes.add(Primitive.dot(x, y, 2.6f * density, lighter, 1.2f * density));
+		}
+	}
+
+	/** a shade of a colour, lighter, for the marks which are not readings */
+	static int lighter(int color)
+	{
+		int a = (color >>> 24) & 0xFF;
+		int r = (color >> 16) & 0xFF;
+		int g = (color >> 8) & 0xFF;
+		int b = color & 0xFF;
+		// towards the strip background, not towards white: the page is dark
+		int bg = COLOR_STRIP;
+		int br = (bg >> 16) & 0xFF;
+		int bgc = (bg >> 8) & 0xFF;
+		int bb = bg & 0xFF;
+		r = (r + br) / 2;
+		g = (g + bgc) / 2;
+		b = (b + bb) / 2;
+		return (a << 24) | (r << 16) | (g << 8) | b;
 	}
 
 	/** the smallest and largest value of every minute, with the average on top */
@@ -464,9 +567,14 @@ public final class GraphPainter
 		{
 			// at the far right of the axis, in the room the scale column leaves
 			float demoSize = 9f * density;
-			float demoWidth = GraphText.widthOf("DEMO", demoSize);
-			shapes.add(Primitive.text(request.width - demoWidth - 2f * density,
-				plot.axis - 13f * density, "DEMO", COLOR_DIM, demoSize));
+			String demo = (request.demoText == null || request.demoText.length() == 0)
+				? "DEMO" : request.demoText;
+			float demoWidth = request.demoWidth > 0f
+				? request.demoWidth : GraphText.widthOf(demo, demoSize);
+			// right aligned on a margin, and never past the edge of the page
+			float demoX = Math.max(plot.left, request.width - 2f * density - demoWidth);
+			shapes.add(Primitive.text(demoX, plot.axis - 13f * density, demo, COLOR_DIM,
+				demoSize));
 		}
 	}
 

@@ -389,6 +389,7 @@ public class TripGraphActivity extends AppCompatActivity
 			return;
 		}
 		graph.setTripStart(from);
+		graph.setEstimatedText(getString(R.string.graph_estimated));
 		graph.setPerMinuteText(perMinute ? labels.perMinute : "");
 		applySelection(pickedKeys());
 		// the whole trip is what the graph may be zoomed within, whatever the variables

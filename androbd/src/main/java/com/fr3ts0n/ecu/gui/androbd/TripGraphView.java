@@ -115,6 +115,16 @@ public class TripGraphView extends View
 	}
 
 	/**
+	 * @param text what the hollow dots are: a value estimated while the throttle
+	 *             moved, which the graph draws as a mark and not as a curve
+	 */
+	public void setEstimatedText(String text)
+	{
+		request.estimatedText = (text == null) ? "" : text;
+		invalidate();
+	}
+
+	/**
 	 * @param strips the variables to draw, one strip each
 	 * @param marks the moments of the trip
 	 * @param fromMs start of the window
@@ -234,6 +244,15 @@ public class TripGraphView extends View
 		request.width = getWidth();
 		request.height = getHeight();
 		request.density = getResources().getDisplayMetrics().density;
+		if (request.demo)
+		{
+			// the word is measured with the font that draws it, not estimated: an
+			// estimate that comes out narrow would let it run off the right edge
+			float demoSize = 9f * request.density;
+			paint.setTextSize(demoSize);
+			request.demoWidth = paint.measureText(request.demoText == null
+				? "DEMO" : request.demoText);
+		}
 		for (GraphPainter.Primitive shape : GraphPainter.paint(request))
 		{
 			paint.setColor(shape.color);
@@ -243,6 +262,11 @@ public class TripGraphView extends View
 					paint.setStyle(Paint.Style.STROKE);
 					paint.setStrokeWidth(Math.max(1f, shape.width));
 					canvas.drawLine(shape.x1, shape.y1, shape.x2, shape.y2, paint);
+					break;
+				case GraphPainter.DOT:
+					paint.setStyle(Paint.Style.STROKE);
+					paint.setStrokeWidth(Math.max(1f, shape.size));
+					canvas.drawCircle(shape.x1, shape.y1, Math.max(1f, shape.width), paint);
 					break;
 				case GraphPainter.RECT:
 					paint.setStyle(Paint.Style.FILL);

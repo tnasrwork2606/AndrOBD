@@ -255,6 +255,7 @@
     <string name="graph_age">قبلها بـ %1$s ث</string>
     <string name="graph_at">الساعة %1$s</string>
     <string name="graph_demo">DEMO</string>
+    <string name="graph_estimated">تقديري، الخانق متحرك</string>
     <string name="graph_nothing">--</string>
     <string name="graph_pick_variables">اختار لغاية %1$d متغيرات</string>
     <string name="graph_too_many">6 متغيرات كتير</string>

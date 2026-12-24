@@ -1,6 +1,7 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -97,5 +98,42 @@ public class ThrottleSensorDifferenceTest
 			TripSeries.variable(ThrottleSensorDifference.PID_TP_B, 0, "TP_B", "%", tpB));
 		assertEquals(1, difference.size());
 		assertEquals("the later of the two times", START + 300L, difference.points.get(0).tsMs);
+	}
+
+	@Test
+	public void aPairTakenWhileTheThrottleMovesIsKeptAsAnEstimate()
+	{
+		List<TripSeries.Point> tp = new ArrayList<TripSeries.Point>();
+		List<TripSeries.Point> tpB = new ArrayList<TripSeries.Point>();
+		// the throttle goes from twenty to forty between the two first-sensor
+		// readings, so the pair cannot be proven steady
+		tp.add(new TripSeries.Point(START, 20.0));
+		tp.add(new TripSeries.Point(START + 600L, 40.0));
+		tpB.add(new TripSeries.Point(START + 300L, 46.25));
+		TripSeries.Variable difference = ThrottleSensorDifference.series(
+			TripSeries.variable(ThrottleSensorDifference.PID_TP, 0, "TP", "%", tp),
+			TripSeries.variable(ThrottleSensorDifference.PID_TP_B, 0, "TP_B", "%", tpB));
+
+		assertEquals("the value is kept, not thrown away", 1, difference.size());
+		TripSeries.Point point = difference.points.get(0);
+		assertTrue("and it says it is an estimate", point.estimated);
+		assertEquals("from the nearer of the two first-sensor readings", 0.85,
+			point.value, 0.0001);
+	}
+
+	@Test
+	public void aSteadyPairIsNoEstimate()
+	{
+		List<TripSeries.Point> tp = new ArrayList<TripSeries.Point>();
+		List<TripSeries.Point> tpB = new ArrayList<TripSeries.Point>();
+		tp.add(new TripSeries.Point(START, 20.0));
+		tp.add(new TripSeries.Point(START + 600L, 21.0));
+		tpB.add(new TripSeries.Point(START + 300L, 46.25));
+		TripSeries.Variable difference = ThrottleSensorDifference.series(
+			TripSeries.variable(ThrottleSensorDifference.PID_TP, 0, "TP", "%", tp),
+			TripSeries.variable(ThrottleSensorDifference.PID_TP_B, 0, "TP_B", "%", tpB));
+
+		assertEquals(1, difference.size());
+		assertFalse("a steady pair is a reading", difference.points.get(0).estimated);
 	}
 }
