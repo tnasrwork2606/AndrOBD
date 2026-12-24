@@ -121,6 +121,16 @@ public final class CockpitGeometry
 	public float cellValueSize;
 	public float cellLabelSize;
 
+	/**
+	 * The baseline of the demo label, from the top margin of the page and the ascent
+	 * of its own font: the glyph starts exactly at the margin instead of running off
+	 * the top of the page on the larger car sizes.
+	 */
+	public static float demoLabelBaseline(float top, float ascent)
+	{
+		return top - ascent;
+	}
+
 	// the menu button
 	public float menuCx;
 	public float menuCy;

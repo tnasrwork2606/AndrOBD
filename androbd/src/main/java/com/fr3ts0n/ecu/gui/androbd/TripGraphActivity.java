@@ -391,6 +391,8 @@ public class TripGraphActivity extends AppCompatActivity
 		graph.setTripStart(from);
 		graph.setPerMinuteText(perMinute ? labels.perMinute : "");
 		applySelection(pickedKeys());
+		// the whole trip is what the graph may be zoomed within, whatever the variables
+		graph.setTripLimits(from, to);
 		graph.setData(strips, marks, from, to, demo, perMinute);
 		showMarks();
 	}

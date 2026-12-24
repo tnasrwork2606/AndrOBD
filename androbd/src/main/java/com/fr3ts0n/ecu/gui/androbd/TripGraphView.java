@@ -54,6 +54,9 @@ public class TripGraphView extends View
 
 	/** when the trip started and ended, for the limits of the window */
 	private long tripFromMs;
+
+	/** the window and the limits it may be moved within */
+	private final GraphWindow window = new GraphWindow();
 	private long tripToMs;
 	private long tripStartMs;
 
@@ -131,8 +134,11 @@ public class TripGraphView extends View
 		request.demo = demo;
 		request.perMinute = perMinute;
 		request.tripStartMs = tripStartMs;
-		tripFromMs = fromMs;
-		tripToMs = toMs;
+		// the window follows the new data, the limits are the trip's and stay put:
+		// changing the variables after a zoom must not take the whole trip away
+		window.setData(fromMs, toMs);
+		tripFromMs = window.tripFromMs();
+		tripToMs = window.tripToMs();
 		invalidate();
 	}
 
@@ -175,11 +181,20 @@ public class TripGraphView extends View
 		applyWindow(GraphGesture.clampWindow(fromMs, toMs - fromMs, tripFromMs, tripToMs));
 	}
 
+	/** the whole trip, which is what the window may be zoomed and dragged within */
+	public void setTripLimits(long fromMs, long toMs)
+	{
+		window.setTripLimits(fromMs, toMs);
+		tripFromMs = fromMs;
+		tripToMs = toMs;
+	}
+
 	/** show a window which the gesture arithmetic has already worked out */
 	private void applyWindow(long[] window)
 	{
 		request.fromMs = window[0];
 		request.toMs = window[1];
+		this.window.setWindow(window[0], window[1]);
 		if (listener != null)
 		{
 			listener.onWindowChanged(request.fromMs, request.toMs);

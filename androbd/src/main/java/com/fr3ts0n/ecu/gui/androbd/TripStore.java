@@ -691,7 +691,18 @@ public class TripStore
 		database.beginTransaction();
 		try
 		{
-			database.execSQL(YarisSchema.ROLLUP_SQL, new Object[]{Long.valueOf(threshold)});
+			// two statements, because "ON CONFLICT ... DO UPDATE" is newer than the
+			// SQLite on Android 6: the insert fills what is missing, the update only
+			// replaces a minute by one with at least as many samples
+			database.execSQL(YarisSchema.ROLLUP_INSERT_SQL,
+				new Object[]{Long.valueOf(threshold)});
+			// one value for each place the limit is bound in the update
+			Object[] bound = new Object[6];
+			for (int i = 0; i < bound.length; i++)
+			{
+				bound[i] = Long.valueOf(threshold);
+			}
+			database.execSQL(YarisSchema.ROLLUP_UPDATE_SQL, bound);
 			// the raw readings around a mark are the ones he goes back to: two
 			// minutes before a mark and two minutes after it are never rolled up
 			database.execSQL(YarisSchema.PRUNE_SQL,

@@ -25,17 +25,40 @@ public class CleanupSqlTest
 	@Test
 	public void aRolledUpMinuteIsNeverReplacedByASmallerOne()
 	{
-		String sql = YarisSchema.ROLLUP_SQL.toUpperCase(java.util.Locale.US);
+		String insert = YarisSchema.ROLLUP_INSERT_SQL.toUpperCase(java.util.Locale.US);
+		String update = YarisSchema.ROLLUP_UPDATE_SQL.toUpperCase(java.util.Locale.US);
 		assertTrue("the cleanup rolls up into the minute table",
-			sql.contains("INSERT INTO " + YarisSchema.T_READING_MINUTE.toUpperCase(
+			insert.contains("INSERT OR IGNORE INTO " + YarisSchema.T_READING_MINUTE.toUpperCase(
 				java.util.Locale.US)));
-		assertTrue("it adds to the row which is already there",
-			sql.contains("ON CONFLICT"));
-		assertTrue("and it only does so when it does not make the minute smaller: "
-				+ YarisSchema.ROLLUP_SQL, sql.contains("EXCLUDED.N >= N"));
-		assertFalse("the old form, which always replaced the row, is gone",
-			sql.contains("DO UPDATE SET VMIN = EXCLUDED.VMIN, VAVG = EXCLUDED.VAVG,"
-				+ " VMAX = EXCLUDED.VMAX, N = EXCLUDED.N;"));
+		assertTrue("and it replaces the minutes which are there: " + update,
+			update.contains("UPDATE " + YarisSchema.T_READING_MINUTE.toUpperCase(
+				java.util.Locale.US)));
+		// "ON CONFLICT ... DO UPDATE" arrived in SQLite 3.24; the app runs on Android 6,
+		// where the SQLite is older, so neither statement may use it
+		assertFalse("the newer upsert form is gone: " + insert,
+			insert.contains("ON CONFLICT"));
+		assertFalse("the newer upsert form is gone: " + update,
+			update.contains("ON CONFLICT"));
+		assertTrue("a minute is only replaced by one with at least as many samples: "
+				+ update, update.contains(">= N"));
+	}
+
+	@Test
+	public void everyPlaceholderOfTheUpdateIsBound()
+	{
+		int places = 0;
+		for (char c : YarisSchema.ROLLUP_UPDATE_SQL.toCharArray())
+		{
+			if (c == '?')
+			{
+				places++;
+			}
+		}
+		assertEquals("the update binds the limit everywhere it is used: "
+			+ YarisSchema.ROLLUP_UPDATE_SQL, 6, places);
+		assertEquals("the insert binds it once", 1,
+			YarisSchema.ROLLUP_INSERT_SQL.length()
+				- YarisSchema.ROLLUP_INSERT_SQL.replace("?", "").length());
 	}
 
 	@Test

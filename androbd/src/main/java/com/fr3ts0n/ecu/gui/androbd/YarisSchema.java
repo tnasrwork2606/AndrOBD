@@ -45,17 +45,53 @@ public final class YarisSchema
 	 * The first statement fills the minutes which are not there yet, the second
 	 * only ever replaces a minute with one which has at least as many samples.
 	 */
-	public static final String ROLLUP_SQL =
-		"INSERT INTO " + T_READING_MINUTE
+	/**
+	 * The first statement fills the minutes which are not there yet, and the second
+	 * only ever replaces a minute with one which has at least as many samples.
+	 * <p>
+	 * Both are written without "ON CONFLICT ... DO UPDATE", which SQLite only learned
+	 * in 3.24: the app runs on Android 6 and up, where SQLite is older than that, so
+	 * the update is a statement of its own with the same rule.
+	 */
+	public static final String ROLLUP_INSERT_SQL =
+		"INSERT OR IGNORE INTO " + T_READING_MINUTE
 			+ " (trip_id, minute_ms, pid, ofs, vmin, vavg, vmax, n)"
 			+ " SELECT trip_id, (ts_ms / 60000) * 60000, pid, ofs,"
 			+ " MIN(value), AVG(value), MAX(value), COUNT(*)"
 			+ " FROM " + T_READING + " WHERE ts_ms < ?"
-			+ " GROUP BY trip_id, (ts_ms / 60000) * 60000, pid, ofs"
-			+ " ON CONFLICT (trip_id, minute_ms, pid, ofs) DO UPDATE SET"
-			+ " vmin = excluded.vmin, vavg = excluded.vavg, vmax = excluded.vmax,"
-			+ " n = excluded.n"
-			+ " WHERE excluded.n >= n";
+			+ " GROUP BY trip_id, (ts_ms / 60000) * 60000, pid, ofs";
+
+	/**
+	 * Replace a rolled up minute, but only by one with at least as many samples: the
+	 * cleanup runs on every start, and the raw readings around a mark are never
+	 * deleted, so a smaller group would damage a minute which was already complete.
+	 */
+	public static final String ROLLUP_UPDATE_SQL = rollupUpdateSql();
+
+	/**
+	 * @return the same group as the raw readings of the same trip, minute, PID and
+	 *         offset, as a correlated condition on the minute table
+	 */
+	private static String sameGroup(String alias)
+	{
+		return " AND " + alias + ".trip_id = " + T_READING_MINUTE + ".trip_id"
+			+ " AND (" + alias + ".ts_ms / 60000) * 60000 = " + T_READING_MINUTE + ".minute_ms"
+			+ " AND " + alias + ".pid = " + T_READING_MINUTE + ".pid"
+			+ " AND " + alias + ".ofs = " + T_READING_MINUTE + ".ofs";
+	}
+
+	private static String rollupUpdateSql()
+	{
+		String from = " FROM " + T_READING + " r WHERE r.ts_ms < ?";
+		String group = sameGroup("r");
+		return "UPDATE " + T_READING_MINUTE + " SET"
+			+ " vmin = (SELECT MIN(r.value)" + from + group + "),"
+			+ " vavg = (SELECT AVG(r.value)" + from + group + "),"
+			+ " vmax = (SELECT MAX(r.value)" + from + group + "),"
+			+ " n = (SELECT COUNT(*)" + from + group + ")"
+			+ " WHERE (SELECT COUNT(*)" + from + group + ") >= n"
+			+ " AND (SELECT COUNT(*)" + from + group + ") > 0";
+	}
 
 	/** the raw readings older than the cutoff, which are rolled up and dropped */
 	public static final String PRUNE_SQL =

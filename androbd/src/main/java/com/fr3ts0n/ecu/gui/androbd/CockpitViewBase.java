@@ -382,8 +382,12 @@ public abstract class CockpitViewBase extends View
 			return;
 		}
 		paintText(geometry == null ? sp(14f) : geometry.cellLabelSize * 1.2f, COLOR_CHAMPAGNE, true);
+		Paint.FontMetrics metrics = text.getFontMetrics();
+		// the label is measured before it is placed: its baseline sits one ascent below
+		// the top margin, so the whole glyph stays on the page at phone and car sizes
+		float baseline = CockpitGeometry.demoLabelBaseline(dp(4f), metrics.ascent);
 		text.setTextAlign(Paint.Align.RIGHT);
-		canvas.drawText(labels.demo, getWidth() - dp(12f), dp(20f), text);
+		canvas.drawText(labels.demo, getWidth() - dp(12f), baseline, text);
 		text.setTextAlign(Paint.Align.CENTER);
 	}
 
