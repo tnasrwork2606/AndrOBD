@@ -115,7 +115,12 @@ class PollPlannerSwitchTest
 		try
 		{
 			prot.setService(ObdProt.OBD_SVC_FREEZEFRAME);
+			// a service change clears the list, so the car is asked which PIDs it
+			// supports for this service before anything is polled
+			assertEquals(Integer.valueOf(0), prot.getNextSupportedPid());
+			prot.handleTelegram("4200BE3EA817AA".toCharArray());
 			assertEquals(Integer.valueOf(1), prot.getNextSupportedPid());
+			assertEquals(Integer.valueOf(12), prot.getNextSupportedPid());
 		}
 		finally
 		{

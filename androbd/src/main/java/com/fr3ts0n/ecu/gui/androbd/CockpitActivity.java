@@ -145,9 +145,17 @@ public class CockpitActivity extends Activity
 		prefs.edit().putInt(PREF_PAGE, page).apply();
 	}
 
+	private int placedSize = -1;
+	private int placedX = Integer.MIN_VALUE;
+	private int placedY = Integer.MIN_VALUE;
+
 	/**
 	 * The menu button is placed by the page layout, so it always sits in the
 	 * space the page leaves free and never on a label, at 48dp across at least.
+	 * <p>
+	 * Setting layout parameters asks for another layout, which calls this again,
+	 * so nothing is set unless the size or the place really changed: otherwise
+	 * the screen would lay itself out again on every frame.
 	 */
 	private void placeMenuButton()
 	{
@@ -157,13 +165,21 @@ public class CockpitActivity extends Activity
 		{
 			return;
 		}
-		FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) menu.getLayoutParams();
 		int size = Math.round(layout.menuRadius * 2f);
+		int x = Math.round(layout.menuCx - layout.menuRadius);
+		int y = Math.round(layout.menuCy - layout.menuRadius);
+		if (size == placedSize && x == placedX && y == placedY)
+		{
+			return;
+		}
+		FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) menu.getLayoutParams();
 		params.width = size;
 		params.height = size;
 		params.gravity = Gravity.TOP | Gravity.LEFT;
-		params.setMargins(Math.round(layout.menuCx - layout.menuRadius),
-			Math.round(layout.menuCy - layout.menuRadius), 0, 0);
+		params.setMargins(x, y, 0, 0);
+		placedSize = size;
+		placedX = x;
+		placedY = y;
 		menu.setLayoutParams(params);
 	}
 

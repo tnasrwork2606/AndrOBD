@@ -1157,7 +1157,7 @@ public class ElmProt
 	}
 	
 	// switch to exit the demo thread
-	public static boolean runDemo;
+	public static volatile boolean runDemo;
 	
 	/**
 	 * run threaded loop to simulate incoming telegrams
@@ -1167,6 +1167,7 @@ public class ElmProt
 		int value = 0;
 		Integer pid;
 		runDemo = true;
+		long demoStart = System.currentTimeMillis();
 		
 		log.info("ELM DEMO thread started");
 		while (runDemo)
@@ -1228,11 +1229,22 @@ public class ElmProt
 							{
 								value++;
 								value &= 0xFF;
+								int[] bytes;
+								if (service == OBD_SVC_DATA)
+								{
+									// live data plays a normal drive, so the pages can be judged
+									bytes = DemoDrive.payload(pid.intValue(),
+										System.currentTimeMillis() - demoStart);
+								}
+								else
+								{
+									bytes = new int[]{value, value, value, value};
+								}
 								// format new data message and handle it as new reception
 								handleTelegram(String.format(
 									service == OBD_SVC_DATA ? "4%X%02X%02X%02X%02X%02X"
 									                        : "4%X%02X00%02X%02X%02X%02X",
-									service, pid, value, value, value, value).toCharArray());
+									service, pid, bytes[0], bytes[1], bytes[2], bytes[3]).toCharArray());
 							}
 							else
 							{

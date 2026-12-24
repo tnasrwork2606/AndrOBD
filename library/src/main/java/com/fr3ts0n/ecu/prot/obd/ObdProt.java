@@ -39,6 +39,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Stack;
+import java.util.TreeSet;
 import java.util.Vector;
 
 /**
@@ -432,11 +433,15 @@ public class ObdProt extends ProtoHeader
      */
     private void preparePidPvs(int obdService, PvList pvList)
     {
-        // reset fixed PIDs
-        resetFixedPid();
+        // work on a copy, so the listeners below are told without the lock held
+        ObdPid[] supported;
+        synchronized (PID_LOCK)
+        {
+            supported = pidSupported.toArray(new ObdPid[pidSupported.size()]);
+        }
 
         HashMap<String, EcuDataPv> newList = new HashMap<String, EcuDataPv>();
-        for (ObdPid currPid : pidSupported)
+        for (ObdPid currPid : supported)
         {
             Vector<EcuDataItem> items = dataItems.getPidDataItems(obdService, currPid.intValue());
             // if no items defined, create dummy item
@@ -473,39 +478,45 @@ public class ObdProt extends ProtoHeader
      * @param start Start PID (multiple of 0x20) to process bitmask for
      * @param bitmask 32-Bit bitmask which indicates support for the next 32 PIDs
      */
-    private synchronized void markSupportedPids(int obdService, int start, long bitmask,
-                                                PvList pvList)
+    private void markSupportedPids(int obdService, int start, long bitmask,
+                                   PvList pvList)
     {
-        currSupportedPid = 0;
-
-        // Clear PID list on initial bitmask (offset 0)
-        if( start == 0)
+        boolean complete;
+        synchronized (PID_LOCK)
         {
-            pidSupported.clear();
-        }
+            currSupportedPid = 0;
 
-        // loop through bits and mark corresponding PIDs as supported
-        for (int i = 0; i < 0x1F; i++)
-        {
-            if ((bitmask & (0x80000000L >> i)) != 0)
+            // Clear PID list on initial bitmask (offset 0)
+            if (start == 0)
             {
-                pidSupported.add(new ObdPid(i + start + 1));
+                pidSupported.clear();
+            }
+
+            // loop through bits and mark corresponding PIDs as supported
+            for (int i = 0; i < 0x1F; i++)
+            {
+                if ((bitmask & (0x80000000L >> i)) != 0)
+                {
+                    pidSupported.add(new ObdPid(i + start + 1));
+                }
+            }
+
+            log.fine(Long.toHexString(bitmask).toUpperCase()
+                         + "(" + Long.toHexString(start) + "):"
+                         + pidSupported);
+
+            complete = (bitmask & 1) == 0;
+            // if next block may be requested
+            if (!complete)
+            {
+                // request next block
+                cmdStack.add(String.format("%02X%02X", obdService, start + 0x20));
             }
         }
-
-        log.fine(Long.toHexString(bitmask).toUpperCase()
-                     + "(" + Long.toHexString(start) + "):"
-                     + pidSupported);
-
-        // if next block may be requested
-        if ((bitmask & 1) != 0)
+        if (complete)
         {
-            // request next block
-            cmdStack.add(String.format("%02X%02X", obdService, start + 0x20));
-        }
-        else
-        {
-            // setup PID PVs
+            // setup PID PVs, without the lock: the listeners may look at the
+            // lists while they are being built
             preparePidPvs(obdService, pvList);
         }
     }
@@ -513,86 +524,135 @@ public class ObdProt extends ProtoHeader
     /** Holds value of property numCodes. */
     private int numCodes;
 
-    /** fixed PIDs to limit PID loop to single access */
-    private static final Vector<ObdPid> fixedPids = new Vector<ObdPid>();
+    /**
+     * One lock for the supported list, the wanted codes and everyone who reads
+     * either of them. The protocol thread and the screens take the same lock, so
+     * a list can never be read while it is being filled.
+     */
+    private static final Object PID_LOCK = new Object();
 
     /**
-     * Set fixed PID for faster data update
-     * @param pidCodes the fixedPid to set
+     * The PID codes the app wants to poll, empty when everything the car
+     * supports is polled. They are kept as a request and matched with the
+     * supported list every time a PID is chosen, so a car which reports its
+     * PIDs again (or later than the request) still gets them polled.
      */
-    public static synchronized void setFixedPid(int[] pidCodes)
+    private static int[] wantedPidCodes = new int[0];
+
+    /**
+     * Set the PID codes to poll for faster data update
+     * @param pidCodes the PID codes to set
+     */
+    public static void setFixedPid(int[] pidCodes)
     {
-        // replace the list: asking again with the same codes must not add a
-        // second copy of every entry
-        fixedPids.clear();
-        for (ObdPid currPid : pidSupported)
+        TreeSet<Integer> unique = new TreeSet<Integer>();
+        if (pidCodes != null)
         {
-            if (Arrays.binarySearch(pidCodes, currPid.intValue()) >= 0)
+            for (int code : pidCodes)
             {
-                fixedPids.add(currPid);
+                unique.add(Integer.valueOf(code));
             }
         }
+        int[] codes = new int[unique.size()];
+        int i = 0;
+        for (Integer code : unique)
+        {
+            codes[i++] = code.intValue();
+        }
+        synchronized (PID_LOCK)
+        {
+            wantedPidCodes = codes;
+        }
     }
 
-    public static synchronized void resetFixedPid()
+    public static void resetFixedPid()
     {
-        fixedPids.clear();
+        synchronized (PID_LOCK)
+        {
+            wantedPidCodes = new int[0];
+        }
     }
 
     /**
-     * The PID codes currently fixed, so a caller can extend the list without
+     * The PID codes currently wanted, so a caller can extend the list without
      * losing what the user picked.
      *
-     * @return the fixed PID codes, empty when the whole supported list is polled
+     * @return the wanted PID codes, empty when the whole supported list is polled
      */
-    public static synchronized int[] getFixedPidCodes()
+    public static int[] getFixedPidCodes()
     {
-        int[] codes = new int[fixedPids.size()];
-        for (int i = 0; i < codes.length; i++)
+        synchronized (PID_LOCK)
         {
-            codes[i] = fixedPids.get(i).intValue();
+            return wantedPidCodes.clone();
         }
-        return codes;
+    }
+
+    /**
+     * @return the PIDs to poll: the wanted ones the car supports, or all of them
+     */
+    private static Vector<ObdPid> pidsToPoll()
+    {
+        if (wantedPidCodes.length == 0)
+        {
+            return pidSupported;
+        }
+        Vector<ObdPid> list = new Vector<ObdPid>();
+        for (ObdPid pid : pidSupported)
+        {
+            if (Arrays.binarySearch(wantedPidCodes, pid.intValue()) >= 0)
+            {
+                list.add(pid);
+            }
+        }
+        return list;
     }
 
     /**
      * get the next available supported PID
      * @return next available supported PID
      */
-    synchronized Integer getNextSupportedPid()
+    Integer getNextSupportedPid()
     {
         Integer result = 0;
-        /* get corresponding PID list */
-        Vector<ObdPid> pidsToCheck = (fixedPids.size() > 0) ? fixedPids : pidSupported;
-        try
+        synchronized (PID_LOCK)
         {
-            /* Yaris Monitor: honour poll groups and the TP / TP_B pair, for live
-               data only. Freeze frame keeps the original order. */
-            if (service == OBD_SVC_DATA)
+            /* get corresponding PID list, matched with what the car supports now */
+            Vector<ObdPid> pidsToCheck = pidsToPoll();
+            if (pidsToCheck.isEmpty())
             {
-                Integer planned = PollPlanner.choose(pidsToCheck, System.currentTimeMillis());
-                if (planned != null)
-                {
-                    pidsWrapped = PollPlanner.wasWrapped();
-                    return planned;
-                }
+                /* nothing to poll: the car has to report its PIDs again */
+                return 0;
             }
-            /* sort by next expected request */
-            Collections.sort(pidsToCheck, ObdPid.requestSorter);
-            ObdPid pid = pidsToCheck.firstElement();
-            /* detect wrap around in PID list */
-            pidsWrapped = pid.getNextRequest() != 0;
-            /* mark PID as handled */
-            pid.setNextRequest(System.currentTimeMillis());
-            /* and return first list element */
-            result = pid.intValue();
-        }
-        catch(Exception e)
-        {
-            /* ignore */
-        }
+            try
+            {
+                /* Yaris Monitor: honour poll groups and the TP / TP_B pair, for live
+                   data only. Freeze frame keeps the original order. */
+                if (service == OBD_SVC_DATA)
+                {
+                    Integer planned = PollPlanner.choose(pidsToCheck, System.currentTimeMillis());
+                    if (planned != null)
+                    {
+                        pidsWrapped = PollPlanner.wasWrapped();
+                        return planned;
+                    }
+                }
+                /* sort by next expected request */
+                Collections.sort(pidsToCheck, ObdPid.requestSorter);
+                ObdPid pid = pidsToCheck.firstElement();
+                /* detect wrap around in PID list */
+                pidsWrapped = pid.getNextRequest() != 0;
+                /* mark PID as handled */
+                pid.setNextRequest(System.currentTimeMillis());
+                /* and return first list element */
+                result = pid.intValue();
+            }
+            catch(Exception e)
+            {
+                /* ignore */
+            }
 
-        return result;
+            return result;
+        }
     }
 
     /**
@@ -715,11 +775,14 @@ public class ObdProt extends ProtoHeader
                                                            System.currentTimeMillis());
                                 }
                                 /* Update expected request timestamp for PID */
-                                for( ObdPid pid : pidSupported)
+                                synchronized (PID_LOCK)
                                 {
-                                    if(pid.intValue()==msgPid)
+                                    for( ObdPid pid : pidSupported)
                                     {
-                                        pid.setNextRequest(System.currentTimeMillis()+updatePeriod);
+                                        if(pid.intValue()==msgPid)
+                                        {
+                                            pid.setNextRequest(System.currentTimeMillis()+updatePeriod);
+                                        }
                                     }
                                 }
                                 break;
@@ -753,11 +816,14 @@ public class ObdProt extends ProtoHeader
                                                                 hexToBytes(String.valueOf(
                                                                         getPayLoad(buffer))));
                                 /* Update expected request timestamp for PID */
-                                for( ObdPid pid : pidSupported)
+                                synchronized (PID_LOCK)
                                 {
-                                    if(pid.intValue()==msgPid)
+                                    for( ObdPid pid : pidSupported)
                                     {
-                                        pid.setNextRequest(System.currentTimeMillis()+updatePeriod);
+                                        if(pid.intValue()==msgPid)
+                                        {
+                                            pid.setNextRequest(System.currentTimeMillis()+updatePeriod);
+                                        }
                                     }
                                 }
                                 break;
@@ -948,14 +1014,17 @@ public class ObdProt extends ProtoHeader
     /**
      * @return the PID codes the car reported as supported
      */
-    public static synchronized int[] getSupportedPidCodes()
+    public static int[] getSupportedPidCodes()
     {
-        int[] codes = new int[pidSupported.size()];
-        for (int i = 0; i < codes.length; i++)
+        synchronized (PID_LOCK)
         {
-            codes[i] = pidSupported.get(i).intValue();
+            int[] codes = new int[pidSupported.size()];
+            for (int i = 0; i < codes.length; i++)
+            {
+                codes[i] = pidSupported.get(i).intValue();
+            }
+            return codes;
         }
-        return codes;
     }
 
     /**
@@ -969,10 +1038,13 @@ public class ObdProt extends ProtoHeader
         cmdStack.clear();
         // a new connection starts with no answer outstanding
         resetAnswerState();
-        // clear supported PIDs
-        pidSupported.clear();
-        // reset fixed PIDs
-        resetFixedPid();
+        synchronized (PID_LOCK)
+        {
+            // clear supported PIDs
+            pidSupported.clear();
+            // reset the wanted PIDs
+            wantedPidCodes = new int[0];
+        }
         // Clear data items
         PidPvs.clear();
         tCodes.clear();
@@ -991,7 +1063,10 @@ public class ObdProt extends ProtoHeader
             case OBD_SVC_DATA:
             case OBD_SVC_FREEZEFRAME:
                 // Clear data items
-                pidSupported.clear();
+                synchronized (PID_LOCK)
+                {
+                    pidSupported.clear();
+                }
                 PidPvs.clear();
                 break;
 

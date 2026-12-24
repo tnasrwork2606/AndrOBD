@@ -1,0 +1,117 @@
+/*
+ * Yaris Monitor - the one demo thread
+ * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
+ */
+
+package com.fr3ts0n.ecu.gui.androbd;
+
+import com.fr3ts0n.ecu.prot.obd.ElmProt;
+
+/**
+ * Demo mode is played by a thread inside the protocol, and only one of them may
+ * run: every extra thread answers the same PIDs again, which showed up as 59
+ * answers per second on the phone instead of the 19.5 one thread gives.
+ * <p>
+ * The screen can be created again (a rotation, a return from another screen),
+ * and it then only connects to the demo that is already running. Starting while
+ * it runs does nothing, and stopping really ends the thread before a new one can
+ * start, so a stopped demo can never leave a thread behind.
+ */
+public final class DemoRunner
+{
+	/** how long a stop waits for the thread to finish its last answer */
+	private static final long STOP_TIMEOUT_MS = 3000L;
+
+	private static final Object LOCK = new Object();
+	private static Thread thread;
+
+	private DemoRunner()
+	{
+		// static use only
+	}
+
+	/** @return true while the demo thread is running */
+	public static boolean isRunning()
+	{
+		synchronized (LOCK)
+		{
+			return isAlive();
+		}
+	}
+
+	/**
+	 * Start the demo for the app protocol, unless it is already running.
+	 *
+	 * @return true when this call started it, false when it was already running
+	 */
+	public static boolean start()
+	{
+		return start(CommService.elm);
+	}
+
+	/**
+	 * Start a demo thread for a protocol, unless one is already running.
+	 *
+	 * @param prot the protocol the demo answers for
+	 * @return true when this call started it, false when it was already running
+	 */
+	public static boolean start(ElmProt prot)
+	{
+		synchronized (LOCK)
+		{
+			if (isAlive())
+			{
+				return false;
+			}
+			// a thread which is still finishing is ended before a new one starts
+			stopLocked();
+			ElmProt.runDemo = true;
+			Thread started = new Thread(prot, "obd-demo");
+			started.setDaemon(true);
+			thread = started;
+			started.start();
+			return true;
+		}
+	}
+
+	/** stop the demo and wait until the thread has really ended */
+	public static void stop()
+	{
+		synchronized (LOCK)
+		{
+			stopLocked();
+		}
+	}
+
+	private static void stopLocked()
+	{
+		ElmProt.runDemo = false;
+		Thread running = thread;
+		thread = null;
+		if (running == null || running == Thread.currentThread())
+		{
+			return;
+		}
+		try
+		{
+			running.join(STOP_TIMEOUT_MS);
+			if (running.isAlive())
+			{
+				// a thread which started after the stop set the flag again: the
+				// flag is cleared once more, now that the thread is really running
+				ElmProt.runDemo = false;
+				running.interrupt();
+				running.join(STOP_TIMEOUT_MS);
+			}
+		}
+		catch (InterruptedException ex)
+		{
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static boolean isAlive()
+	{
+		return thread != null && thread.isAlive() && ElmProt.runDemo;
+	}
+}

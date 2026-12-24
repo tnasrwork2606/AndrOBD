@@ -233,12 +233,8 @@ public final class CockpitGeometry
 		}
 		else
 		{
-			dialRadius = Math.min(w * 0.36f, h * 0.175f);
 			speedCx = w * 0.42f;
 			rpmCx = w * 0.42f;
-			// the dials start under the recording mark and fill the space
-			speedCy = h * 0.054f + dialRadius;
-			rpmCy = speedCy + dialRadius * 2f + h * 0.02f;
 			barX = w * 0.87f;
 			barTop = h * 0.12f;
 			barBottom = h * 0.60f;
@@ -270,12 +266,23 @@ public final class CockpitGeometry
 				cellValueY[i] = secondValueY;
 				cellLabelY[i] = secondValueY - cellValueSize * 0.95f - cellLabelSize * 0.35f;
 			}
+			// The lower dial has to end clear of the first row: the "Trip" label
+			// sits right under it, and a gap which only just exists reads as
+			// touching. So the dials are sized to leave the gap.
+			float rowTop = cellLabelY[0] - cellLabelSize;
+			float dialGap = h * 0.030f;
+			float room = rowTop - dialGap - h * 0.054f - h * 0.02f;
+			dialRadius = Math.min(Math.min(w * 0.36f, h * 0.175f),
+				Math.max(room / 4f, h * 0.05f));
+			// the dials start under the recording mark and fill the space
+			speedCy = h * 0.054f + dialRadius;
+			rpmCy = speedCy + dialRadius * 2f + h * 0.02f;
 		}
 		// the menu button: under the throttle bar in landscape, top right in
 		// portrait, never less than 48dp across
-		menuRadius = Math.max(h * 0.045f, 24f * density);
 		if (landscape)
 		{
+			menuRadius = Math.max(h * 0.045f, 24f * density);
 			// the free band between the throttle label and the bottom row
 			float bandTop = throttleLabelY + throttleLabelSize * 0.4f;
 			float bandBottom = cellLabelY[0] - cellLabelSize * 0.8f;
@@ -284,6 +291,8 @@ public final class CockpitGeometry
 		}
 		else
 		{
+			// 56dp across in portrait, so it does not weigh as much as the dials
+			menuRadius = 28f * density;
 			// under the throttle label, right of the dials and above the rows
 			menuCx = w * 0.88f;
 			menuCy = h * 0.71f;
@@ -417,7 +426,7 @@ public final class CockpitGeometry
 		cellValue[2] = WIDEST_CONSUMPTION;
 		recordingDotRadius = recordingTextSize * 0.45f;
 		// the menu button at the bottom left, clear of the cells and the mark
-		menuRadius = Math.max(h * 0.045f, 24f * density);
+		menuRadius = landscape ? Math.max(h * 0.045f, 24f * density) : 28f * density;
 		if (landscape)
 		{
 			menuCx = w * 0.06f + menuRadius * 0.5f;
@@ -518,6 +527,10 @@ public final class CockpitGeometry
 		{
 			out.add("the menu button is smaller than 48dp");
 		}
+		if (!landscape && menuRadius * 2f > 60f * density)
+		{
+			out.add("the menu button is larger than 60dp in portrait");
+		}
 		if (menuCx - menuRadius < 0f || menuCx + menuRadius > w
 			|| menuCy - menuRadius < 0f || menuCy + menuRadius > h)
 		{
@@ -605,6 +618,10 @@ public final class CockpitGeometry
 		if (dialBottom > rowTop)
 		{
 			out.add("a dial touches the bottom row");
+		}
+		if (!landscape && dialBottom > rowTop - h * 0.020f)
+		{
+			out.add("a dial is too close to the bottom row");
 		}
 		float speedRight = speedCx + dialRadius;
 		float rpmLeft = rpmCx - dialRadius;

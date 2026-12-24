@@ -469,6 +469,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private void startDemoRecording()
 	{
+		// a screen created again connects to the demo which is already running:
+		// the recording is not started a second time
+		if (demoMode && DemoRunner.isRunning())
+		{
+			return;
+		}
 		// a real connection must be closed before demo data is recorded
 		stopConnection();
 		LiveValues.clear();

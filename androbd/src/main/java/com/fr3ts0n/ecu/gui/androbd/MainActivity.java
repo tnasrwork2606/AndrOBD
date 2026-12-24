@@ -2283,7 +2283,8 @@ public class MainActivity extends PluginManager
     {
         if (getMode() == MODE.DEMO)
         {
-            ElmProt.runDemo = false;
+            // stop ends the thread before anything else can start one
+            DemoRunner.stop();
             Toast.makeText(this, getString(R.string.demo_stopped), Toast.LENGTH_SHORT).show();
         }
     }
@@ -2297,16 +2298,19 @@ public class MainActivity extends PluginManager
         {
             mode = MODE.DEMO;
             setStatus(getString(R.string.demo));
-            Toast.makeText(this, getString(R.string.demo_started), Toast.LENGTH_SHORT).show();
 
             boolean allowConnect = mBluetoothAdapter != null && mBluetoothAdapter.isEnabled();
             setMenuItemVisible(R.id.secure_connect_scan, allowConnect);
             setMenuItemVisible(R.id.disconnect, !allowConnect);
 
             setMenuItemEnable(R.id.obd_services, true);
-            /* The Thread object for processing the demo mode loop */
-            Thread demoThread = new Thread(CommService.elm);
-            demoThread.start();
+            // a screen created again connects to the running demo: no second
+            // thread, and the recording is not started again
+            if (!DemoRunner.start())
+            {
+                return;
+            }
+            Toast.makeText(this, getString(R.string.demo_started), Toast.LENGTH_SHORT).show();
 
             // Yaris Monitor: record demo trips into the separate demo database
             TripService.startDemoRecording(this);

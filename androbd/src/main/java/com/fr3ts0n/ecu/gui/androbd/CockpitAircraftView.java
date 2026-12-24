@@ -329,6 +329,9 @@ public final class CockpitAircraftView extends CockpitViewBase
 		fill.setColor(COLOR_TAPE);
 		canvas.drawRoundRect(shape, dp(3f), dp(3f), fill);
 
+		// without a reading the tape stays empty: old numbers beside a "--" would
+		// claim a speed the app does not have
+		boolean live = valueText != null && !CockpitText.MISSING.equals(valueText);
 		TapeScale tape = new TapeScale(labels.step, geometry.speedPixelsPerLabel);
 		float centerY = (geometry.tapeTop + geometry.tapeBottom) / 2f;
 		float half = (geometry.tapeBottom - geometry.tapeTop) / 2f;
@@ -336,7 +339,7 @@ public final class CockpitAircraftView extends CockpitViewBase
 		float tickLength = (right - left) * 0.10f;
 		float innerEdge = numbersLeft ? right : left;
 		float tickEnd = numbersLeft ? innerEdge - tickLength : innerEdge + tickLength;
-		for (int i = 0; i < labels.count; i++)
+		for (int i = 0; live && i < labels.count; i++)
 		{
 			double label = labels.first + i * labels.step;
 			float y = centerY - tape.offsetFor(label, labels.middle);
