@@ -103,6 +103,33 @@ public class SetupRestartTest
 	}
 
 	/**
+	 * The watchdog's restart and the setup rule's restart are the same restart: one
+	 * second after the watchdog set the adapter up, the setup rule must not set it
+	 * up again, and the silence is counted from the restart.
+	 */
+	@Test(timeout = 60000)
+	public void theWatchdogRestartAndTheSetupRestartAreOne()
+	{
+		AdapterSetup setup = new AdapterSetup();
+		setup.reset();
+		setup.onConnected(START);
+		// the watchdog asks for the adapter to be set up again
+		long watchdogRestart = START + 53000L;
+		assertTrue("the watchdog restarts the adapter",
+			setup.shouldRestart(watchdogRestart, true, false, true, false));
+		setup.onRestart(watchdogRestart);
+		// and the setup rule asks one second later, for the same silence
+		assertFalse("not a second time",
+			setup.shouldRestart(watchdogRestart + 1000L, true, false, false, true));
+		assertEquals("the silence is counted from the restart", watchdogRestart,
+			setup.connectedSinceMs());
+		assertTrue("and the next one is a full pause away",
+			setup.shouldRestart(watchdogRestart + 20000L, true, false, false, true));
+		// a setup which finished needs nothing
+		assertFalse(setup.shouldRestart(watchdogRestart + 60000L, true, true, true, true));
+	}
+
+	/**
 	 * @param lostCommand a command whose first answers are lost, or null
 	 * @param times how many of its answers are lost
 	 * @param quietMs how long the adapter says nothing in the middle of the setup

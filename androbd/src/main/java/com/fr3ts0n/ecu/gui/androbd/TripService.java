@@ -78,6 +78,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** a connection whose setup never finishes is started again */
 	private final SetupRestart setupRestart = new SetupRestart();
 
+	/** one owner for every adapter reset and its time */
+	private final AdapterSetup adapterSetup = new AdapterSetup();
+
 	/** how long a demo code read may hold the live data back */
 	private static final long DEMO_SERVICE_LIMIT_MS = 3000L;
 
@@ -810,6 +813,30 @@ public class TripService extends Service implements TripRecorder.EndListener
 	 * While another service, such as fault codes, is being read the trip is only
 	 * paused: it is not a lost connection and it must not close the trip.
 	 */
+	/**
+	 * The one place which sets the adapter up again, whether the watchdog asked for
+	 * it or the setup was stuck. Every restart goes through here, so its time is
+	 * known to both: a restart by the watchdog at one second and another by the
+	 * setup rule at the next was two resets of the adapter one second apart, and
+	 * the next attempt then waited a whole minute.
+	 *
+	 * @param now the moment of the restart
+	 * @param why what asked for it, for the log
+	 */
+	private void restartAdapterSetup(long now, String why)
+	{
+		Log.i(TAG, "setting the adapter up again at " + now + ": " + why);
+		setupRestart.onRestart(now);
+		adapterSetup.onRestart(now);
+		// the setup which starts now is not finished: the answers from before it must
+		// not let the live data start in the middle of it
+		supervisor.resetAdapter(System.currentTimeMillis());
+		protocolQuery.reset();
+		connectedSinceMs = now;
+		CommService.elm.clearSetupCommandGaveUp();
+		CommService.elm.reset();
+	}
+
 	/** watches the answers themselves, for a link which goes quiet */
 	private final StallWatchdog watchdog = new StallWatchdog();
 
@@ -818,6 +845,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	/** true while the link is up and the adapter has not finished its setup */
 	private static volatile boolean setupSlow;
+
+	/** true once the page has said that it is connecting, until the setup finished */
+	private volatile boolean setupSlowShown;
 
 	/** what the watchdog decided on the tick before, so a state is logged once */
 	private StallWatchdog.Action lastWatchdogAction = StallWatchdog.Action.NONE;
@@ -841,20 +871,13 @@ public class TripService extends Service implements TripRecorder.EndListener
 		int service = CommService.elm.getService();
 
 		boolean setupCommandGaveUp = !demoMode && CommService.elm.hasSetupCommandGivenUp();
-		if (!demoMode && (setupRestart.shouldRestart(linkUp, adapterReady, connectedSinceMs,
-			ObdProt.getLastRxMs(), now)
-			|| setupRestart.shouldRestartAtOnce(linkUp, adapterReady, setupCommandGaveUp, now)))
+		boolean setupStuck = !demoMode && (setupRestart.shouldRestart(linkUp, adapterReady,
+			connectedSinceMs, ObdProt.getLastRxMs(), now)
+			|| setupRestart.shouldRestartAtOnce(linkUp, adapterReady, setupCommandGaveUp, now));
+		if (adapterSetup.shouldRestart(now, linkUp, adapterReady, false, setupStuck))
 		{
-			// nothing at all came back since the connection: the setup cannot move
-			// on by itself, so it is started again from the beginning
-			Log.i(TAG, "the adapter is not set up " + (SetupRestart.GIVE_UP_MS / 1000)
-				+ " s after the connection, setting it up again");
-			setupRestart.onRestart(now);
-			supervisor.resetAdapter(System.currentTimeMillis());
-			protocolQuery.reset();
-			connectedSinceMs = now;
-			CommService.elm.clearSetupCommandGaveUp();
-			CommService.elm.reset();
+			// the setup cannot move on by itself, so it starts again from the beginning
+			restartAdapterSetup(now, "the setup did not finish");
 		}
 
 		if (demoMode)
@@ -883,8 +906,18 @@ public class TripService extends Service implements TripRecorder.EndListener
 			liveDataStalled = LiveDataPolicy.isLiveDataStalled(linkUp, adapterReady,
 				false, service, ObdProt.getLastLiveAnswerMs(), supervisor.adapterSetUpAtMs(),
 				now);
-			setupSlow = LiveDataPolicy.isSetupSlow(linkUp, adapterReady, false,
-				connectedSinceMs, now);
+			// once the page has said that it is connecting, it keeps saying it until
+			// the setup has finished: a restart must not make the message vanish for
+			// ten seconds while the adapter is still being set up
+			if (LiveDataPolicy.isSetupSlow(linkUp, adapterReady, false, connectedSinceMs, now))
+			{
+				setupSlowShown = true;
+			}
+			else if (adapterReady)
+			{
+				setupSlowShown = false;
+			}
+			setupSlow = setupSlowShown;
 		}
 		else
 		{
@@ -940,11 +973,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 			case RESET_ADAPTER:
 				Log.i(TAG, "live data did not come back, setting the adapter up again at "
 					+ now + ", last answer " + ObdProt.getLastLiveAnswerMs());
-				// the setup which starts now is not finished: the answers from before
-				// it must not let the live data start in the middle of it
-				supervisor.resetAdapter(System.currentTimeMillis());
-				protocolQuery.reset();
-				CommService.elm.reset();
+				if (adapterSetup.shouldRestart(now, true, false, true, false))
+				{
+					restartAdapterSetup(now, "the live answers did not come back");
+				}
 				break;
 			default:
 				break;
