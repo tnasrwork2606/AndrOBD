@@ -109,6 +109,13 @@
             android:configChanges="orientation|keyboardHidden|screenSize"
             android:exported="false"
             android:label="@string/yaris_fuel" />
+        <activity
+            android:name=".CockpitActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:exported="false"
+            android:label="@string/cockpit_title"
+            android:screenOrientation="fullSensor"
+            android:theme="@style/AppTheme" />
         <service
             android:name=".TripService"
             android:exported="false"

@@ -90,6 +90,15 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		return logic;
 	}
 
+	/**
+	 * @param now current time
+	 * @return the trip totals as the cockpit shows them
+	 */
+	public TripSnapshot snapshot(long now)
+	{
+		return store.snapshot(now, store.isDemo());
+	}
+
 	public SampleMeter getMeter()
 	{
 		return meter;
@@ -169,6 +178,8 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		meter.add(timestampMs);
 		for (ReadingExtractor.Reading reading : ReadingExtractor.extract(service, pid, imperialUnits))
 		{
+			// the cockpit screens read from here; nothing is sent or requested
+			LiveValues.put(reading.pid, reading.metricValue, timestampMs);
 			Sample sample = new Sample();
 			sample.ts = timestampMs;
 			sample.pid = reading.pid;

@@ -269,6 +269,26 @@ public class TripService extends Service implements TripRecorder.EndListener
 		return service != null && service.recorder != null && service.recorder.isRecording();
 	}
 
+	/**
+	 * What the cockpit shows of the running trip. It only reads.
+	 *
+	 * @param now current time
+	 * @return the snapshot, or an empty one when nothing is running
+	 */
+	public static TripSnapshot snapshot(long now)
+	{
+		TripService service = instance;
+		if (service == null || service.recorder == null)
+		{
+			return TripSnapshot.EMPTY;
+		}
+		TripSnapshot base = service.recorder.snapshot(now);
+		boolean connected = service.demoMode
+			|| (service.comm != null && service.comm.getState() == CommService.STATE.CONNECTED);
+		return new TripSnapshot(base.distanceKm, base.fuelLitres, base.litresPer100Km,
+			base.litresPerHour, base.recording, service.demoMode, connected, base.fuelCut);
+	}
+
 	public static TripService getInstance()
 	{
 		return instance;

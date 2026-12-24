@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF0E1116">
+
+    <com.fr3ts0n.ecu.gui.androbd.CockpitCarView
+        android:id="@+id/cockpit_car"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.fr3ts0n.ecu.gui.androbd.CockpitAircraftView
+        android:id="@+id/cockpit_aircraft"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
+    <!-- the menu button, at least 48dp, in the corner the pages leave free -->
+    <ImageButton
+        android:id="@+id/cockpit_menu"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="84dp"
+        android:background="@drawable/cockpit_menu_button"
+        android:contentDescription="@string/cockpit_menu"
+        android:padding="12dp"
+        android:src="@drawable/ic_cockpit_menu" />
+</FrameLayout>

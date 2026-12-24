@@ -1030,6 +1030,12 @@ public class MainActivity extends PluginManager
                 return true;
             }
 
+            if (id == R.id.cockpit)
+            {
+                startActivity(new Intent(this, CockpitActivity.class));
+                return true;
+            }
+
             if(id == R.id.settings) {
                 // Launch settings activity for app configuration
                 Intent settingsIntent = new Intent(this, SettingsActivity.class);

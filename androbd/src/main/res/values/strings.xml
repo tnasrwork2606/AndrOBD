@@ -423,6 +423,33 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_recording_now">Recording now</string>
     <string name="yaris_demo">Demo</string>
     <string name="yaris_connected">Connected</string>
+
+    <!-- Cockpit -->
+    <string name="cockpit_title">Cockpit</string>
+    <string name="cockpit_menu">Cockpit menu</string>
+    <string name="cockpit_menu_back">Back</string>
+    <string name="cockpit_red_zone">Red zone</string>
+    <string name="cockpit_red_zone_off">Off</string>
+    <string name="cockpit_kmh">km/h</string>
+    <string name="cockpit_rpm">rpm</string>
+    <string name="cockpit_rpm_thousand">x1000 rpm</string>
+    <string name="cockpit_throttle">Throttle</string>
+    <string name="cockpit_load">Load</string>
+    <string name="cockpit_coolant">Coolant</string>
+    <string name="cockpit_battery">Battery</string>
+    <string name="cockpit_volt">V</string>
+    <string name="cockpit_celsius">\u00b0C</string>
+    <string name="cockpit_km">km</string>
+    <string name="cockpit_litre">L</string>
+    <string name="cockpit_recording">Recording</string>
+    <string name="cockpit_demo">DEMO</string>
+    <string name="cockpit_not_connected">Not connected</string>
+    <string name="cockpit_trip">Trip</string>
+    <string name="cockpit_fuel_used">Fuel used</string>
+    <string name="cockpit_throttle_open">Throttle opening</string>
+    <string name="cockpit_engine_load">Engine load</string>
+    <string name="cockpit_per_100km">L/100km</string>
+    <string name="cockpit_per_hour">L/h</string>
     <string name="yaris_delete_fill">Delete this fill</string>
     <string name="yaris_delete_fill_question">Delete the fill of %.2f L from %s?</string>
     <string name="yaris_delete">Delete</string>

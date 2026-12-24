@@ -51,6 +51,10 @@
         android:id="@+id/yaris_fuel"
         android:icon="@android:drawable/ic_menu_add"
         android:title="@string/yaris_fuel" />
+    <item
+        android:id="@+id/cockpit"
+        android:icon="@android:drawable/ic_menu_compass"
+        android:title="@string/cockpit_title" />
 
     <!-- Configuration and Management -->
     <item

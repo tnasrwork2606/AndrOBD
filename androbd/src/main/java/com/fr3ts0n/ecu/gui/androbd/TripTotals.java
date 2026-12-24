@@ -192,6 +192,33 @@ public final class TripTotals
 		return maxCoolantC;
 	}
 
+	/** @return the burn rate the last air flow reading gave, NaN when there is none */
+	public double getLitresPerHour()
+	{
+		return mafSeen ? lastLitresPerHour : Double.NaN;
+	}
+
+	/** @return the speed of the last speed reading, NaN when there is none */
+	public double getLastSpeedKmhOrNaN()
+	{
+		return speedSeen ? lastSpeedKmh : Double.NaN;
+	}
+
+	/** @return the rpm of the last rpm reading, NaN when there is none */
+	public double getLastRpmOrNaN()
+	{
+		return rpmSeen ? lastRpmValue : Double.NaN;
+	}
+
+	/**
+	 * @param now current time
+	 * @return true when a deceleration fuel cut is detected right now
+	 */
+	public boolean isFuelCut(long now)
+	{
+		return fuelCut.isFuelCut(lastSpeedKmh, lastRpmValue, now);
+	}
+
 	public double getLastSpeedKmh()
 	{
 		return lastSpeedKmh;

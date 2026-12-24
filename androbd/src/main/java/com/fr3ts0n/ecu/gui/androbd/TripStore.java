@@ -220,6 +220,27 @@ public class TripStore
 		totals.add(timestampMs, pid, value);
 	}
 
+	/**
+	 * @param now current time
+	 * @param demo true when the demo database is in use
+	 * @return what the cockpit shows of the running trip
+	 */
+	public synchronized TripSnapshot snapshot(long now, boolean demo)
+	{
+		boolean running = tripId > 0;
+		double distance = totals.hasDistance() ? totals.getDistanceKm() : Double.NaN;
+		double fuel = totals.hasFuel() ? totals.getFuelLitres() : Double.NaN;
+		double per100 = Double.NaN;
+		if (totals.hasDistance() && totals.hasFuel())
+		{
+			per100 = FuelCalc.averageLitresPer100Km(totals.getFuelLitres(),
+				totals.getDistanceKm());
+		}
+		return new TripSnapshot(distance, fuel, per100,
+			totals.hasFuel() ? totals.getLitresPerHour() : Double.NaN,
+			running, demo, false, running && totals.isFuelCut(now));
+	}
+
 	/** remember the measured request rate for the current trip */
 	public synchronized void setMeasuredRate(double rate)
 	{

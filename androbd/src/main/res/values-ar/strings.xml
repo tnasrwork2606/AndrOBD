@@ -206,6 +206,33 @@
     <string name="yaris_recording_now">بيتسجل دلوقتي</string>
     <string name="yaris_demo">ديمو</string>
     <string name="yaris_connected">متصل</string>
+
+    <!-- Cockpit -->
+    <string name="cockpit_title">القمرة</string>
+    <string name="cockpit_menu">قائمة القمرة</string>
+    <string name="cockpit_menu_back">رجوع</string>
+    <string name="cockpit_red_zone">المنطقة الحمراء</string>
+    <string name="cockpit_red_zone_off">مقفولة</string>
+    <string name="cockpit_kmh">كم/س</string>
+    <string name="cockpit_rpm">RPM</string>
+    <string name="cockpit_rpm_thousand">x1000 لفة/دقيقة</string>
+    <string name="cockpit_throttle">الخانق</string>
+    <string name="cockpit_load">الحمل</string>
+    <string name="cockpit_coolant">حرارة الموتور</string>
+    <string name="cockpit_battery">البطارية</string>
+    <string name="cockpit_volt">V</string>
+    <string name="cockpit_celsius">\u00b0C</string>
+    <string name="cockpit_km">km</string>
+    <string name="cockpit_litre">L</string>
+    <string name="cockpit_recording">بيسجل</string>
+    <string name="cockpit_demo">DEMO</string>
+    <string name="cockpit_not_connected">غير متصل</string>
+    <string name="cockpit_trip">الرحلة</string>
+    <string name="cockpit_fuel_used">البنزين المستهلك</string>
+    <string name="cockpit_throttle_open">فتحة الخانق</string>
+    <string name="cockpit_engine_load">حمل الموتور</string>
+    <string name="cockpit_per_100km">لتر / 100 كم</string>
+    <string name="cockpit_per_hour">لتر / ساعة</string>
     <string name="yaris_delete_fill">امسح التعبئة دي</string>
     <string name="yaris_delete_fill_question">أمسح تعبئة %.2f لتر بتاريخ %s؟</string>
     <string name="yaris_delete">امسح</string>
