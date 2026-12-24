@@ -1496,9 +1496,14 @@ public class ElmProt
 	{
 		int value = 0;
 		Integer pid;
-		// this thread is the one which plays demo answers, however it was started
-		demoOwner = Thread.currentThread();
-		runDemo = true;
+		// The starter takes the flag and the ownership before this thread exists, so
+		// a stop which came in between ends the run here instead of being undone by
+		// this first line. A thread which was not given the ownership plays nothing.
+		if (!runDemo || demoOwner != Thread.currentThread())
+		{
+			log.info("ELM DEMO thread started after its run was stopped");
+			return;
+		}
 		long demoStart = System.currentTimeMillis();
 		
 		log.info("ELM DEMO thread started");

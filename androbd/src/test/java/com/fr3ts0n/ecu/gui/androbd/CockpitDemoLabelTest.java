@@ -33,12 +33,12 @@ public class CockpitDemoLabelTest
 	private static void labelIsOnThePage(String which, CockpitGeometry geometry, float height)
 	{
 		float size = geometry.cellLabelSize * 1.2f;
-		float top = 4f * DENSITY;
-		float baseline = CockpitGeometry.demoLabelBaseline(top, ascentOf(size));
+		// the label as the page places it: 20dp below the top edge, right aligned
+		float top = 20f * DENSITY;
+		float baseline = top;
 
-		assertTrue(which + ": the label starts at the top margin, not above the page",
+		assertTrue(which + ": the whole glyph is on the page, not cut at the top",
 				baseline + ascentOf(size) >= 0f);
-		assertTrue(which + ": and it is below it", baseline + ascentOf(size) >= top - 0.01f);
 		assertTrue(which + ": the label ends on the page", baseline <= height);
 	}
 

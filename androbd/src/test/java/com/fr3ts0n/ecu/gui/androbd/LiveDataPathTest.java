@@ -71,13 +71,13 @@ public class LiveDataPathTest
 	@After
 	public void detach() throws Exception
 	{
-		ElmProt.runDemo = false;
 		if (demoThread != null)
 		{
 			// the demo thread must be gone before the next test reads the values
-			demoThread.join(5000L);
+			DemoRunner.stop();
 			demoThread = null;
 		}
+		ElmProt.runDemo = false;
 		ObdProt.setPidDataListener(null);
 	}
 
@@ -395,9 +395,8 @@ public class LiveDataPathTest
 	@Test
 	public void theDemoThreadStartsATrip() throws Exception
 	{
-		demoThread = new Thread(prot, "demo");
-		demoThread.setDaemon(true);
-		demoThread.start();
+		// the demo is started the way the app starts it, through its one owner
+		assertTrue("the demo started", DemoRunner.start(prot));
 
 		long deadline = System.currentTimeMillis() + 15_000L;
 		while (prot.getStatus() != ElmProt.STAT.ECU_DETECTED
@@ -415,5 +414,87 @@ public class LiveDataPathTest
 			Thread.sleep(50L);
 		}
 		assertTrue("the demo data starts a trip", logic.isRecording());
+	}
+
+	@Test
+	public void aScreenClosedMidReadingDoesNotHoldLiveDataBack()
+	{
+		// a reading screen is closed while its request is still on the line: no
+		// answer will ever come for it, and the trip must not be held back by a
+		// screen that is gone
+		connect();
+		ask("010C", "410C1B5C");
+		now += 1000L;
+		step(true);
+
+		adapter.clear();
+		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
+		// the request goes out and the adapter says nothing at all
+		prot.sendTelegram("0101".toCharArray());
+		now += 1000L;
+		ServiceSupervisor.Step step = step(true);
+		assertTrue("the trip waits while the codes are being read", step.pause);
+
+		// the driver closes the screen: the service ends, the requests it left behind
+		// are dropped, and the answer never comes
+		prot.setService(ObdProt.OBD_SVC_NONE, true);
+		clearQueue();
+		now += 1000L;
+		step = step(true);
+		assertFalse("a closed screen is not a reading any more (busy " + ObdProt.isBusy()
+			+ ", complete " + ObdProt.isAnswerComplete() + ")", step.pause);
+		assertTrue("and live data comes back", step.startLiveData);
+	}
+
+	@Test
+	public void theLastServiceRestoredDoesNotHoldLiveDataBack()
+	{
+		// the setting that puts the last service back after a reading: the protocol
+		// returns to live data by itself
+		connect();
+		ask("010C", "410C1B5C");
+		now += 1000L;
+		step(true);
+
+		adapter.clear();
+		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
+		adapter.answer("0101", "41010100000000");
+		adapter.answer("03", "4300");
+		adapter.pump(10);
+		prot.setService(ObdProt.OBD_SVC_DATA, true);
+		clearQueue();
+		adapter.pump(1);
+		now += 1000L;
+		ServiceSupervisor.Step step = step(true);
+		assertFalse("no pause once the reading is over", step.pause);
+		// the protocol is already back on live data: nothing has to be started, and
+		// the trip is not held back either
+		assertEquals("the protocol reads live data again", ObdProt.OBD_SVC_DATA,
+			prot.getService());
+		assertFalse("nothing is left on the line", ObdProt.isBusy());
+	}
+
+	@Test
+	public void withoutTheLastServiceRestoredLiveDataComesBackToo()
+	{
+		// the same reading with that setting off: the protocol goes to no service,
+		// and the live data has to be asked for again
+		connect();
+		ask("010C", "410C1B5C");
+		now += 1000L;
+		step(true);
+
+		adapter.clear();
+		prot.setService(ObdProt.OBD_SVC_READ_CODES, true);
+		adapter.answer("0101", "41010100000000");
+		adapter.answer("03", "4300");
+		adapter.pump(10);
+		prot.setService(ObdProt.OBD_SVC_NONE, true);
+		clearQueue();
+		adapter.pump(1);
+		now += 1000L;
+		ServiceSupervisor.Step step = step(true);
+		assertFalse("no pause once the reading is over", step.pause);
+		assertTrue("and live data is asked for again", step.startLiveData);
 	}
 }
