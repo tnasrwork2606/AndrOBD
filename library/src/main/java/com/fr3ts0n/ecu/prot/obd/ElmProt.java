@@ -62,6 +62,9 @@ public class ElmProt
 	 */
 	public final AdaptiveTiming mAdaptiveTiming = new AdaptiveTiming();
 
+	/** the command which asks the adapter for the protocol it is speaking */
+	private static final String PROTOCOL_QUERY = CMD.CMD_HEADER + "DP";
+
 	/** protocol name as reported by the adapter (ATDP), null until known */
 	private volatile String adapterProtocol = null;
 
@@ -1086,19 +1089,31 @@ public class ElmProt
 			answerMatched = true;
 		}
 
-		// Yaris Monitor: remember the protocol name the adapter reports for ATDP
-		if (lastCommand != null && "ATDP".equalsIgnoreCase(new String(lastCommand).trim()))
+		/*
+		 * Yaris Monitor: the adapter's answer about its own protocol is not vehicle
+		 * data, and it is answered on its own. It is stored here and the line is
+		 * left alone: it must not change the status (a status of connected in the
+		 * middle of the setup ends the setup before the ECUs are queried), and it
+		 * must not be parsed as a reading. "AUTO,ISO9141-2" is 14 characters long,
+		 * which is the length of an ISO multi line answer, so the data path would
+		 * read a number out of "AU" and throw.
+		 * The prompt which follows it arrives as a telegram of its own and is not
+		 * swallowed here: it is what closes the command.
+		 */
+		if (lastCommand != null && PROTOCOL_QUERY.equalsIgnoreCase(new String(lastCommand).trim())
+			&& getResponseId(bufferStr) != RSP_ID.PROMPT)
 		{
 			String reported = bufferStr.trim();
 			if (!reported.isEmpty()
 					&& !"OK".equalsIgnoreCase(reported)
 					&& !"?".equalsIgnoreCase(reported)
-					/* the prompt arrives as a telegram of its own: it is not the
-					   answer to ATDP and must never be stored as the protocol */
 					&& !isOnlyPrompt(reported))
 			{
 				adapterProtocol = reported;
+				// a benign answer, so that what follows it is treated as it was
+				lastRxMsg = "OK";
 			}
+			return result;
 		}
 		
 		// handle response

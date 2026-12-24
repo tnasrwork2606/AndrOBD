@@ -72,6 +72,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** decides whether the recorder keeps live data running and the trip waits */
 	private final ServiceSupervisor supervisor = new ServiceSupervisor();
 
+	/** the protocol name is asked for once the adapter has set itself up */
+	private final ProtocolQuery protocolQuery = new ProtocolQuery();
+
 	/** how long a demo code read may hold the live data back */
 	private static final long DEMO_SERVICE_LIMIT_MS = 3000L;
 
@@ -440,6 +443,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		connectedSinceMs = -1L;
 		// a new connection sets the adapter up again
 		supervisor.resetAdapter();
+		protocolQuery.reset();
 		lastRequest = new Intent(intent);
 		ensureRecorder(false);
 		CommService.elm.clearAdapterProtocol();
@@ -525,6 +529,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		demoPidsLoaded = false;
 		// demo data is played by the protocol itself, so the setup is done here
 		supervisor.resetAdapter();
+		protocolQuery.reset();
 		// nothing of the previous link may be reused by a later reconnect
 		lastRequest = null;
 		reconnectPolicy.reset();
@@ -607,6 +612,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		// the adapter setup belongs to the connection which just ended
 		supervisor.resetAdapter();
+		protocolQuery.reset();
 		if (comm != null)
 		{
 			try
@@ -690,18 +696,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 					}
 				});
 			}
-			if (connected)
-			{
-				serviceHandler.postDelayed(new Runnable()
-				{
-					@Override
-					public void run()
-					{
-						askForProtocol();
-					}
-				}, 3000L);
-			}
-			else
+			if (!connected)
 			{
 				updateNotification(getString(R.string.yaris_notif_disconnected));
 			}
@@ -778,6 +773,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 			return;
 		}
 		recorder.setProtocolName(CommService.elm.getAdapterProtocol());
+		// the adapter's own answer is not a reading: it is asked for once the
+		// setup has finished, never in the middle of it
+		if (!demoMode && protocolQuery.take(supervisor.isAdapterSetUp()))
+		{
+			askForProtocol();
+		}
 		keepLiveData(now);
 		recorder.tick(now);
 		applyPollMode(now);
