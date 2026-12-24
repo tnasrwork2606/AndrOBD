@@ -612,6 +612,12 @@ public class ElmProt
 	/** how often a STOPPED answer may put the same command back on the line */
 	public static final int MAX_STOPPED_RETRIES = 3;
 
+	/** how often a setup command which got no answer at all is asked again */
+	public static final int MAX_SETUP_RETRIES = 2;
+
+	/** how often each setup command was already asked again on this connection */
+	private final java.util.Map<String, Integer> setupRetries = new java.util.HashMap<String, Integer>();
+
 	/** how many STOPPED answers the same command has collected */
 	private int stoppedRetries;
 
@@ -695,6 +701,7 @@ public class ElmProt
 		discardingStale = true;
 		discardedAtMs = nowMs;
 		log.warning("no answer for " + since + " ms (limit " + limit + "), command dropped");
+		retryLostSetupCommand();
 		return true;
 	}
 
@@ -754,6 +761,45 @@ public class ElmProt
 			return SETUP_TIMEOUT_MS;
 		}
 		return STALL_TIMEOUT_MS;
+	}
+
+	/** @return true while the adapter is being set up, before the ECU was found */
+	private boolean isSetupPhase()
+	{
+		return status == STAT.UNDEFINED || status == STAT.INITIALIZING
+			|| status == STAT.INITIALIZED || status == STAT.CONNECTING
+			|| status == STAT.ECU_DETECT;
+	}
+
+	/**
+	 * A setup command whose answer never came is asked again, at most twice. The
+	 * adapter is not set up without it: a queue which simply moved on left the
+	 * setup unfinished for ever, no live data came and the connection ended.
+	 * The command goes back to the front of the queue and is sent when the line
+	 * has been quiet again.
+	 */
+	private void retryLostSetupCommand()
+	{
+		if (!isSetupPhase() || lastCommand == null)
+		{
+			return;
+		}
+		String lost = new String(lastCommand).trim();
+		if (!lost.toUpperCase(java.util.Locale.US).startsWith(CMD.CMD_HEADER))
+		{
+			// a reading which got no answer is the business of the next reading
+			return;
+		}
+		Integer asked = setupRetries.get(lost);
+		int count = (asked == null) ? 0 : asked.intValue();
+		if (count >= MAX_SETUP_RETRIES)
+		{
+			log.warning("setup command " + lost + " got no answer " + count + " times, giving up on it");
+			return;
+		}
+		setupRetries.put(lost, Integer.valueOf(count + 1));
+		log.info("setup command " + lost + " is asked again");
+		pushTelegram(lost);
 	}
 
 	/** put exactly one request on the line, if the line is free */
@@ -903,6 +949,7 @@ public class ElmProt
 		stoppedRetries = 0;
 		droppedCommands = 0;
 		doubleSent = 0;
+		setupRetries.clear();
 		// reset all learned protocol data
 		super.reset();
 		// either RESET or INFO command needs to be enabled
@@ -1798,9 +1845,10 @@ public class ElmProt
 		if (status != oldStatus)
 		{
 			log.info("Status change: " + oldStatus + "->" + status);
-			// ECUs detected -> send identified ECU addresses
+			// the setup is behind us: its retries are done with
 			if (status == STAT.ECU_DETECTED)
 			{
+				setupRetries.clear();
 				firePropertyChange(
 					new PropertyChangeEvent(this, PROP_ECU_ADDRESS, null, ecuAddresses));
 			}

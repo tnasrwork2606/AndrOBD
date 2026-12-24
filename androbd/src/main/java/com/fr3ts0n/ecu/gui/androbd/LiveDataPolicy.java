@@ -50,6 +50,32 @@ public final class LiveDataPolicy
 	/** how long the live answers may be missing before the screens say so */
 	public static final long SILENCE_MS = 5000L;
 
+	/** how long a connection may take to set the adapter up before the screens say so */
+	public static final long SETUP_NOTICE_MS = 10_000L;
+
+	/**
+	 * True while the link is up but the adapter has not finished setting itself
+	 * up, ten seconds after the connection. The driving screens say that they are
+	 * connecting to the car then, instead of showing an empty page with nothing
+	 * to explain it.
+	 *
+	 * @param linkUp the adapter is connected, or the demo is playing
+	 * @param adapterReady the setup finished and the ECU was found
+	 * @param demo demo mode is playing the answers
+	 * @param connectedSinceMs when the connection opened, 0 when it is not open
+	 * @param now the moment to measure from
+	 * @return true when the setup is taking longer than it should
+	 */
+	public static boolean isSetupSlow(boolean linkUp, boolean adapterReady, boolean demo,
+	                                  long connectedSinceMs, long now)
+	{
+		if (!linkUp || adapterReady || demo || connectedSinceMs <= 0L)
+		{
+			return false;
+		}
+		return now - connectedSinceMs > SETUP_NOTICE_MS;
+	}
+
 	/**
 	 * True while the link is up and the live answers have stopped. The numbers on the
 	 * screens are from before the silence then, and showing them would look live.

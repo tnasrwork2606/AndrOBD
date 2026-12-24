@@ -75,6 +75,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** the protocol name is asked for once the adapter has set itself up */
 	private final ProtocolQuery protocolQuery = new ProtocolQuery();
 
+	/** a connection whose setup never finishes is started again */
+	private final SetupRestart setupRestart = new SetupRestart();
+
 	/** how long a demo code read may hold the live data back */
 	private static final long DEMO_SERVICE_LIMIT_MS = 3000L;
 
@@ -331,6 +334,15 @@ public class TripService extends Service implements TripRecorder.EndListener
 		return liveDataStalled;
 	}
 
+	/**
+	 * @return true while the link is up but the adapter is still setting itself up,
+	 *         ten seconds after the connection
+	 */
+	public static boolean isSetupSlow()
+	{
+		return setupSlow;
+	}
+
 	public static TripService getInstance()
 	{
 		return instance;
@@ -444,6 +456,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a new connection sets the adapter up again
 		supervisor.resetAdapter();
 		protocolQuery.reset();
+		setupRestart.reset();
 		lastRequest = new Intent(intent);
 		ensureRecorder(false);
 		CommService.elm.clearAdapterProtocol();
@@ -530,6 +543,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// demo data is played by the protocol itself, so the setup is done here
 		supervisor.resetAdapter();
 		protocolQuery.reset();
+		setupRestart.reset();
 		// nothing of the previous link may be reused by a later reconnect
 		lastRequest = null;
 		reconnectPolicy.reset();
@@ -613,6 +627,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// the adapter setup belongs to the connection which just ended
 		supervisor.resetAdapter();
 		protocolQuery.reset();
+		setupRestart.reset();
 		if (comm != null)
 		{
 			try
@@ -801,6 +816,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** true while the link is up but the live answers have stopped */
 	private static volatile boolean liveDataStalled;
 
+	/** true while the link is up and the adapter has not finished its setup */
+	private static volatile boolean setupSlow;
+
 	/** what the watchdog decided on the tick before, so a state is logged once */
 	private StallWatchdog.Action lastWatchdogAction = StallWatchdog.Action.NONE;
 
@@ -821,6 +839,20 @@ public class TripService extends Service implements TripRecorder.EndListener
 		boolean adapterReady = demoMode || supervisor.isAdapterSetUp()
 			|| CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		int service = CommService.elm.getService();
+
+		if (!demoMode && setupRestart.shouldRestart(linkUp, adapterReady, connectedSinceMs,
+			ObdProt.getLastRxMs(), now))
+		{
+			// nothing at all came back since the connection: the setup cannot move
+			// on by itself, so it is started again from the beginning
+			Log.i(TAG, "the adapter is not set up " + (SetupRestart.GIVE_UP_MS / 1000)
+				+ " s after the connection, setting it up again");
+			setupRestart.onRestart(now);
+			supervisor.resetAdapter();
+			protocolQuery.reset();
+			connectedSinceMs = now;
+			CommService.elm.reset();
+		}
 
 		if (demoMode)
 		{
@@ -848,10 +880,13 @@ public class TripService extends Service implements TripRecorder.EndListener
 			liveDataStalled = LiveDataPolicy.isLiveDataStalled(linkUp, adapterReady,
 				false, service, ObdProt.getLastLiveAnswerMs(), supervisor.adapterSetUpAtMs(),
 				now);
+			setupSlow = LiveDataPolicy.isSetupSlow(linkUp, adapterReady, false,
+				connectedSinceMs, now);
 		}
 		else
 		{
 			liveDataStalled = false;
+			setupSlow = false;
 		}
 
 		if (step.startLiveData)

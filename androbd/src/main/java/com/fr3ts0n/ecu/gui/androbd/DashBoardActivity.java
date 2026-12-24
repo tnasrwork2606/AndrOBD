@@ -258,7 +258,11 @@ public class DashBoardActivity extends AppCompatActivity
 		@Override
 		public void run()
 		{
-			showReconnecting(TripService.isLiveDataStalled());
+			boolean reconnecting = TripService.isLiveDataStalled();
+			// a connection which has not set the adapter up says what it is waiting
+			// for, instead of showing an empty page with nothing to explain it
+			boolean connecting = !reconnecting && TripService.isSetupSlow();
+			showState(reconnecting, connecting);
 			mHandler.postDelayed(this, STALL_CHECK_MS);
 		}
 	};
@@ -272,18 +276,24 @@ public class DashBoardActivity extends AppCompatActivity
 	/**
 	 * While the link is up but its answers have stopped, the gauges show nothing: the
 	 * last numbers are from before the silence and would look live. The title says
-	 * what is happening instead.
+	 * what is happening instead. A connection which is still setting the adapter up
+	 * says that it is connecting to the car.
 	 */
-	private void showReconnecting(boolean reconnecting)
+	private void showState(boolean reconnecting, boolean connecting)
 	{
-		if (reconnecting == shownReconnecting)
+		if (reconnecting == shownReconnecting && connecting == shownConnecting)
 		{
 			return;
 		}
 		shownReconnecting = reconnecting;
+		shownConnecting = connecting;
 		if (reconnecting)
 		{
 			setTitle(R.string.cockpit_reconnecting);
+		}
+		else if (connecting)
+		{
+			setTitle(R.string.cockpit_connecting_car);
 		}
 		else
 		{
@@ -295,6 +305,8 @@ public class DashBoardActivity extends AppCompatActivity
 	}
 
 	private boolean shownReconnecting;
+
+	private boolean shownConnecting;
 
 	@Override
 	public void onConfigurationChanged(Configuration newConfig)
