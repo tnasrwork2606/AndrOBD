@@ -27,6 +27,8 @@ import android.os.PowerManager;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import android.widget.ListAdapter;
+import android.view.View;
+import android.widget.TextView;
 
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
@@ -209,6 +211,9 @@ public class DashBoardActivity extends AppCompatActivity
 		// set the desired content screen
 		int resId = getIntent().getIntExtra(RES_ID, R.layout.dashboard);
 		setContentView(resId);
+		// the action bar is hidden on this page, so the title cannot say what the
+		// page is waiting for: the message line in the page does
+		message = findViewById(R.id.dashboardMessage);
 		grid = findViewById(R.id.dashboardGrid);
 		gridLayoutManager = new GridLayoutManager(this, 1);
 		grid.setLayoutManager(gridLayoutManager);
@@ -299,6 +304,24 @@ public class DashBoardActivity extends AppCompatActivity
 		{
 			setTitle(R.string.app_name);
 		}
+		// the same words in the page itself, which is what is visible here
+		if (message != null)
+		{
+			if (reconnecting)
+			{
+				message.setText(R.string.cockpit_reconnecting);
+				message.setVisibility(View.VISIBLE);
+			}
+			else if (connecting)
+			{
+				message.setText(R.string.cockpit_connecting_car);
+				message.setVisibility(View.VISIBLE);
+			}
+			else
+			{
+				message.setVisibility(View.GONE);
+			}
+		}
 		// the gauges write "--" and grey out: zero would be a reading the car never
 		// sent, and the needle stays where the last real answer put it
 		adapter.setStalled(reconnecting);
@@ -307,6 +330,9 @@ public class DashBoardActivity extends AppCompatActivity
 	private boolean shownReconnecting;
 
 	private boolean shownConnecting;
+
+	/** the line in the page which says what the page is waiting for */
+	private TextView message;
 
 	@Override
 	public void onConfigurationChanged(Configuration newConfig)

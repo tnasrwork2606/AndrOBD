@@ -58,14 +58,37 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 	/** true while the answers have stopped: the gauges show nothing then */
 	private boolean stalled;
 
+	/** when the answers came back; a gauge stays empty until its own PID answers */
+	private long freshSinceMs;
+
 	/** @param stalled true while the answers have stopped */
 	void setStalled(boolean stalled)
 	{
 		if (this.stalled != stalled)
 		{
 			this.stalled = stalled;
+			if (!stalled)
+			{
+				// the page starts again from here: every gauge waits for its own
+				// answer instead of showing the one it had before the silence
+				freshSinceMs = System.currentTimeMillis();
+			}
 			notifyDataSetChanged();
 		}
+	}
+
+	/**
+	 * @param pv the gauge's item
+	 * @return when this gauge's own PID last answered, -1 when it never did
+	 */
+	private static long answerAt(EcuDataPv pv)
+	{
+		Object pid = pv.get(EcuDataPv.FID_PID);
+		if (!(pid instanceof Number))
+		{
+			return -1L;
+		}
+		return LiveValues.timestamp(((Number) pid).intValue(), System.currentTimeMillis());
 	}
 
 	/** @return true while the gauges show nothing */
@@ -169,21 +192,22 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 		// Tick triangles show in PID color
 		holder.gauge.setTrianglesColor(pidColor);
 		holder.gauge.setBackgroundCircleColor(pidColor & 0x20FFFFFF);
+		// this gauge's own state: while the answers have stopped, and after they come
+		// back until this gauge's PID has answered again, it writes "--" and greys out
+		boolean gaugeStalled = GaugeDisplay.stalledFor(stalled, answerAt(currPv), freshSinceMs);
+
 		// Use PID specific units and value format
 		holder.gauge.setUnit(currPv.getUnits());
-		holder.gauge.setSpeedTextListener(aFloat -> GaugeDisplay.textFor(stalled,
+		holder.gauge.setSpeedTextListener(aFloat -> GaugeDisplay.textFor(gaugeStalled,
 			String.format(format, aFloat)));
 
 		holder.gauge.setMinSpeed(minValue.floatValue());
 		holder.gauge.setMaxSpeed(maxValue.floatValue());
-		// while the answers have stopped the gauge writes "--", greys out, and its
-		// needle stays where the last real reading put it: zero would be a reading
-		// the car never sent
-		holder.gauge.setAlpha(GaugeDisplay.alphaFor(stalled));
+		holder.gauge.setAlpha(GaugeDisplay.alphaFor(gaugeStalled));
 		// the needle is taken away altogether while nothing is live: a dimmed needle
 		// still points at an old speed and reads as a real one
-		holder.gauge.setNeedleVisible(GaugeDisplay.needleVisible(stalled));
-		float needle = GaugeDisplay.needleFor(stalled, value.floatValue());
+		holder.gauge.setNeedleVisible(GaugeDisplay.needleVisible(gaugeStalled));
+		float needle = GaugeDisplay.needleFor(gaugeStalled, value.floatValue());
 		if (!Float.isNaN(needle))
 		{
 			holder.gauge.speedTo(needle);

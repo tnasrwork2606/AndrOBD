@@ -49,6 +49,21 @@ public final class GaugeDisplay
 	}
 
 	/**
+	 * A gauge of its own: after the answers come back, the ones which have not been
+	 * answered again still show nothing. One flag for the whole page showed every
+	 * gauge at once, with the numbers and the needles from before the silence.
+	 *
+	 * @param stalled true while the answers have stopped
+	 * @param answeredAtMs when this gauge's own PID last answered, -1 when never
+	 * @param freshSinceMs the moment the answers came back
+	 * @return true while this gauge shows nothing
+	 */
+	public static boolean stalledFor(boolean stalled, long answeredAtMs, long freshSinceMs)
+	{
+		return stalled || answeredAtMs < freshSinceMs;
+	}
+
+	/**
 	 * @param stalled true while the answers have stopped
 	 * @return true while the gauge may draw its needle: a needle which stays while
 	 *         nothing is live still points at an old reading

@@ -56,6 +56,28 @@ public class GaugeDisplayTest
 			GaugeDisplay.needleVisible(false));
 	}
 
+	/**
+	 * After the answers come back, each gauge waits for its own PID: one flag for
+	 * the whole page showed every number and every needle at once, with the values
+	 * from before the silence.
+	 */
+	@Test
+	public void eachGaugeWaitsForItsOwnAnswer()
+	{
+		long freshSince = 1_000_000L;
+		// the stall is over, and this gauge's PID has not answered since
+		assertTrue("an old answer is not shown again",
+			GaugeDisplay.stalledFor(false, freshSince - 30_000L, freshSince));
+		assertTrue("and neither is one which never came",
+			GaugeDisplay.stalledFor(false, -1L, freshSince));
+		// its own answer arrived after the stall
+		assertFalse("its own answer makes it live again",
+			GaugeDisplay.stalledFor(false, freshSince + 250L, freshSince));
+		// and while the stall is on, even a fresh answer shows nothing
+		assertTrue("nothing is live during the stall",
+			GaugeDisplay.stalledFor(true, freshSince + 250L, freshSince));
+	}
+
 	@Test
 	public void aStalledGaugeIsDimmedWithoutValueAndWithoutNeedle()
 	{
