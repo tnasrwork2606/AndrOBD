@@ -44,6 +44,23 @@ public final class PollPlanner
 	private static final int[] SLOW_PIDS = {0x04, 0x05, 0x06, 0x07, 0x0E, 0x0F,
 			0x14, 0x15, 0x42, 0x44, 0x45};
 
+	/**
+	 * The three slow readings the cockpit shows all the time: engine load,
+	 * coolant and module voltage. They are never left longer than this between
+	 * two requests, even in slow mode, so a page showing them cannot fall back
+	 * to "--" while the adapter is answering.
+	 */
+	public static final long KEEP_MS = 10000L;
+
+	/** slow readings that are always kept at most KEEP_MS apart */
+	private static final int[] KEEP_PIDS = {0x04, 0x05, 0x42};
+
+	/** the period those readings are held to, settable so a test can compare */
+	private static volatile long keepPeriodMs = KEEP_MS;
+
+	/** the mark of a reading that has waited long enough to be served first */
+	private static final long URGENT = Long.MAX_VALUE / 4;
+
 	/** minimum time between two requests of the same PID, per group */
 	private static volatile long fastPeriodMs = 0L;
 	private static volatile long mediumPeriodMs = 1000L;
@@ -56,6 +73,13 @@ public final class PollPlanner
 	 * of the very first request.
 	 */
 	private static volatile boolean enabled = false;
+
+	/**
+	 * A fast reading that has waited this long is served before anything else,
+	 * so speed, rpm, air flow and both throttle sensors are never more than
+	 * three seconds old at any answer rate the adapter can hold.
+	 */
+	public static final long FAST_URGENT_MS = 2500L;
 
 	private static final Map<Integer, Long> lastRequest = new HashMap<Integer, Long>();
 	private static boolean pairPending = false;
@@ -148,18 +172,62 @@ public final class PollPlanner
 		return GROUP_OTHER;
 	}
 
-	/** minimum period of the group a PID belongs to */
+	/**
+	 * minimum period of a PID: the period of its group, except that the three
+	 * readings the cockpit always shows are never further apart than KEEP_MS
+	 */
 	public static long periodOf(int pid)
 	{
+		long period;
 		switch (groupOf(pid))
 		{
 			case GROUP_FAST:
-				return fastPeriodMs;
+				period = fastPeriodMs;
+				break;
 			case GROUP_MEDIUM:
-				return mediumPeriodMs;
+				period = mediumPeriodMs;
+				break;
 			default:
-				return slowPeriodMs;
+				period = slowPeriodMs;
+				break;
 		}
+		if (isKept(pid))
+		{
+			period = Math.min(period, keepPeriodMs);
+		}
+		return period;
+	}
+
+	/**
+	 * Change the period the always shown slow readings are held to.
+	 *
+	 * @param ms the period in milliseconds, never less than one second
+	 */
+	public static void setKeepPeriodMs(long ms)
+	{
+		keepPeriodMs = Math.max(1000L, ms);
+	}
+
+	/** @return the period the always shown slow readings are held to */
+	public static long getKeepPeriodMs()
+	{
+		return keepPeriodMs;
+	}
+
+	/**
+	 * @param pid a PID code
+	 * @return true when this reading is kept at most keepPeriodMs apart
+	 */
+	public static boolean isKept(int pid)
+	{
+		for (int kept : KEEP_PIDS)
+		{
+			if (kept == pid)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -198,17 +266,36 @@ public final class PollPlanner
 			Long last = lastRequest.get(key);
 			long overdue;
 
+			int group = groupOf(code);
+			long period = periodOf(code);
+			long age = (last == null) ? Long.MAX_VALUE / 4 : now - last.longValue();
 			if (last == null)
 			{
 				// never requested: due immediately, highest group first
-				overdue = Long.MAX_VALUE - periodOf(code);
+				overdue = Long.MAX_VALUE - period;
 			}
 			else
 			{
-				overdue = now - last.longValue() - periodOf(code);
+				overdue = now - last.longValue() - period;
+			}
+			// a fast reading that has waited long enough is served before
+			// anything else, so it can never reach its three second limit; the
+			// rescue is ordered by how far past that point it is, so a slow
+			// reading that is merely old never jumps ahead of it
+			long rescue = Long.MAX_VALUE;
+			if (group == GROUP_FAST)
+			{
+				rescue = FAST_URGENT_MS;
+			}
+			else if (isKept(code))
+			{
+				rescue = keepPeriodMs - 1000L;
+			}
+			if (last != null && age >= rescue)
+			{
+				overdue = URGENT + (age - rescue);
 			}
 
-			int group = groupOf(code);
 			if (chosen == null || overdue > chosenOverdue
 					|| (overdue == chosenOverdue && group < chosenGroup))
 			{

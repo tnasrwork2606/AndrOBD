@@ -58,8 +58,9 @@ public class CockpitTripTest
 		{
 			double value = LiveValues.value(pid, now);
 			CockpitText.number(value, 0);
-			FuelDisplay.consumption(totals.getDistanceKm(), totals.getLitresPerHour(),
-				value, totals.isFuelCut(now));
+			FuelDisplay.Meter meter = new FuelDisplay.Meter();
+			meter.add(now, totals.getLitresPerHour(), value);
+			meter.current(now, totals.isFuelCut(now));
 		}
 		totals.getDistanceKm();
 		totals.getFuelLitres();

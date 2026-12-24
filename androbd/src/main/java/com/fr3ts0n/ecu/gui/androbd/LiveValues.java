@@ -5,6 +5,8 @@
 
 package com.fr3ts0n.ecu.gui.androbd;
 
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
+
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -13,11 +15,20 @@ import java.util.concurrent.ConcurrentHashMap;
  * The cockpit screens only read here. Nothing in this class sends a request,
  * changes a service or touches the connection, so opening, closing or swiping a
  * screen cannot disturb the recording.
+ * <p>
+ * The times are milliseconds from {@code SystemClock.elapsedRealtime()}, which
+ * never goes back, so a clock correction while driving cannot make an old
+ * reading look live. The caller passes the time in, so this can be tested
+ * without a phone.
  */
 public final class LiveValues
 {
-	/** a reading older than this is not shown as live any more */
-	public static final long MAX_AGE_MS = 3000L;
+	/** a fast reading older than this is not shown as live any more */
+	public static final long FAST_MAX_AGE_MS = 3000L;
+	/** how many request periods a slower reading is allowed to be old */
+	public static final double AGE_IN_PERIODS = 2.5;
+	/** the PIDs that are requested continuously and are shown as live */
+	private static final int[] FAST_PIDS = {0x0C, 0x0D, 0x10, 0x11, 0x47};
 
 	private static final class Sample
 	{
@@ -42,7 +53,7 @@ public final class LiveValues
 	/**
 	 * @param pid the PID
 	 * @param value the metric value that just arrived
-	 * @param timestampMs when it arrived
+	 * @param timestampMs when it arrived, from the elapsed clock
 	 */
 	public static void put(int pid, double value, long timestampMs)
 	{
@@ -51,13 +62,19 @@ public final class LiveValues
 
 	/**
 	 * @param pid the PID
-	 * @param now current time
+	 * @param now current elapsed time
 	 * @return the value, or NaN when it is missing or too old to be called live
 	 */
 	public static double value(int pid, long now)
 	{
 		Sample sample = VALUES.get(Integer.valueOf(pid));
-		if (sample == null || now - sample.timestampMs > MAX_AGE_MS)
+		if (sample == null)
+		{
+			return Double.NaN;
+		}
+		long age = now - sample.timestampMs;
+		// a time that went back is not evidence of a fresh reading
+		if (age < 0L || age > limitFor(pid))
 		{
 			return Double.NaN;
 		}
@@ -65,8 +82,47 @@ public final class LiveValues
 	}
 
 	/**
+	 * How old a reading may be and still be shown.
+	 * <p>
+	 * A fast reading keeps the three seconds. A slower one is requested every so
+	 * many seconds, so the limit follows its own request period: two and a half
+	 * periods, never less than three seconds. Engine load, coolant and module
+	 * voltage are never requested further apart than
+	 * {@link PollPlanner#KEEP_MS}, so they stay live.
+	 *
 	 * @param pid the PID
-	 * @param now current time
+	 * @return the age limit in milliseconds
+	 */
+	public static long limitFor(int pid)
+	{
+		if (isFast(pid))
+		{
+			return FAST_MAX_AGE_MS;
+		}
+		long period = PollPlanner.periodOf(pid);
+		long limit = (long) Math.ceil(period * AGE_IN_PERIODS);
+		return Math.max(FAST_MAX_AGE_MS, limit);
+	}
+
+	/**
+	 * @param pid a PID code
+	 * @return true when this reading is requested continuously
+	 */
+	public static boolean isFast(int pid)
+	{
+		for (int fast : FAST_PIDS)
+		{
+			if (fast == pid)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * @param pid the PID
+	 * @param now current elapsed time
 	 * @return when the value arrived, or -1 when there is none
 	 */
 	public static long timestamp(int pid, long now)
@@ -75,7 +131,10 @@ public final class LiveValues
 		return sample == null ? -1L : sample.timestampMs;
 	}
 
-	/** forget every reading, for a new connection */
+	/**
+	 * Forget every reading: a new connection, a disconnect, or a change between
+	 * demo and real data. Nothing may be shown as live after that.
+	 */
 	public static void clear()
 	{
 		VALUES.clear();

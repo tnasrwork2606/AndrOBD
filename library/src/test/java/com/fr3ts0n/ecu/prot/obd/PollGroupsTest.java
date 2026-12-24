@@ -31,6 +31,20 @@ class PollGroupsTest
 	}
 
 	@Test
+	void theThreeReadingsTheCockpitAlwaysShowsAreKeptAtTenSeconds()
+	{
+		PollPlanner.setGroupPeriods(0L, 5000L, 30000L);
+		assertEquals(10000L, PollPlanner.periodOf(0x04));
+		assertEquals(10000L, PollPlanner.periodOf(0x05));
+		assertEquals(10000L, PollPlanner.periodOf(0x42));
+		// the other slow readings stay as they were
+		assertEquals(30000L, PollPlanner.periodOf(0x06));
+		// and in the normal mode nothing changes
+		PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
+		assertEquals(5000L, PollPlanner.periodOf(0x05));
+	}
+
+	@Test
 	void theSlowGroupIsPolledLessOftenThanTheFastOne()
 	{
 		PollPlanner.setGroupPeriods(0L, 1000L, 5000L);

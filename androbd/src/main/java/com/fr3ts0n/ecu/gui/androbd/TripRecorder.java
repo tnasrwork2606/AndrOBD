@@ -6,6 +6,7 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.util.Log;
 
 import com.fr3ts0n.ecu.EcuDataItem;
@@ -64,6 +65,13 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 
 	private EndListener endListener;
 	private long lastFlushMs;
+	/**
+	 * what the screens read: written on the service thread, read anywhere. It is
+	 * immutable, so a screen never takes the store lock and never waits for a
+	 * database write.
+	 */
+	private volatile TripSnapshot published = TripSnapshot.EMPTY;
+	private boolean connected;
 	private String protocolName;
 	private String adapterName;
 	private boolean started;
@@ -97,6 +105,22 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	public TripSnapshot snapshot(long now)
 	{
 		return store.snapshot(now, store.isDemo());
+	}
+
+	/**
+	 * @return the last published snapshot, for the screens. It only reads a field.
+	 */
+	public TripSnapshot published()
+	{
+		return published;
+	}
+
+	/** build the snapshot on this thread and publish it for the screens */
+	private void publish(long now)
+	{
+		TripSnapshot base = store.snapshot(now, store.isDemo());
+		published = new TripSnapshot(base.distanceKm, base.fuelLitres, base.litresPer100Km,
+			base.litresPerHour, logic.isRecording(), store.isDemo(), connected, base.fuelCut);
 	}
 
 	public SampleMeter getMeter()
@@ -153,6 +177,9 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		}
 		store.close();
 		started = false;
+		connected = false;
+		published = TripSnapshot.EMPTY;
+		LiveValues.clear();
 		samples.clear();
 		newItems.clear();
 	}
@@ -178,8 +205,9 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		meter.add(timestampMs);
 		for (ReadingExtractor.Reading reading : ReadingExtractor.extract(service, pid, imperialUnits))
 		{
-			// the cockpit screens read from here; nothing is sent or requested
-			LiveValues.put(reading.pid, reading.metricValue, timestampMs);
+			// the cockpit screens read from here; nothing is sent or requested.
+			// the age is kept on the elapsed clock, which never goes back
+			LiveValues.put(reading.pid, reading.metricValue, SystemClock.elapsedRealtime());
 			Sample sample = new Sample();
 			sample.ts = timestampMs;
 			sample.pid = reading.pid;
@@ -218,6 +246,7 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 			store.flush();
 			lastFlushMs = now;
 		}
+		publish(now);
 	}
 
 	private void writeNewPidItems()
@@ -259,6 +288,7 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	/** report a change of the adapter connection, called on the service thread */
 	public void onConnection(boolean connected, long timestampMs)
 	{
+		this.connected = connected;
 		logic.onConnection(connected, timestampMs);
 		if (connected)
 		{
@@ -267,7 +297,10 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		else
 		{
 			store.noteDisconnected(timestampMs);
+			// nothing that was received before the drop may still look live
+			LiveValues.clear();
 		}
+		publish(timestampMs);
 	}
 
 	@Override
@@ -275,12 +308,14 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	{
 		store.startTrip(timestampMs, protocolName, adapterName);
 		Log.i(TAG, "trip started at " + timestampMs);
+		publish(timestampMs);
 	}
 
 	@Override
 	public void onTripEnded(long timestampMs, String reason)
 	{
 		store.endTrip(timestampMs, reason);
+		publish(timestampMs);
 		Log.i(TAG, "trip ended at " + timestampMs + ": " + reason);
 		if (endListener != null)
 		{

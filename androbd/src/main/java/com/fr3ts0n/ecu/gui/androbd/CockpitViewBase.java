@@ -13,17 +13,19 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
 
 /**
  * The two cockpit pages only read what the app already received: the freshest
- * readings in {@link LiveValues} and the running trip in {@link TripSnapshot}.
+ * readings in {@link LiveValues} and the published trip in {@link TripSnapshot}.
  * Nothing here sends a request or changes a service.
  * <p>
  * Every number is formatted outside {@link #onDraw(Canvas)} and only when it
- * changes, and every paint and shape is created once, so a frame allocates
- * nothing.
+ * changes, the layout is worked out once per size in {@link CockpitGeometry},
+ * and every paint, shader and shape is created there too, so a frame allocates
+ * nothing. Ages are measured on the elapsed clock, which never goes back.
  */
 public abstract class CockpitViewBase extends View
 {
@@ -39,23 +41,43 @@ public abstract class CockpitViewBase extends View
 	protected static final int COLOR_NEEDLE = 0xFFE23B3B;
 	protected static final int COLOR_CHAMPAGNE = 0xFFE9C48C;
 	protected static final int COLOR_GREEN = 0xFF5BE08C;
-	protected static final int COLOR_RED_ZONE = 0xFF7A1F1F;
+	protected static final int COLOR_RED_ZONE = 0xFFE23B3B;
 	protected static final int COLOR_BAR_NEUTRAL_A = 0xFF6FA8DC;
 	protected static final int COLOR_BAR_NEUTRAL_B = 0xFFC0C6CF;
 	protected static final int COLOR_RECORDING = 0xFFE23B3B;
+	/** the tape background of page D, visible against the page */
+	protected static final int COLOR_TAPE = 0xFF1C2428;
 
 	protected final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 	protected final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
 	protected final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+	protected final Paint measurePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 	protected final RectF shape = new RectF();
 	protected final RectF shapeInner = new RectF();
 
 	protected Typeface pageTypeface = Typeface.DEFAULT;
+	protected Typeface pageBoldTypeface = Typeface.DEFAULT_BOLD;
+
+	protected final CockpitLabels labels = new CockpitLabels();
+	protected CockpitGeometry geometry;
 
 	protected TripSnapshot trip = TripSnapshot.EMPTY;
 	protected boolean disconnected;
 	protected boolean demo;
 	protected boolean recording;
+
+	/** measures text with the page font, for the layout */
+	protected final CockpitGeometry.TextMeasure textMeasure =
+		new CockpitGeometry.TextMeasure()
+		{
+			@Override
+			public float width(String content, float sizePx, boolean bold)
+			{
+				measurePaint.setTextSize(sizePx);
+				measurePaint.setTypeface(bold ? pageBoldTypeface : pageTypeface);
+				return measurePaint.measureText(content == null ? "" : content);
+			}
+		};
 
 	private final Handler handler = new Handler(Looper.getMainLooper());
 	private final Runnable ticker = new Runnable()
@@ -126,27 +148,50 @@ public abstract class CockpitViewBase extends View
 		stroke.setStrokeCap(Paint.Cap.ROUND);
 		text.setColor(COLOR_TEXT);
 		text.setTextAlign(Paint.Align.CENTER);
+		measurePaint.setStyle(Paint.Style.FILL);
 	}
 
 	/** the page typeface, or the system one when the bundled font is missing */
 	protected void setPageTypeface(Typeface typeface)
 	{
 		pageTypeface = (typeface == null) ? Typeface.DEFAULT : typeface;
+		pageBoldTypeface = pageTypeface;
 		text.setTypeface(pageTypeface);
+		measurePaint.setTypeface(pageTypeface);
 	}
+
+	/** fill the page words from the resources */
+	protected abstract void loadLabels();
+
+	/**
+	 * Build the page layout and everything that depends on its size.
+	 *
+	 * @param w the width in pixels
+	 * @param h the height in pixels
+	 */
+	protected abstract void buildLayout(float w, float h);
 
 	/**
 	 * Read the fresh values and rebuild the numbers that changed.
 	 *
+	 * @param now elapsed time in milliseconds
 	 * @return true when something changed and the page has to be drawn again
 	 */
 	protected abstract boolean refreshValues(long now);
 
+	@Override
+	protected void onSizeChanged(int w, int h, int oldw, int oldh)
+	{
+		super.onSizeChanged(w, h, oldw, oldh);
+		loadLabels();
+		buildLayout(w, h);
+	}
+
 	/** redraw only when a value changed, or while a needle is still easing */
 	private void refresh()
 	{
-		long now = System.currentTimeMillis();
-		trip = TripService.snapshot(now);
+		long now = SystemClock.elapsedRealtime();
+		trip = TripService.snapshot();
 		demo = trip.demo;
 		recording = trip.recording;
 		disconnected = !trip.connected && !trip.demo;
@@ -234,12 +279,7 @@ public abstract class CockpitViewBase extends View
 		return LiveValues.value(pid, now);
 	}
 
-	protected boolean isLandscape()
-	{
-		return getWidth() >= getHeight();
-	}
-
-	/** a readable size that still fits a large system font setting */
+	/** a readable size, for text that should follow the system font setting */
 	protected float sp(float dp)
 	{
 		return dp * getResources().getDisplayMetrics().scaledDensity;
@@ -250,98 +290,100 @@ public abstract class CockpitViewBase extends View
 		return value * getResources().getDisplayMetrics().density;
 	}
 
-	protected void drawText(Canvas canvas, String content, float x, float y, Paint paint)
-	{
-		if (content == null || content.length() == 0)
-		{
-			return;
-		}
-		canvas.drawText(content, x, y, paint);
-	}
-
 	protected void paintText(float sizePx, int color, boolean bold)
 	{
 		text.setTextSize(sizePx);
 		text.setColor(color);
-		text.setFakeBoldText(bold);
-	}
-
-	/** the recording mark above the page: a red dot with the word under it */
-	protected void drawRecordingMarkAbove(Canvas canvas, float x, float dotY, float radius)
-	{
-		if (!recording)
-		{
-			return;
-		}
-		fill.setColor(COLOR_RECORDING);
-		canvas.drawCircle(x, dotY, radius, fill);
-		paintText(sp(13f), COLOR_RECORDING, true);
-		canvas.drawText(getContext().getString(R.string.cockpit_recording), x,
-			dotY + radius + sp(16f), text);
-	}
-
-	/** the recording mark at the end of a row: the word, and the dot on its right */
-	protected void drawRecordingMarkAtEnd(Canvas canvas, float rightX, float y, float radius)
-	{
-		if (!recording)
-		{
-			return;
-		}
-		paintText(sp(13f), COLOR_RECORDING, true);
-		text.setTextAlign(Paint.Align.RIGHT);
-		float dotX = rightX - radius;
-		canvas.drawText(getContext().getString(R.string.cockpit_recording), dotX - radius * 2f, y, text);
-		text.setTextAlign(Paint.Align.CENTER);
-		fill.setColor(COLOR_RECORDING);
-		canvas.drawCircle(dotX, y - radius * 0.7f, radius, fill);
+		text.setTypeface(bold ? pageBoldTypeface : pageTypeface);
+		text.setFakeBoldText(false);
 	}
 
 	/**
 	 * @param value a formatted number
-	 * @param unitResource the unit string
+	 * @param unit the unit string
 	 * @return the number and its unit, or "--" when the number is missing
 	 */
-	protected String withUnit(String value, int unitResource)
+	protected String withUnit(String value, String unit)
 	{
 		if (value == null || CockpitText.MISSING.equals(value))
 		{
 			return CockpitText.MISSING;
 		}
-		return value + " " + getContext().getString(unitResource);
+		return value + " " + unit;
 	}
 
-	/** a bottom row cell: a dim label, and the bright value with its unit under it */
-	protected void drawLabeledCell(Canvas canvas, float cx, float valueBaseline, String label,
-	                              String value)
+	/** the bottom row: a dim label, the bright value under it */
+	protected void drawCells(Canvas canvas)
 	{
-		paintText(sp(12f), COLOR_TEXT_DIM, false);
-		canvas.drawText(label, cx, valueBaseline - sp(19f), text);
-		paintText(sp(20f), COLOR_TEXT, true);
-		canvas.drawText(value, cx, valueBaseline, text);
+		if (geometry == null)
+		{
+			return;
+		}
+		for (int i = 0; i < geometry.cellCount; i++)
+		{
+			paintText(geometry.cellLabelSize, COLOR_TEXT_DIM, false);
+			canvas.drawText(geometry.cellLabel[i], geometry.cellCx[i],
+				geometry.cellLabelY[i], text);
+			paintText(geometry.cellValueSize, COLOR_TEXT, true);
+			canvas.drawText(cellValueText(i), geometry.cellCx[i], geometry.cellValueY[i], text);
+		}
+	}
+
+	/** @param index the cell @return the value a cell shows */
+	protected abstract String cellValueText(int index);
+
+	/** the recording mark: a red dot and the word, only while a trip is recorded */
+	protected void drawRecordingMark(Canvas canvas)
+	{
+		if (!recording || geometry == null)
+		{
+			return;
+		}
+		float radius = geometry.recordingDotRadius;
+		if (geometry.recordingStyle == CockpitGeometry.RECORDING_ABOVE)
+		{
+			fill.setColor(COLOR_RECORDING);
+			canvas.drawCircle(geometry.recordingX, geometry.recordingY, radius, fill);
+			paintText(geometry.recordingTextSize, COLOR_RECORDING, true);
+			canvas.drawText(labels.recording, geometry.recordingX,
+				geometry.recordingY + radius + geometry.recordingTextSize, text);
+		}
+		else
+		{
+			paintText(geometry.recordingTextSize, COLOR_RECORDING, true);
+			text.setTextAlign(Paint.Align.RIGHT);
+			canvas.drawText(labels.recording, geometry.recordingX - radius * 3f,
+				geometry.recordingY, text);
+			text.setTextAlign(Paint.Align.CENTER);
+			fill.setColor(COLOR_RECORDING);
+			canvas.drawCircle(geometry.recordingX - radius, geometry.recordingY
+				- geometry.recordingTextSize * 0.3f, radius, fill);
+		}
 	}
 
 	/** the demo label, in the corner of the page */
-	protected void drawDemoLabel(Canvas canvas, float x, float y)
+	protected void drawDemoLabel(Canvas canvas)
 	{
 		if (!demo)
 		{
 			return;
 		}
-		paintText(sp(14f), COLOR_CHAMPAGNE, true);
+		paintText(geometry == null ? sp(14f) : geometry.cellLabelSize * 1.2f, COLOR_CHAMPAGNE, true);
 		text.setTextAlign(Paint.Align.RIGHT);
-		canvas.drawText(getContext().getString(R.string.cockpit_demo), x, y, text);
+		canvas.drawText(labels.demo, getWidth() - dp(12f), dp(20f), text);
 		text.setTextAlign(Paint.Align.CENTER);
 	}
 
 	/** the disconnected message, in the middle of the page */
-	protected void drawDisconnected(Canvas canvas, float x, float y)
+	protected void drawDisconnected(Canvas canvas)
 	{
 		if (!disconnected)
 		{
 			return;
 		}
-		paintText(sp(20f), COLOR_TEXT_DIM, true);
-		canvas.drawText(getContext().getString(R.string.cockpit_not_connected), x, y, text);
+		float size = geometry == null ? sp(20f) : geometry.cellValueSize * 1.3f;
+		paintText(size, COLOR_TEXT_DIM, true);
+		canvas.drawText(labels.notConnected, getWidth() / 2f, getHeight() / 2f, text);
 	}
 
 	protected static int alpha(int color, int alphaValue)

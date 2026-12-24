@@ -8,6 +8,7 @@ package com.fr3ts0n.ecu.gui.androbd;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 
 /**
@@ -43,42 +44,21 @@ public final class CockpitAircraftView extends CockpitViewBase
 	private final Field coolantText = new Field();
 	private final Field batteryText = new Field();
 
+	private final FuelDisplay.Meter fuelMeter = new FuelDisplay.Meter();
+
+	private final TapeLabels speedLabels = new TapeLabels(10.0);
+	private final TapeLabels rpmLabels = new TapeLabels(500.0);
+
 	private String consumptionLabel = "";
 	private String distanceCell = CockpitText.MISSING;
 	private String fuelCell = CockpitText.MISSING;
+	private String consumptionCell = CockpitText.MISSING;
 	private String coolantCell = CockpitText.MISSING;
 	private String batteryCell = CockpitText.MISSING;
 	private String throttleCell = CockpitText.MISSING;
 	private String loadCell = CockpitText.MISSING;
 
-	private final TapeLabels speedLabels = new TapeLabels(10.0);
-	private final TapeLabels rpmLabels = new TapeLabels(500.0);
-
-	// geometry
-	private float speedTapeX;
-	private float rpmTapeX;
-	private float tapeHalfWidth;
-	private float tapeCenterY;
-	private float tapeHalfHeight;
-	private float pixelsPerLabel;
-	private float headerY;
-	private float gaugeLeftCx;
-	private float gaugeRightCx;
-	private float gaugeCy;
-	private float gaugeRadius;
-	private float gaugeLabelY;
-	private float gaugeValueY;
-	private float barLeft;
-	private float barRight;
-	private float barTextLeft;
-	private float barTextRight;
-	private float coolantBarY;
-	private float batteryBarY;
-	private float separatorY;
-	private float bottomRowY;
-
 	private double speedNow = Double.NaN;
-	private double rpmNow = Double.NaN;
 
 	/**
 	 * The numbers written beside a tape. They are rebuilt when the reading or
@@ -114,73 +94,50 @@ public final class CockpitAircraftView extends CockpitViewBase
 	private void initPage()
 	{
 		setPageTypeface(Fonts.b612(getContext()));
-		consumptionLabel = getContext().getString(R.string.cockpit_per_100km);
+		pageBoldTypeface = Fonts.b612Bold(getContext());
 	}
 
 	@Override
-	protected void onSizeChanged(int w, int h, int oldw, int oldh)
+	protected void loadLabels()
 	{
-		super.onSizeChanged(w, h, oldw, oldh);
-		boolean landscape = w >= h;
-		if (landscape)
-		{
-			tapeHalfWidth = w * 0.105f;
-			speedTapeX = w * 0.14f;
-			rpmTapeX = w * 0.86f;
-			tapeCenterY = h * 0.45f;
-			tapeHalfHeight = h * 0.335f;
-			pixelsPerLabel = h * 0.072f;
-			headerY = h * 0.075f;
-			gaugeRadius = Math.min(w * 0.075f, h * 0.13f);
-			gaugeLeftCx = w * 0.405f;
-			gaugeRightCx = w * 0.56f;
-			gaugeCy = h * 0.34f;
-			gaugeLabelY = h * 0.145f;
-			gaugeValueY = h * 0.395f;
-			barLeft = w * 0.39f;
-			barRight = w * 0.56f;
-			barTextLeft = w * 0.375f;
-			barTextRight = w * 0.585f;
-			coolantBarY = h * 0.505f;
-			batteryBarY = h * 0.575f;
-			separatorY = h * 0.815f;
-			bottomRowY = h * 0.905f;
-		}
-		else
-		{
-			tapeHalfWidth = w * 0.13f;
-			speedTapeX = w * 0.20f;
-			rpmTapeX = w * 0.80f;
-			tapeCenterY = h * 0.20f;
-			tapeHalfHeight = h * 0.135f;
-			pixelsPerLabel = h * 0.033f;
-			headerY = h * 0.045f;
-			gaugeRadius = Math.min(w * 0.16f, h * 0.075f);
-			gaugeLeftCx = w * 0.32f;
-			gaugeRightCx = w * 0.68f;
-			gaugeCy = h * 0.47f;
-			gaugeLabelY = h * 0.385f;
-			gaugeValueY = h * 0.535f;
-			barLeft = w * 0.36f;
-			barRight = w * 0.62f;
-			barTextLeft = w * 0.345f;
-			barTextRight = w * 0.645f;
-			coolantBarY = h * 0.625f;
-			batteryBarY = h * 0.695f;
-			separatorY = h * 0.775f;
-			bottomRowY = h * 0.885f;
-		}
+		labels.kmh = getContext().getString(R.string.cockpit_kmh);
+		labels.rpm = getContext().getString(R.string.cockpit_rpm);
+		labels.throttleOpen = getContext().getString(R.string.cockpit_throttle_open);
+		labels.engineLoad = getContext().getString(R.string.cockpit_engine_load);
+		labels.coolant = getContext().getString(R.string.cockpit_coolant);
+		labels.battery = getContext().getString(R.string.cockpit_battery);
+		labels.trip = getContext().getString(R.string.cockpit_trip);
+		labels.fuelUsed = getContext().getString(R.string.cockpit_fuel_used);
+		labels.per100km = getContext().getString(R.string.cockpit_per_100km);
+		labels.perHour = getContext().getString(R.string.cockpit_per_hour);
+		labels.volt = getContext().getString(R.string.cockpit_volt);
+		labels.celsius = getContext().getString(R.string.cockpit_celsius);
+		labels.km = getContext().getString(R.string.cockpit_km);
+		labels.litre = getContext().getString(R.string.cockpit_litre);
+		labels.recording = getContext().getString(R.string.cockpit_recording);
+		labels.demo = getContext().getString(R.string.cockpit_demo);
+		labels.notConnected = getContext().getString(R.string.cockpit_not_connected);
+		consumptionLabel = labels.per100km;
+	}
+
+	@Override
+	protected void buildLayout(float w, float h)
+	{
+		geometry = CockpitGeometry.aircraft(w, h, labels, textMeasure);
+		speedLabels.geometry = -1f;
+		rpmLabels.geometry = -1f;
 	}
 
 	@Override
 	protected boolean refreshValues(long now)
 	{
 		speedNow = value(TripStore.PID_SPEED, now);
-		rpmNow = value(TripStore.PID_RPM, now);
+		double rpm = value(TripStore.PID_RPM, now);
 		double throttle = value(TripStore.PID_TP, now);
 		double load = value(LOAD_PID, now);
 		double coolant = value(TripStore.PID_COOLANT, now);
 		double battery = value(BATTERY_PID, now);
+		double maf = value(TripStore.PID_MAF, now);
 
 		boolean changed = false;
 		if (speedText.set(speedNow, 0))
@@ -188,10 +145,10 @@ public final class CockpitAircraftView extends CockpitViewBase
 			changed = true;
 			fillLabels(speedLabels, speedNow);
 		}
-		if (rpmText.set(rpmNow, 0))
+		if (rpmText.set(rpm, 0))
 		{
 			changed = true;
-			fillLabels(rpmLabels, rpmNow);
+			fillLabels(rpmLabels, rpm);
 		}
 		if (throttleText.set(throttle, 0))
 		{
@@ -205,40 +162,42 @@ public final class CockpitAircraftView extends CockpitViewBase
 		}
 		if (coolantText.set(coolant, 0))
 		{
-			coolantCell = withUnit(coolantText.text, R.string.cockpit_celsius);
+			coolantCell = withUnit(coolantText.text, labels.celsius);
 			changed = true;
 		}
 		if (batteryText.set(battery, 1))
 		{
-			batteryCell = withUnit(batteryText.text, R.string.cockpit_volt);
-			changed = true;
-		}
-		// a first measurement also has to put the tape numbers in place
-		if (speedLabels.geometry != pixelsPerLabel)
-		{
-			fillLabels(speedLabels, speedNow);
-			fillLabels(rpmLabels, rpmNow);
+			batteryCell = withUnit(batteryText.text, labels.volt);
 			changed = true;
 		}
 		if (distanceText.set(trip.distanceKm, 1))
 		{
-			distanceCell = withUnit(distanceText.text, R.string.cockpit_km);
+			distanceCell = withUnit(distanceText.text, labels.km);
 			changed = true;
 		}
 		if (fuelText.set(trip.fuelLitres, 1))
 		{
-			fuelCell = withUnit(fuelText.text, R.string.cockpit_litre);
+			fuelCell = withUnit(fuelText.text, labels.litre);
 			changed = true;
 		}
-
-		FuelDisplay.Reading consumption = FuelDisplay.consumption(trip.litresPer100Km,
-			trip.litresPerHour, speedNow, trip.fuelCut);
-		changed |= consumptionText.set(consumption.value, 1);
-		String label = getContext().getString(consumption.perHour
-			? R.string.cockpit_per_hour : R.string.cockpit_per_100km);
+		fuelMeter.add(now, Double.isNaN(maf) ? Double.NaN : FuelCalc.litresPerHour(maf), speedNow);
+		FuelDisplay.Reading reading = fuelMeter.current(now, trip.fuelCut);
+		if (consumptionText.set(reading.value, 1))
+		{
+			consumptionCell = consumptionText.text;
+			changed = true;
+		}
+		String label = reading.perHour ? labels.perHour : labels.per100km;
 		if (!label.equals(consumptionLabel))
 		{
 			consumptionLabel = label;
+			changed = true;
+		}
+		// a first measurement also has to put the tape numbers in place
+		if (geometry != null && speedLabels.geometry != geometry.speedPixelsPerLabel)
+		{
+			fillLabels(speedLabels, speedNow);
+			fillLabels(rpmLabels, rpm);
 			changed = true;
 		}
 		return changed;
@@ -252,15 +211,20 @@ public final class CockpitAircraftView extends CockpitViewBase
 	/** rebuild the numbers beside a tape, for the current reading and size */
 	private void fillLabels(TapeLabels labels, double middle)
 	{
+		if (geometry == null)
+		{
+			return;
+		}
 		labels.middle = Double.isNaN(middle) ? 0.0 : middle;
-		labels.geometry = pixelsPerLabel;
-		TapeScale tape = new TapeScale(labels.step, pixelsPerLabel);
-		int count = 0;
-		double first = Math.ceil((labels.middle - tape.labelsInHalf(tapeHalfHeight) * labels.step)
-			/ labels.step) * labels.step;
+		labels.geometry = geometry.speedPixelsPerLabel;
+		float half = (geometry.tapeBottom - geometry.tapeTop) / 2f;
+		TapeScale tape = new TapeScale(labels.step, geometry.speedPixelsPerLabel);
+		int half_count = tape.labelsInHalf(half);
+		double first = Math.ceil((labels.middle - half_count * labels.step) / labels.step)
+			* labels.step;
 		labels.first = first;
-		for (int i = 0; i <= tape.labelsInHalf(tapeHalfHeight) * 2 + 1
-			&& count < labels.texts.length; i++)
+		int count = 0;
+		for (int i = 0; i <= half_count * 2 + 1 && count < labels.texts.length; i++)
 		{
 			double value = first + i * labels.step;
 			if (value < 0.0)
@@ -273,36 +237,68 @@ public final class CockpitAircraftView extends CockpitViewBase
 	}
 
 	@Override
+	protected String cellValueText(int index)
+	{
+		switch (index)
+		{
+			case 0:
+				return distanceCell;
+			case 1:
+				return fuelCell;
+			default:
+				return consumptionCell;
+		}
+	}
+
+	/** the third cell's label is its unit, which changes with the speed */
+	@Override
+	protected void drawCells(Canvas canvas)
+	{
+		if (geometry == null)
+		{
+			return;
+		}
+		geometry.cellLabel[2] = consumptionLabel;
+		super.drawCells(canvas);
+	}
+
+	@Override
 	protected void onDraw(Canvas canvas)
 	{
+		if (geometry == null)
+		{
+			return;
+		}
 		canvas.drawColor(COLOR_BACKGROUND);
 
-		paintText(tapeHalfWidth * 0.20f, COLOR_TEXT, false);
-		canvas.drawText(getContext().getString(R.string.cockpit_kmh), speedTapeX, headerY, text);
-		canvas.drawText(getContext().getString(R.string.cockpit_rpm), rpmTapeX, headerY, text);
+		paintText(geometry.tapeHeaderSize, COLOR_TEXT, false);
+		canvas.drawText(labels.kmh, geometry.speedTapeCx(), geometry.tapeHeaderY, text);
+		canvas.drawText(labels.rpm, geometry.rpmTapeCx(), geometry.tapeHeaderY, text);
 
-		drawTape(canvas, speedTapeX, true, speedLabels, speedText.text);
-		drawTape(canvas, rpmTapeX, false, rpmLabels, rpmText.text);
+		drawTape(canvas, geometry.speedTapeLeft, geometry.speedTapeRight, true, speedLabels,
+			speedText.text, geometry.speedTapeValueSize);
+		drawTape(canvas, geometry.rpmTapeLeft, geometry.rpmTapeRight, false, rpmLabels,
+			rpmText.text, geometry.rpmTapeValueSize);
 
-		drawArcGauge(canvas, gaugeLeftCx, gaugeCy, gaugeRadius, throttleText.shown,
-			throttleCell, getContext().getString(R.string.cockpit_throttle_open));
-		drawArcGauge(canvas, gaugeRightCx, gaugeCy, gaugeRadius, loadText.shown,
-			loadCell, getContext().getString(R.string.cockpit_engine_load));
+		drawArcGauge(canvas, geometry.gaugeLeftCx, geometry.gaugeCy, throttleText.shown,
+			throttleCell, labels.throttleOpen);
+		drawArcGauge(canvas, geometry.gaugeRightCx, geometry.gaugeCy, loadText.shown,
+			loadCell, labels.engineLoad);
 
-		drawBar(canvas, coolantBarY, coolantText.shown, COOLANT_MIN_C, COOLANT_MAX_C,
-			coolantCell, getContext().getString(R.string.cockpit_coolant),
-			COLOR_BAR_NEUTRAL_A);
-		drawBar(canvas, batteryBarY, batteryText.shown, BATTERY_MIN_V, BATTERY_MAX_V,
-			batteryCell, getContext().getString(R.string.cockpit_battery),
-			COLOR_BAR_NEUTRAL_B);
+		drawBar(canvas, geometry.coolantBarY, coolantText.shown, COOLANT_MIN_C, COOLANT_MAX_C,
+			coolantCell, labels.coolant, COLOR_BAR_NEUTRAL_A);
+		drawBar(canvas, geometry.batteryBarY, batteryText.shown, BATTERY_MIN_V, BATTERY_MAX_V,
+			batteryCell, labels.battery, COLOR_BAR_NEUTRAL_B);
 
 		stroke.setColor(COLOR_FACE);
 		stroke.setStrokeWidth(dp(1.4f));
-		canvas.drawLine(dp(8f), separatorY, getWidth() - dp(8f), separatorY, stroke);
+		canvas.drawLine(dp(8f), geometry.separatorY, getWidth() - dp(8f), geometry.separatorY,
+			stroke);
 
-		drawBottomRow(canvas);
-		drawDisconnected(canvas, getWidth() / 2f, getHeight() / 2f);
-		drawDemoLabel(canvas, getWidth() - dp(12f), dp(20f));
+		drawCells(canvas);
+		drawRecordingMark(canvas);
+		drawDisconnected(canvas);
+		drawDemoLabel(canvas);
 	}
 
 	/**
@@ -310,55 +306,58 @@ public final class CockpitAircraftView extends CockpitViewBase
 	 *
 	 * @param left true for the tape whose numbers sit on the left of the ticks
 	 */
-	private void drawTape(Canvas canvas, float x, boolean left, TapeLabels labels, String valueText)
+	private void drawTape(Canvas canvas, float left, float right, boolean numbersLeft,
+	                      TapeLabels labels, String valueText, float valueSize)
 	{
-		shape.set(x - tapeHalfWidth, tapeCenterY - tapeHalfHeight,
-			x + tapeHalfWidth, tapeCenterY + tapeHalfHeight);
-		fill.setColor(COLOR_FACE);
-		canvas.drawRoundRect(shape, dp(4f), dp(4f), fill);
+		// the tape background
+		shape.set(left, geometry.tapeTop, right, geometry.tapeBottom);
+		fill.setShader(null);
+		fill.setColor(COLOR_TAPE);
+		canvas.drawRoundRect(shape, dp(3f), dp(3f), fill);
 
-		TapeScale tape = new TapeScale(labels.step, pixelsPerLabel);
-		float labelSize = tapeHalfWidth * 0.20f;
-		float tickLength = tapeHalfWidth * 0.10f;
-		float innerEdge = left ? x + tapeHalfWidth : x - tapeHalfWidth;
-		float tickEnd = left ? innerEdge - tickLength : innerEdge + tickLength;
+		TapeScale tape = new TapeScale(labels.step, geometry.speedPixelsPerLabel);
+		float centerY = (geometry.tapeTop + geometry.tapeBottom) / 2f;
+		float half = (geometry.tapeBottom - geometry.tapeTop) / 2f;
+		float numberSize = geometry.tapeNumberSize;
+		float tickLength = (right - left) * 0.10f;
+		float innerEdge = numbersLeft ? right : left;
+		float tickEnd = numbersLeft ? innerEdge - tickLength : innerEdge + tickLength;
 		for (int i = 0; i < labels.count; i++)
 		{
 			double label = labels.first + i * labels.step;
-			float y = tapeCenterY - tape.offsetFor(label, labels.middle);
-			if (y < tapeCenterY - tapeHalfHeight + labelSize
-				|| y > tapeCenterY + tapeHalfHeight - labelSize * 0.4f)
+			float y = centerY - tape.offsetFor(label, labels.middle);
+			if (y < centerY - half + numberSize || y > centerY + half - numberSize * 0.4f)
 			{
 				continue;
 			}
 			stroke.setColor(COLOR_RIM);
-			stroke.setStrokeWidth(dp(1.6f));
+			stroke.setStrokeWidth(dp(1.4f));
 			canvas.drawLine(innerEdge, y, tickEnd, y, stroke);
-			paintText(labelSize, COLOR_TEXT, false);
-			text.setTextAlign(left ? Paint.Align.RIGHT : Paint.Align.LEFT);
-			float textX = left ? innerEdge - tickLength - labelSize * 0.35f
-				: innerEdge + tickLength + labelSize * 0.35f;
-			canvas.drawText(labels.texts[i], textX, y + labelSize * 0.36f, text);
+			paintText(numberSize, COLOR_TEXT, false);
+			text.setTextAlign(numbersLeft ? Paint.Align.RIGHT : Paint.Align.LEFT);
+			float textX = numbersLeft ? innerEdge - tickLength - numberSize * 0.3f
+				: innerEdge + tickLength + numberSize * 0.3f;
+			canvas.drawText(labels.texts[i], textX, y + numberSize * 0.36f, text);
 			text.setTextAlign(Paint.Align.CENTER);
 		}
 
-		// the fixed box with the live value, in green
-		float boxHalfHeight = tapeHalfHeight * 0.26f;
-		shapeInner.set(x - tapeHalfWidth - dp(4f), tapeCenterY - boxHalfHeight,
-			x + tapeHalfWidth + dp(4f), tapeCenterY + boxHalfHeight);
+		// the fixed box with the live value, in green and bold
+		float boxHalf = valueSize * 0.72f;
+		shapeInner.set(left, centerY - boxHalf, right, centerY + boxHalf);
 		fill.setColor(COLOR_BACKGROUND);
 		canvas.drawRect(shapeInner, fill);
 		stroke.setColor(COLOR_RIM_LIGHT);
 		stroke.setStrokeWidth(dp(2f));
 		canvas.drawRect(shapeInner, stroke);
-		paintText(boxHalfHeight * 1.05f, COLOR_GREEN, true);
-		canvas.drawText(valueText, x, tapeCenterY + boxHalfHeight * 0.38f, text);
+		paintText(valueSize, COLOR_GREEN, true);
+		canvas.drawText(valueText, (left + right) / 2f, centerY + valueSize * 0.36f, text);
 	}
 
 	/** an arc gauge, open at the bottom, filled from its left end to the value */
-	private void drawArcGauge(Canvas canvas, float cx, float cy, float radius, double percent,
-	                          String percentText, String label)
+	private void drawArcGauge(Canvas canvas, float cx, float cy, double percent, String percentText,
+	                          String label)
 	{
+		float radius = geometry.gaugeRadius;
 		stroke.setStrokeWidth(radius * 0.11f);
 		stroke.setColor(COLOR_RIM);
 		shape.set(cx - radius, cy - radius, cx + radius, cy + radius);
@@ -368,7 +367,6 @@ public final class CockpitAircraftView extends CockpitViewBase
 			float fraction = (float) Math.max(0.0, Math.min(1.0, percent / 100.0));
 			stroke.setColor(COLOR_GREEN);
 			canvas.drawArc(shape, ARC_START, ARC_SWEEP * fraction, false, stroke);
-			// the white needle from the middle to the arc
 			float angle = ARC_START + ARC_SWEEP * fraction;
 			stroke.setColor(COLOR_TEXT);
 			stroke.setStrokeWidth(radius * 0.045f);
@@ -376,10 +374,10 @@ public final class CockpitAircraftView extends CockpitViewBase
 				cx + (float) Math.cos(Math.toRadians(angle)) * radius * 0.98f,
 				cy + (float) Math.sin(Math.toRadians(angle)) * radius * 0.98f, stroke);
 		}
-		paintText(radius * 0.20f, COLOR_TEXT_DIM, false);
-		canvas.drawText(label, cx, gaugeLabelY, text);
-		paintText(radius * 0.30f, COLOR_TEXT, true);
-		canvas.drawText(percentText, cx, gaugeValueY, text);
+		paintText(geometry.gaugeLabelSize, COLOR_TEXT_DIM, false);
+		canvas.drawText(label, cx, geometry.gaugeLabelY, text);
+		paintText(geometry.gaugeValueSize, COLOR_TEXT, true);
+		canvas.drawText(percentText, cx, geometry.gaugeValueY, text);
 	}
 
 	/** a thin bar: the value at its left, the name at its right, a marker on the value */
@@ -387,24 +385,25 @@ public final class CockpitAircraftView extends CockpitViewBase
 	                     String valueText, String label, int color)
 	{
 		float height = dp(9f);
-		shape.set(barLeft, y - height / 2f, barRight, y + height / 2f);
+		shape.set(geometry.barLeft, y - height / 2f, geometry.barRight, y + height / 2f);
 		fill.setColor(COLOR_FACE);
 		canvas.drawRect(shape, fill);
 
-		float fraction = 0f;
 		if (!Double.isNaN(value))
 		{
-			fraction = (float) ((value - min) / (max - min));
+			float fraction = (float) ((value - min) / (max - min));
 			fraction = Math.max(0f, Math.min(1f, fraction));
 			if (fraction > 0f)
 			{
 				fill.setColor(color);
-				shapeInner.set(barLeft, y - height / 2f, barLeft + (barRight - barLeft) * fraction,
+				shapeInner.set(geometry.barLeft, y - height / 2f,
+					geometry.barLeft + (geometry.barRight - geometry.barLeft) * fraction,
 					y + height / 2f);
 				canvas.drawRect(shapeInner, fill);
 			}
-			// a small triangle under the bar at the value
-			float markerX = barLeft + (barRight - barLeft) * fraction;
+			// a small marker under the bar at the value
+			float markerX = geometry.barLeft
+				+ (geometry.barRight - geometry.barLeft) * fraction;
 			float markerSize = height * 0.75f;
 			stroke.setColor(COLOR_TEXT);
 			stroke.setStrokeWidth(dp(1.6f));
@@ -416,24 +415,12 @@ public final class CockpitAircraftView extends CockpitViewBase
 				y + height * 2.0f, stroke);
 		}
 
-		paintText(sp(14f), COLOR_TEXT, true);
+		paintText(geometry.barValueSize, COLOR_TEXT, true);
 		text.setTextAlign(Paint.Align.RIGHT);
-		canvas.drawText(valueText, barTextLeft, y + sp(5f), text);
+		canvas.drawText(valueText, geometry.barValueLeft, y + geometry.barValueSize * 0.36f, text);
 		text.setTextAlign(Paint.Align.LEFT);
-		paintText(sp(12f), COLOR_TEXT_DIM, false);
-		canvas.drawText(label, barTextRight, y + sp(4f), text);
+		paintText(geometry.barLabelSize, COLOR_TEXT_DIM, false);
+		canvas.drawText(label, geometry.barLabelLeft, y + geometry.barLabelSize * 0.36f, text);
 		text.setTextAlign(Paint.Align.CENTER);
-	}
-
-	private void drawBottomRow(Canvas canvas)
-	{
-		float width = getWidth();
-		drawLabeledCell(canvas, width * 0.25f, bottomRowY,
-			getContext().getString(R.string.cockpit_trip), distanceCell);
-		drawLabeledCell(canvas, width * 0.45f, bottomRowY,
-			getContext().getString(R.string.cockpit_fuel_used), fuelCell);
-		drawLabeledCell(canvas, width * 0.65f, bottomRowY, consumptionLabel,
-			consumptionText.text);
-		drawRecordingMarkAtEnd(canvas, width - dp(14f), bottomRowY - sp(4f), dp(6f));
 	}
 }

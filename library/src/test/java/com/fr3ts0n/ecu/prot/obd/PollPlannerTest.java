@@ -89,19 +89,21 @@ class PollPlannerTest
 	{
 		PollPlanner.setGroupPeriods(0L, 5000L, 30000L);
 		PollPlanner.reset();
+		// 0x06 is a slow reading that is not one of the three the cockpit
+		// always shows, so it keeps the full slow period
 		Vector<ObdPid> onlyTwo = new Vector<ObdPid>();
-		onlyTwo.add(new ObdPid(0x05));
+		onlyTwo.add(new ObdPid(0x06));
 		onlyTwo.add(new ObdPid(0x0C));
 		long now = 1000L;
 		assertEquals(Integer.valueOf(0x0C), PollPlanner.choose(onlyTwo, now));
-		assertEquals(Integer.valueOf(0x05), PollPlanner.choose(onlyTwo, now + 10L));
+		assertEquals(Integer.valueOf(0x06), PollPlanner.choose(onlyTwo, now + 10L));
 		long slowAskedAt = now + 10L;
 		long firstSlowAfter = -1L;
 		for (int i = 0; i < 40 && firstSlowAfter < 0; i++)
 		{
 			now += 1000L;
 			Integer chosen = PollPlanner.choose(onlyTwo, now);
-			if (chosen.intValue() == 0x05)
+			if (chosen.intValue() == 0x06)
 			{
 				firstSlowAfter = now - slowAskedAt;
 			}
