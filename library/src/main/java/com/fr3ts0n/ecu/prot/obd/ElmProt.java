@@ -565,11 +565,12 @@ public class ElmProt
 	 */
 	private synchronized void sendQueuedTelegram()
 	{
-		if (isCommandOutstanding())
+		if (isLineBusy())
 		{
 			// a command is on the line: its prompt has not arrived yet, so nothing
 			// else may be sent, or the adapter answers STOPPED and two chains
-			// interrupt each other for ever
+			// interrupt each other for ever. The same holds while the answer of a
+			// lost command may still be on its way.
 			return;
 		}
 		if(!cmdStack.isEmpty())
@@ -711,6 +712,19 @@ public class ElmProt
 
 	/** true when an answer which belongs to the request on the line has arrived */
 	private boolean answerMatched;
+
+	/**
+	 * The line is busy while a command is on it, and also while the answer of a
+	 * command which was taken as lost may still be on its way. A request which
+	 * goes out in that moment has its answer thrown away as stale, and the
+	 * request after it is answered one request behind.
+	 *
+	 * @return true when nothing may be sent now
+	 */
+	public synchronized boolean isLineBusy()
+	{
+		return isCommandOutstanding() || discardingStale;
+	}
 
 	/** no command may hold the gate longer than this, whatever the adapter says */
 	public static final long MAX_COMMAND_MS = 30000L;
@@ -891,9 +905,10 @@ public class ElmProt
 	public synchronized int writeTelegram(char[] buffer, int type, Object id)
 	{
 		char[] command = createTelegram(buffer, type, id);
-		if (isCommandOutstanding())
+		if (isLineBusy())
 		{
-			// the line is busy: the request waits its turn and goes out on the prompt
+			// the line is busy: the request waits its turn and goes out when the
+			// line is quiet again
 			pushTelegram(String.valueOf(command));
 			return buffer.length;
 		}
@@ -913,6 +928,14 @@ public class ElmProt
 	@Override
 	public synchronized void sendTelegram(char[] buffer)
 	{
+		if (discardingStale)
+		{
+			// the answer of a lost command may still be on its way: it would be
+			// thrown away as stale, and this command's own answer with it. It waits
+			// in the queue and goes out when the line is quiet again.
+			pushTelegram(String.valueOf(buffer));
+			return;
+		}
 		if (isCommandOutstanding())
 		{
 			// the one invariant of the whole link: a second command while the first one

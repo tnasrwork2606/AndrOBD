@@ -114,6 +114,17 @@ final class BenchLink implements TelegramWriter
 		stopped = true;
 	}
 
+	/**
+	 * The command the protocol sends next is never answered and never gets a
+	 * prompt: nothing arrives which could move the protocol on.
+	 */
+	void loseAnswerOfNextCommand()
+	{
+		loseNextCommand = true;
+	}
+
+	private boolean loseNextCommand;
+
 	/** the adapter answers nothing at all: the line is silent */
 	void silent(boolean silent)
 	{
@@ -330,6 +341,19 @@ final class BenchLink implements TelegramWriter
 			seenDropped = dropped;
 		}
 		Sent sent = new Sent(command, now);
+		if (loseNextCommand)
+		{
+			// this command is never answered and gets no prompt: it stays on the
+			// line until the protocol takes it as lost
+			loseNextCommand = false;
+			lostAnswers++;
+			synchronized (waiting)
+			{
+				waiting.addLast(sent);
+				sent.answerAtMs = -1L;
+			}
+			return buffer.length;
+		}
 		if (dropAnswerAndPrompt > 0)
 		{
 			// the answer and the prompt are lost on the way
