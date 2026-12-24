@@ -154,8 +154,15 @@ public class SetupRetryTest
 		assertFalse(restart.shouldRestart(true, false, connected, 0L, connected + 29_000L));
 		// thirty seconds without a single character from the adapter
 		assertTrue(restart.shouldRestart(true, false, connected, 0L, connected + 30_000L));
-		// any text at all means the protocol can still move on by itself
-		assertFalse(restart.shouldRestart(true, false, connected, connected + 1_000L,
+		// The silence is counted from the later of the connection and the last text
+		// (3f6b8a39). This assertion used to say "any text at all means the protocol
+		// can still move on by itself", which was true of the rule before that commit:
+		// text a moment ago still holds the restart back...
+		assertFalse(restart.shouldRestart(true, false, connected, connected + 39_000L,
+			connected + 40_000L));
+		// ...and text 39 seconds old is a silence of 39 seconds, so the setup is
+		// started again, which the old assertion called a restart too early
+		assertTrue(restart.shouldRestart(true, false, connected, connected + 1_000L,
 			connected + 40_000L));
 		// a setup which finished needs nothing
 		assertFalse(restart.shouldRestart(true, true, connected, 0L, connected + 40_000L));

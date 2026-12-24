@@ -1624,7 +1624,14 @@ public class ElmProt
 							scheduleSearchRetry();
 							break;
 						}
-						setStatus(STAT.NODATA);
+						// a request the car has no value for is not a dead link: the
+						// adapter is set up and answering, so the status stays where it
+						// is. One unsupported PID used to turn the whole page to "No
+						// data" while the other readings were still coming.
+						if (status != STAT.CONNECTED && status != STAT.ECU_DETECTED)
+						{
+							setStatus(STAT.NODATA);
+						}
 						// re-queue next data item
 						if (service != OBD_SVC_NONE)
 						{
