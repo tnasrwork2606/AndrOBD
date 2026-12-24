@@ -171,6 +171,9 @@ public abstract class CommService
 	 */
 	void connectionLost()
 	{
+		// an unexpected loss is a connection which ended: the line state of it must not
+		// be inherited by the next connection, whatever the transport was
+		com.fr3ts0n.ecu.prot.obd.ObdProt.resetLinkState();
 		stop();
 		// set new state offline
 		setState(STATE.OFFLINE);

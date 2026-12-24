@@ -73,6 +73,8 @@ public class NetworkCommService
 	public void stop()
 	{
 		log.fine("stop");
+		// the connection is over: the next one starts with a clean line
+		com.fr3ts0n.ecu.prot.obd.ObdProt.resetLinkState();
 		elm.removeTelegramWriter(ser);
 		// close socket
 		try
