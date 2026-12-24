@@ -63,6 +63,8 @@ public abstract class CockpitViewBase extends View
 
 	protected TripSnapshot trip = TripSnapshot.EMPTY;
 	protected boolean disconnected;
+	/** the link is up but the answers have stopped: the numbers are not live */
+	protected boolean reconnecting;
 	protected boolean demo;
 	protected boolean recording;
 
@@ -195,6 +197,7 @@ public abstract class CockpitViewBase extends View
 		demo = trip.demo;
 		recording = trip.recording;
 		disconnected = !trip.connected && !trip.demo;
+		reconnecting = trip.liveDataStalled;
 		boolean changed = refreshValues(now);
 		if (changed || isEasing(now))
 		{
@@ -378,6 +381,22 @@ public abstract class CockpitViewBase extends View
 		text.setTextAlign(Paint.Align.RIGHT);
 		canvas.drawText(labels.demo, getWidth() - dp(12f), dp(20f), text);
 		text.setTextAlign(Paint.Align.CENTER);
+	}
+
+	/**
+	 * The message while the link is up but its answers have stopped. The numbers on
+	 * the page are from before the silence, so the page says they are being brought
+	 * back instead of showing them as if they were live.
+	 */
+	protected void drawReconnecting(Canvas canvas)
+	{
+		if (!reconnecting || disconnected)
+		{
+			return;
+		}
+		float size = geometry == null ? sp(16f) : geometry.cellLabelSize * 1.1f;
+		paintText(size, COLOR_TEXT_DIM, true);
+		canvas.drawText(labels.reconnecting, getWidth() / 2f, dp(20f) + size * 1.6f, text);
 	}
 
 	/** the disconnected message, in the middle of the page */

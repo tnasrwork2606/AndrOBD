@@ -95,9 +95,11 @@ public class LinkLifecycleTest
 				quietSince = System.currentTimeMillis();
 			}
 		}
-		// The demo thread can still be inside an answer when it is stopped, so the
-		// demo's live data flag is only asserted gone once the new connection resets
-		// the link: that is the guarantee the app relies on.
+		// A demo answer must not outlive the demo: ServiceSupervisor takes this flag
+		// as proof that the adapter is set up, so a leftover demo value could start
+		// live requests during the setup of the real connection which follows.
+		assertFalse("the demo's live data does not outlive the demo",
+			ObdProt.isLiveDataSeen());
 
 		// what the app does when the car is connected
 		prot.reset();

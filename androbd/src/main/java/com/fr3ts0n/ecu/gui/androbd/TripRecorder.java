@@ -126,7 +126,8 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	{
 		TripSnapshot base = store.snapshot(now, store.isDemo());
 		published = new TripSnapshot(base.distanceKm, base.fuelLitres, base.litresPer100Km,
-			base.litresPerHour, logic.isRecording(), store.isDemo(), connected, base.fuelCut);
+			base.litresPerHour, logic.isRecording(), store.isDemo(), connected, base.fuelCut,
+			TripService.isLiveDataStalled());
 	}
 
 	public SampleMeter getMeter()

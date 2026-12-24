@@ -13,7 +13,8 @@ public final class TripSnapshot
 {
 	/** no trip is running */
 	public static final TripSnapshot EMPTY =
-		new TripSnapshot(Double.NaN, Double.NaN, Double.NaN, Double.NaN, false, false, false, false);
+		new TripSnapshot(Double.NaN, Double.NaN, Double.NaN, Double.NaN, false, false, false,
+			false, false);
 
 	public final double distanceKm;
 	public final double fuelLitres;
@@ -23,10 +24,12 @@ public final class TripSnapshot
 	public final boolean demo;
 	public final boolean connected;
 	public final boolean fuelCut;
+	/** the link is up but the answers have stopped: the numbers are not live */
+	public final boolean liveDataStalled;
 
 	TripSnapshot(double distanceKm, double fuelLitres, double litresPer100Km,
 	             double litresPerHour, boolean recording, boolean demo, boolean connected,
-	             boolean fuelCut)
+	             boolean fuelCut, boolean liveDataStalled)
 	{
 		this.distanceKm = distanceKm;
 		this.fuelLitres = fuelLitres;
@@ -36,5 +39,6 @@ public final class TripSnapshot
 		this.demo = demo;
 		this.connected = connected;
 		this.fuelCut = fuelCut;
+		this.liveDataStalled = liveDataStalled;
 	}
 }

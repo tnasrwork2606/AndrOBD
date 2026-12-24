@@ -238,7 +238,7 @@ public class TripStore
 		}
 		return new TripSnapshot(distance, fuel, per100,
 			totals.hasFuel() ? totals.getLitresPerHour() : Double.NaN,
-			running, demo, false, running && totals.isFuelCut(now));
+			running, demo, false, running && totals.isFuelCut(now), false);
 	}
 
 	/** remember the measured request rate for the current trip */

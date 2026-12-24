@@ -444,6 +444,7 @@ period of time while the ECU recalibrates itself.
     <string name="cockpit_recording">Recording</string>
     <string name="cockpit_demo">DEMO</string>
     <string name="cockpit_not_connected">Not connected</string>
+    <string name="cockpit_reconnecting">Reconnecting data</string>
     <string name="cockpit_trip">Trip</string>
     <string name="cockpit_fuel_used">Fuel used</string>
     <string name="cockpit_throttle_open">Throttle opening</string>

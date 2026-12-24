@@ -117,6 +117,7 @@ public final class CockpitAircraftView extends CockpitViewBase
 		labels.recording = getContext().getString(R.string.cockpit_recording);
 		labels.demo = getContext().getString(R.string.cockpit_demo);
 		labels.notConnected = getContext().getString(R.string.cockpit_not_connected);
+		labels.reconnecting = getContext().getString(R.string.cockpit_reconnecting);
 		consumptionLabel = labels.per100km;
 	}
 
@@ -312,6 +313,7 @@ public final class CockpitAircraftView extends CockpitViewBase
 		drawCells(canvas);
 		drawRecordingMark(canvas);
 		drawDisconnected(canvas);
+		drawReconnecting(canvas);
 		drawDemoLabel(canvas);
 	}
 

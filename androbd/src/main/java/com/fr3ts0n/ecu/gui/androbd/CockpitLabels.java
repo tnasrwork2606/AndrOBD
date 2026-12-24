@@ -30,4 +30,5 @@ public final class CockpitLabels
 	public String recording = "Recording";
 	public String demo = "DEMO";
 	public String notConnected = "Not connected";
+	public String reconnecting = "Reconnecting data";
 }

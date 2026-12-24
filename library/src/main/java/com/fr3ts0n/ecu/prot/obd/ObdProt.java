@@ -1072,6 +1072,22 @@ public class ObdProt extends ProtoHeader
      * other for ever. So a command which went out and has not been answered yet
      * blocks the next one, and only the prompt opens the gate again.
      */
+    /**
+     * Which connection the link state belongs to. A demo run, a disconnect and the
+     * next real connection share the same protocol object and the same static
+     * fields, so an answer which was already being handled when a connection ended
+     * would otherwise count for the connection which follows it. Every reset of the
+     * link state starts a new session, and text which started in an older one is
+     * dropped.
+     */
+    private static long session;
+
+    /** @return the session the link state belongs to now */
+    public static synchronized long currentSession()
+    {
+        return session;
+    }
+
     private static boolean commandOutstanding;
 
     /** when the outstanding command went out, so a lost prompt cannot wedge it */
@@ -1121,6 +1137,9 @@ public class ObdProt extends ProtoHeader
      */
     public static synchronized void resetLinkState()
     {
+        // every connection is its own session: text which started in the one before
+        // it must not count for this one
+        session++;
         commandOutstanding = false;
         outstandingSinceMs = 0L;
         lastLiveAnswerMs = 0L;

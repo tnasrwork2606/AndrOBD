@@ -70,6 +70,8 @@ public final class DemoRunner
 			// before it, and the next connection must not inherit the demo's
 			com.fr3ts0n.ecu.prot.obd.ObdProt.resetLinkState();
 			Thread started = new Thread(prot, "obd-demo");
+			// only this thread plays demo answers
+			ElmProt.demoOwner = started;
 			started.setDaemon(true);
 			thread = started;
 			started.start();
@@ -89,6 +91,9 @@ public final class DemoRunner
 	private static void stopLocked()
 	{
 		ElmProt.runDemo = false;
+		// the run is over before the thread is joined: an answer it is still playing
+		// cannot reach the protocol any more
+		ElmProt.demoOwner = null;
 		Thread running = thread;
 		thread = null;
 		if (running != null && running != Thread.currentThread())

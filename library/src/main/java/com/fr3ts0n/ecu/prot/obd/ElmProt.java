@@ -1494,6 +1494,8 @@ public class ElmProt
 	{
 		int value = 0;
 		Integer pid;
+		// this thread is the one which plays demo answers, however it was started
+		demoOwner = Thread.currentThread();
 		runDemo = true;
 		long demoStart = System.currentTimeMillis();
 		
@@ -1676,9 +1678,16 @@ public class ElmProt
 	 *
 	 * @param line the answer the demo plays
 	 */
+	/** the thread which is allowed to play demo answers, or null when none is */
+	public static volatile Thread demoOwner;
+
 	private void demoTelegram(char[] line)
 	{
-		if (!runDemo)
+		// A demo answer belongs to the demo run which started it. Once demo mode is
+		// stopped the run is over, even if this thread is still inside its sequence:
+		// its answers must not reach the protocol any more, or they would set the
+		// live data flag of the connection which comes next.
+		if (!runDemo || Thread.currentThread() != demoOwner)
 		{
 			return;
 		}

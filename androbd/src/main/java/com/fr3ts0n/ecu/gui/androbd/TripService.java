@@ -322,6 +322,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 		return service.recorder.published();
 	}
 
+	/** @return true while the link is up but the live answers have stopped */
+	public static boolean isLiveDataStalled()
+	{
+		return liveDataStalled;
+	}
+
 	public static TripService getInstance()
 	{
 		return instance;
@@ -791,6 +797,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** watches the answers themselves, for a link which goes quiet */
 	private final StallWatchdog watchdog = new StallWatchdog();
 
+	/** true while the link is up but the live answers have stopped */
+	private static volatile boolean liveDataStalled;
+
 	/** what the watchdog decided on the tick before, so a state is logged once */
 	private StallWatchdog.Action lastWatchdogAction = StallWatchdog.Action.NONE;
 
@@ -830,6 +839,15 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (!demoMode)
 		{
 			watchTheAnswers(linkUp, adapterReady, service, now);
+			// the numbers on the page are from before the silence, so they are not
+			// live any more: the screens say so instead of showing them frozen
+			long lastLive = ObdProt.getLastLiveAnswerMs();
+			liveDataStalled = linkUp && adapterReady && service == ObdProt.OBD_SVC_DATA
+				&& lastLive > 0L && now - lastLive > StallWatchdog.SILENCE_MS;
+		}
+		else
+		{
+			liveDataStalled = false;
 		}
 
 		if (step.startLiveData)
