@@ -644,6 +644,25 @@ public class ElmProt
 		setupCommandGaveUp = false;
 	}
 
+	/**
+	 * The car has not answered yet. The setup step is kept as it is, and the page
+	 * shows that the car is being waited for: the step used to be turned into
+	 * CONNECTING, and the answer to the search then took the data path, which set
+	 * CONNECTED, so the ECU was never found and live data never started.
+	 */
+	private volatile boolean waitingForCar;
+
+	/**
+	 * @return true while the car has not answered the search and it is asked again
+	 */
+	public boolean isWaitingForCar()
+	{
+		return waitingForCar;
+	}
+
+	/** the adaptive timing was set for this connection */
+	private boolean adaptiveTimingSet;
+
 	/** when the search is asked again, 0 when it is not waiting */
 	private long searchRetryAtMs;
 
@@ -1274,6 +1293,8 @@ public class ElmProt
 		setupCommandGaveUp = false;
 		searchRetryAtMs = 0L;
 		searchCommand = null;
+		waitingForCar = false;
+		adaptiveTimingSet = false;
 		// reset all learned protocol data
 		super.reset();
 		// either RESET or INFO command needs to be enabled
@@ -1589,16 +1610,24 @@ public class ElmProt
 					case BUSINIERR3:
 					case BUSBUSY:
 					case FBERROR:
-						// Initialize adaptive timing
-						mAdaptiveTiming.initialize();
+						// Initialize adaptive timing, once per connection: it was asked
+						// for again on every failed search, so a car which was off for a
+						// minute collected one ATAT0 for each of them
+						if (!adaptiveTimingSet)
+						{
+							adaptiveTimingSet = true;
+							mAdaptiveTiming.initialize();
+						}
 						if (isSetupPhase())
 						{
 							// the ignition is off, or the car is not answering yet. This is
-							// normal use: the setup is not over, it is still waiting. A
-							// status of disconnected ended it here, so a car which
-							// answered a moment later was never read, and closing the
-							// protocol started the whole search again at once.
-							setStatus(STAT.CONNECTING);
+							// normal use: the setup is not over, it is still waiting, and
+							// the step it is in stays where it is, so the answer which
+							// comes when the car is switched on is read as the answer to
+							// the search. Turning the step into CONNECTING made that
+							// answer take the data path, which set CONNECTED: the ECU was
+							// never found and live data never started.
+							waitingForCar = true;
 							scheduleSearchRetry();
 							break;
 						}
@@ -1631,7 +1660,7 @@ public class ElmProt
 						if (isSetupPhase())
 						{
 							// no car answered the search: the same waiting as above
-							setStatus(STAT.CONNECTING);
+							waitingForCar = true;
 							scheduleSearchRetry();
 							break;
 						}
@@ -1727,6 +1756,12 @@ public class ElmProt
 				// the car answered: nothing is waiting for a retry any more
 				searchRetryAtMs = 0L;
 				searchCommand = null;
+				// the answer which is on the line now, not the failed search before it:
+				// the prompt which follows this line is judged by the last answer, and
+				// while it still said "UNABLE TO CONNECT" the prompt of the search
+				// answer asked the search again, so the ECU was found and then the
+				// setup waited for the car once more, for ever
+				lastRxMsg = bufferStr;
 				if (!runDemo && commandSession != ObdProt.currentSession())
 				{
 					// the connection the request went out in has ended while this
@@ -1802,6 +1837,8 @@ public class ElmProt
 									adrStart = 0;
 								}
 							}
+							// the car is there: it is not being waited for any more
+							waitingForCar = false;
 							// extract address
 							String address = bufferStr.substring(adrStart, adrStart + adrLen);
 							

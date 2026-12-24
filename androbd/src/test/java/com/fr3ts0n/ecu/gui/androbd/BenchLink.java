@@ -49,6 +49,11 @@ final class BenchLink implements TelegramWriter
 	private long promptDelayMs;
 	/** answer every command with STOPPED */
 	private boolean stopped;
+	/** the adapter puts the ECU address in front of the answers, as it does with ATH1 */
+	private boolean modelHeaders;
+	/** the app asked for headers */
+	private boolean headersOn;
+
 	/** the adapter keeps saying it is working */
 	private boolean chatter;
 	/** a slow bus start: the first 0100 answer takes this long */
@@ -62,13 +67,19 @@ final class BenchLink implements TelegramWriter
 	{
 		final String command;
 		final long atMs;
+		/**
+		 * the adapter had already found the ECU when this command went out, so its
+		 * answer is a reading and not the search which finds the car
+		 */
+		final boolean reading;
 		long answerAtMs;
 		long promptAtMs;
 
-		Sent(String command, long atMs)
+		Sent(String command, long atMs, boolean reading)
 		{
 			this.command = command;
 			this.atMs = atMs;
+			this.reading = reading;
 			this.answerAtMs = atMs;
 			this.promptAtMs = 0L;
 		}
@@ -110,6 +121,15 @@ final class BenchLink implements TelegramWriter
 	void promptAfter(long delayMs)
 	{
 		promptDelayMs = delayMs;
+	}
+
+	/**
+	 * @param on true when the adapter answers with the ECU address in front of the
+	 *           payload, as it really does once the app has sent ATH1
+	 */
+	void answerWithHeaders(boolean on)
+	{
+		modelHeaders = on;
 	}
 
 	/** @param ms how long the first request of the connection takes, as a slow bus */
@@ -277,6 +297,21 @@ final class BenchLink implements TelegramWriter
 		return mostOutstanding;
 	}
 
+	/** the supervisor which decides when live data starts, as the trip service does */
+	private ServiceSupervisor supervisor;
+
+	/** @param supervisor the one the test drives, or null */
+	void driveWith(ServiceSupervisor supervisor)
+	{
+		this.supervisor = supervisor;
+	}
+
+	/** @return the supervisor in use, or null */
+	ServiceSupervisor supervisor()
+	{
+		return supervisor;
+	}
+
 	/** @return how many commands were sent in total */
 	int sentCount()
 	{
@@ -306,6 +341,7 @@ final class BenchLink implements TelegramWriter
 			left -= step;
 			prot.tick(clock.now());
 			deliverDue();
+			driveSupervisor();
 		}
 	}
 
@@ -313,6 +349,28 @@ final class BenchLink implements TelegramWriter
 	long now()
 	{
 		return clock.now();
+	}
+
+	/**
+	 * The same order as {@code TripService.keepLiveData}: the setup is ready when
+	 * the supervisor says so or the ECU has been found, and live data starts only
+	 * when the supervisor asks for it.
+	 */
+	private void driveSupervisor()
+	{
+		if (supervisor == null)
+		{
+			return;
+		}
+		boolean adapterReady = supervisor.isAdapterSetUp()
+			|| prot.getStatus() == ElmProt.STAT.ECU_DETECTED;
+		ServiceSupervisor.Step step = supervisor.update(prot.getService(),
+			!ObdProt.isBusy(), ObdProt.isAnswerComplete(), adapterReady,
+			ObdProt.getLastLiveAnswerMs(), true, true, clock.now());
+		if (step.startLiveData)
+		{
+			prot.setService(ObdProt.OBD_SVC_DATA, false);
+		}
 	}
 
 	private void deliverDue()
@@ -391,10 +449,21 @@ final class BenchLink implements TelegramWriter
 			// its echo is back on: it repeats the command before it answers it
 			prot.handleTelegram(sent.command.toCharArray());
 		}
+		String upper = sent.command.toUpperCase(Locale.US);
+		if ("ATH1".equals(upper))
+		{
+			headersOn = true;
+		}
+		else if ("ATH0".equals(upper))
+		{
+			headersOn = false;
+		}
 		String reply = replyTo(sent.command);
 		prot.handleTelegram(reply.toCharArray());
-		if (reply.startsWith("41"))
+		if (reply.startsWith("41") && sent.reading)
 		{
+			// the answer to 0100 during the setup is the search for the car, not a
+			// reading: counting it made a test pass while no reading was asked for
 			liveAnswers++;
 		}
 		sent.answerAtMs = 0L;
@@ -410,6 +479,21 @@ final class BenchLink implements TelegramWriter
 		}
 		sent.promptAtMs = now + Math.max(STEP_MS, promptDelayMs);
 		promptDelayMs = 0L;
+	}
+
+	/**
+	 * @param payload a service 01 answer
+	 * @return it as the adapter sends it: the ECU address and the length in front
+	 *         of the payload when headers are on, the payload alone when they are off
+	 */
+	private String withHeader(String payload)
+	{
+		if (!modelHeaders || !headersOn)
+		{
+			return payload;
+		}
+		int bytes = payload.length() / 2;
+		return "7E8" + String.format(Locale.US, "%02X", Integer.valueOf(bytes)) + payload;
 	}
 
 	/** @return what this adapter answers to a command */
@@ -437,15 +521,15 @@ final class BenchLink implements TelegramWriter
 		}
 		if ("0100".equals(upper))
 		{
-			return "4100BE3FA813";
+			return withHeader("4100BE3FA813");
 		}
 		if ("0120".equals(upper))
 		{
-			return "412080000000";
+			return withHeader("412080000000");
 		}
 		if (upper.startsWith("01") && upper.length() >= 4)
 		{
-			return "41" + upper.substring(2, 4) + "5000";
+			return withHeader("41" + upper.substring(2, 4) + "5000");
 		}
 		return "OK";
 	}
@@ -490,7 +574,9 @@ final class BenchLink implements TelegramWriter
 			}
 			seenDropped = dropped;
 		}
-		Sent sent = new Sent(command, now);
+		ElmProt.STAT at = prot.getStatus();
+		Sent sent = new Sent(command, now,
+			at == ElmProt.STAT.ECU_DETECTED || at == ElmProt.STAT.CONNECTED);
 		if (isLost(command))
 		{
 			lostAnswers++;

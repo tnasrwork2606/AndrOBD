@@ -37,6 +37,7 @@ public class CarOffTest
 	private static final long LIVE_LIMIT_MS = 10000L;
 
 	private BenchLink.MutableClock clock;
+	private ServiceSupervisor supervisor;
 
 	@Before
 	public void setUp()
@@ -44,6 +45,7 @@ public class CarOffTest
 		ObdProt.resetAnswerState();
 		clock = new BenchLink.MutableClock(START);
 		ObdProt.setClock(clock);
+		supervisor = new ServiceSupervisor();
 	}
 
 	@After
@@ -98,11 +100,16 @@ public class CarOffTest
 	{
 		ElmProt prot = new ElmProt();
 		BenchLink link = new BenchLink(prot, clock);
+		link.driveWith(supervisor);
+		link.answerWithHeaders(true);
 		prot.reset();
 		link.advance(20000L);
-		assertEquals("the setup finished", ElmProt.STAT.ECU_DETECTED, prot.getStatus());
+		// the setup finished: the ECU was found, and live data may already have
+		// started, which is the step after it
+		assertTrue("the setup finished, status " + prot.getStatus(),
+			prot.getStatus() == ElmProt.STAT.ECU_DETECTED
+				|| prot.getStatus() == ElmProt.STAT.CONNECTED);
 
-		prot.setService(ObdProt.OBD_SVC_DATA, false);
 		long waited = 0L;
 		int before = link.liveAnswers();
 		while (link.liveAnswers() < before + 2 && waited < 20000L)
@@ -134,6 +141,8 @@ public class CarOffTest
 		ObdProt.resetAnswerState();
 		ElmProt prot = new ElmProt();
 		BenchLink link = new BenchLink(prot, clock);
+		link.driveWith(supervisor);
+		link.answerWithHeaders(true);
 		long until = clock.now() + offMs;
 		link.carOff(answer, until);
 		prot.reset();
