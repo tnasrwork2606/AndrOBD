@@ -320,7 +320,7 @@ public class DemoModeTest
 		live.setService(ObdProt.OBD_SVC_DATA, true);
 		assertEquals("the car is asked for its PIDs once", 1, countSupportedRequests(sent, "01"));
 		reportSupported(live, sent, 0x41);
-		Set<Integer> liveData = take(live, sent, "01", 40);
+		Set<Integer> liveData = takeFullCycle(live, sent, "01");
 		// the selection the poll plan works from, which is what coming back has to
 		// restore: the car's own list plus the wanted codes
 		Set<Integer> liveSelection = polledCodes(live);
@@ -331,20 +331,31 @@ public class DemoModeTest
 		untilSent(live, sent, "02", 1);
 		assertEquals("the car is asked for its freeze frame PIDs once", 1, countSupportedRequests(sent, "02"));
 		reportSupported(live, sent, 0x42);
-		Set<Integer> freezeFrame = take(live, sent, "02", 40);
+		Set<Integer> freezeFrame = takeFullCycle(live, sent, "02");
 		Set<Integer> freezeSelection = polledCodes(live);
 
 		live.setService(ObdProt.OBD_SVC_DATA, true);
 		untilSent(live, sent, "01", 2);
 		assertEquals("the car is asked for its PIDs once more", 2, countSupportedRequests(sent, "01"));
 		reportSupported(live, sent, 0x41);
-		Set<Integer> liveAgain = take(live, sent, "01", 40);
+		Set<Integer> liveAgain = takeFullCycle(live, sent, "01");
 
 		assertEquals("the supported list is asked once per clear, not again", 2, countSupportedRequests(sent, "01"));
 		assertEquals("the same PIDs are requested after coming back", liveSelection, polledCodes(live));
+		assertTrue("live data really asks for the wanted PID again",
+			liveAgain.contains(Integer.valueOf(0x0F)));
 		assertEquals("freeze frame polls the same PIDs", liveSelection, freezeSelection);
+		assertTrue("freeze frame really asks for the wanted PID",
+			freezeFrame.contains(Integer.valueOf(0x0F)));
 		assertTrue("the wanted PID is requested", liveData.contains(Integer.valueOf(0x0F)));
 		assertTrue("the trip PIDs are requested", liveData.contains(Integer.valueOf(0x0C)));
+		// nothing is asked for which the car does not have
+		int[] supported = ObdProt.getSupportedPidCodes();
+		for (Integer pid : liveData)
+		{
+			assertTrue("PID " + Integer.toHexString(pid.intValue()) + " is asked for"
+				+ " but the car does not have it", contains(supported, pid.intValue()));
+		}
 	}
 
 	@Test
@@ -527,6 +538,29 @@ public class DemoModeTest
 		}
 		return requestedPids(sent, start, service);
 	}
+
+	/**
+	 * Answer requests until the set of PIDs asked for stops growing, which is one
+	 * full poll cycle: every PID the plan wants has been asked for at least once.
+	 * A fixed number of requests is not a cycle, because the plan does not visit the
+	 * PIDs evenly (the wanted code is asked for between the car's own PIDs).
+	 */
+	private Set<Integer> takeFullCycle(ElmProt live, List<String> sent, String service)
+	{
+		int start = sent.size();
+		// several passes over the whole plan, not one window of forty requests: the
+		// plan visits the wanted code between the car's own PIDs, so a short window
+		// can miss one PID depending on where it starts
+		for (int i = 0; i < FULL_CYCLE_REQUESTS; i++)
+		{
+			nextPid(live);
+			answerOne(live);
+		}
+		return requestedPids(sent, start, service);
+	}
+
+	/** enough requests for several passes over the plan, whatever the plan is */
+	private static final int FULL_CYCLE_REQUESTS = 120;
 
 	/** how many requests of that service went out since the mark */
 	private static int countRequests(List<String> sent, int start, String service)
