@@ -560,8 +560,15 @@ public class ElmProt
 	/**
 	 * Send telegram form command queue
 	 */
-	private void sendQueuedTelegram()
+	private synchronized void sendQueuedTelegram()
 	{
+		if (isCommandOutstanding())
+		{
+			// a command is on the line: its prompt has not arrived yet, so nothing
+			// else may be sent, or the adapter answers STOPPED and two chains
+			// interrupt each other for ever
+			return;
+		}
 		if(!cmdStack.isEmpty())
 		{
 			// get last cmd stack element
@@ -571,13 +578,60 @@ public class ElmProt
 		}
 	}
 
+	/** how long a command may stay on the line before its answer is taken as lost */
+	public static final long STALL_TIMEOUT_MS = 2000L;
+
+	/** how often a STOPPED answer may put the same command back on the line */
+	public static final int MAX_STOPPED_RETRIES = 3;
+
+	/** how many STOPPED answers the same command has collected */
+	private int stoppedRetries;
+
+	/**
+	 * Give the queue a chance to go on, from the service tick and from the
+	 * receive path.
+	 * <p>
+	 * An answer and its prompt can both be lost on a slow link, and then nothing
+	 * arrives which could open the gate again: the protocol would sit with one
+	 * command on the line for ever, which is the silent stall he saw on the car.
+	 * After {@link #STALL_TIMEOUT_MS} the command is taken as lost and the queue
+	 * goes on with the next one.
+	 *
+	 * @param nowMs the moment to measure from
+	 * @return true when a lost command was dropped and the queue went on
+	 */
+	public synchronized boolean tick(long nowMs)
+	{
+		boolean dropped = false;
+		long waiting = outstandingForMs(nowMs);
+		if (waiting >= 0L && waiting >= STALL_TIMEOUT_MS)
+		{
+			clearOutstandingCommand();
+			dropped = true;
+			log.warning("no answer for " + waiting + " ms, command dropped");
+			if (!cmdStack.isEmpty())
+			{
+				// the same request again, not a second chain: the line is quiet
+				sendQueuedTelegram();
+			}
+			else if (service != OBD_SVC_NONE)
+			{
+				// nothing was queued: ask for the next data item
+				pushTelegram(String.valueOf(
+					createTelegram(emptyBuffer, service, getNextSupportedPid())));
+				sendQueuedTelegram();
+			}
+		}
+		return dropped;
+	}
+
 	/**
 	 * send command to ELM adapter
 	 *
 	 * @param cmdID ID of ELM command
 	 * @param param parameter for ELM command (0 if not required)
 	 */
-	public void sendCommand(CMD cmdID, int param)
+	public synchronized void sendCommand(CMD cmdID, int param)
 	{
 		pushCommand(cmdID, param);
 		// now send command
@@ -841,8 +895,19 @@ public class ElmProt
 			case STOPPED:
 				// remember this as last received message
 				lastRxMsg = bufferStr;
-				// re-queue last command
-				pushTelegram(String.valueOf(lastCommand));
+				// the adapter stopped a command which was on the line, so the line
+				// is free again
+				clearOutstandingCommand();
+				if (stoppedRetries < MAX_STOPPED_RETRIES)
+				{
+					// the same command once more, a bounded number of times: putting
+					// it back without a limit is what kept two chains alive for ever.
+					// It is only queued here: the prompt which follows the STOPPED
+					// answer is what puts it on the line, so one command stays one
+					// command even then.
+					stoppedRetries++;
+					pushTelegram(String.valueOf(lastCommand));
+				}
 				break;
 
 			case MODEL:
@@ -853,6 +918,11 @@ public class ElmProt
 			case PROMPT:
 				// the adapter is ready for the next command
 				notePromptReceived();
+				if (getResponseId(lastRxMsg) != RSP_ID.STOPPED)
+				{
+					// a command which was answered is a fresh start for the count
+					stoppedRetries = 0;
+				}
 				// check for last received message
 				switch (getResponseId(lastRxMsg))
 				{

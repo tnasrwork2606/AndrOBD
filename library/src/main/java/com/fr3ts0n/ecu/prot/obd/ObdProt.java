@@ -1005,7 +1005,12 @@ public class ObdProt extends ProtoHeader
     {
         // remember last sent message
         lastTxMsg = new String(buffer);
-        noteTelegramSent();
+        if (hasTelegramWriter())
+        {
+            // a telegram which nobody receives is not a command on the line: it
+            // would block the queue for ever with nothing to answer it
+            noteTelegramSent();
+        }
         super.sendTelegram(buffer);
     }
 
@@ -1059,16 +1064,58 @@ public class ObdProt extends ProtoHeader
     /** true once a service 01 answer arrived, which proves the setup finished */
     private static boolean liveDataSeen;
 
+    /**
+     * One command at a time, and only after the prompt of the one before it.
+     * <p>
+     * The adapter answers a second command with STOPPED while it is still working
+     * on the first one, and the protocol then has two chains which interrupt each
+     * other for ever. So a command which went out and has not been answered yet
+     * blocks the next one, and only the prompt opens the gate again.
+     */
+    private static boolean commandOutstanding;
+
+    /** when the outstanding command went out, so a lost prompt cannot wedge it */
+    private static long outstandingSinceMs;
+
     /** a command went out: its answer is still on its way */
     protected static synchronized void noteTelegramSent()
     {
         answerArrived = false;
+        commandOutstanding = true;
+        outstandingSinceMs = System.currentTimeMillis();
     }
 
     /** the adapter sent a prompt, which is the end of the answer to a command */
     protected static synchronized void notePromptReceived()
     {
         answerArrived = true;
+        commandOutstanding = false;
+    }
+
+    /**
+     * @return true while a command is on the line and its prompt has not arrived
+     */
+    public static synchronized boolean isCommandOutstanding()
+    {
+        return commandOutstanding;
+    }
+
+    /**
+     * @param nowMs the moment to measure from
+     * @return how long the outstanding command has been on the line, or -1
+     */
+    public static synchronized long outstandingForMs(long nowMs)
+    {
+        return commandOutstanding ? Math.max(0L, nowMs - outstandingSinceMs) : -1L;
+    }
+
+    /**
+     * Forget the command which is on the line, because its answer and its prompt
+     * are lost and the queue has to go on. The caller decides when that is.
+     */
+    public static synchronized void clearOutstandingCommand()
+    {
+        commandOutstanding = false;
     }
 
     /**
@@ -1088,6 +1135,8 @@ public class ObdProt extends ProtoHeader
     {
         answerArrived = false;
         liveDataSeen = false;
+        commandOutstanding = false;
+        outstandingSinceMs = 0L;
     }
 
     /** a live data answer arrived: the adapter is set up and reading */

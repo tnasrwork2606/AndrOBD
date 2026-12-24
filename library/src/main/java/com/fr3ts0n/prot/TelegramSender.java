@@ -63,6 +63,16 @@ public class TelegramSender
 	}
 
 	/**
+	 * @return true when at least one writer would receive a telegram, so a
+	 *         telegram sent now really goes somewhere
+	 */
+	@SuppressWarnings("rawtypes")
+	public boolean hasTelegramWriter()
+	{
+		return !telegramWriters.isEmpty();
+	}
+
+	/**
 	 * Notify all telegram Writers about new telegram
 	 *
 	 * @param buffer - telegram buffer

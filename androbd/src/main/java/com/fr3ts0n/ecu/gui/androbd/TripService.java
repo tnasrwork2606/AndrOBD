@@ -790,6 +790,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 	 */
 	private void keepLiveData(long now)
 	{
+		if (!demoMode)
+		{
+			// An answer and its prompt can both be lost on a slow link. The protocol
+			// then waits for a prompt which never comes and sends nothing again, so
+			// the tick drops a command which has been on the line too long. It runs
+			// here, on the service thread, so it also works with the screen off.
+			CommService.elm.tick(now);
+		}
 		// demo data is played by the protocol itself: there is no adapter to wait for
 		boolean linkUp = demoMode || (comm != null && comm.getState() == CommService.STATE.CONNECTED);
 		boolean adapterReady = demoMode || CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
