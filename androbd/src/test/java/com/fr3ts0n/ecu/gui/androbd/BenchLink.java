@@ -125,6 +125,50 @@ final class BenchLink implements TelegramWriter
 
 	private boolean loseNextCommand;
 
+	/**
+	 * The next attempts of one command are never answered and get no prompt.
+	 *
+	 * @param command the command, such as ATZ
+	 * @param times how many of its attempts are lost
+	 */
+	void loseAnswerOf(String command, int times)
+	{
+		synchronized (loseCount)
+		{
+			loseCount.put(command.toUpperCase(Locale.US), Integer.valueOf(times));
+		}
+	}
+
+	/** every command the protocol sent, including the ones which were lost */
+	private final java.util.List<String> attempts = new java.util.ArrayList<String>();
+
+	/** @return every command sent, oldest first, the lost ones included */
+	java.util.List<String> attempts()
+	{
+		synchronized (attempts)
+		{
+			return new java.util.ArrayList<String>(attempts);
+		}
+	}
+
+	private final java.util.Map<String, Integer> loseCount =
+		new java.util.HashMap<String, Integer>();
+
+	/** @return true when this attempt of the command is lost */
+	private boolean isLost(String command)
+	{
+		synchronized (loseCount)
+		{
+			Integer left = loseCount.get(command);
+			if (left == null || left.intValue() <= 0)
+			{
+				return false;
+			}
+			loseCount.put(command, Integer.valueOf(left.intValue() - 1));
+			return true;
+		}
+	}
+
 	/** the adapter answers nothing at all: the line is silent */
 	void silent(boolean silent)
 	{
@@ -317,6 +361,12 @@ final class BenchLink implements TelegramWriter
 	{
 		String command = new String(buffer).trim().toUpperCase(Locale.US);
 		long now = clock.now();
+		// every attempt, also one which is lost: the log above only holds the ones
+		// which were answered
+		synchronized (attempts)
+		{
+			attempts.add(command);
+		}
 		// a command the protocol has given up is not on the line any more, so it is
 		// not counted as a second unanswered command
 		int dropped = prot.getDroppedCommands();
@@ -341,6 +391,16 @@ final class BenchLink implements TelegramWriter
 			seenDropped = dropped;
 		}
 		Sent sent = new Sent(command, now);
+		if (isLost(command))
+		{
+			lostAnswers++;
+			synchronized (waiting)
+			{
+				waiting.addLast(sent);
+				sent.answerAtMs = -1L;
+			}
+			return buffer.length;
+		}
 		if (loseNextCommand)
 		{
 			// this command is never answered and gets no prompt: it stays on the

@@ -69,7 +69,7 @@ public class ProtocolAskTest
 	 * opened, whatever the setup was doing. The answer must not end the setup and
 	 * live data must arrive.
 	 */
-	@Test
+	@Test(timeout = 90000)
 	public void theProtocolAnswerDoesNotEndTheSetup()
 	{
 		for (long delay : DELAYS_MS)
@@ -148,7 +148,7 @@ public class ProtocolAskTest
 	 * The same fault, made deterministic: the answer to the protocol question is
 	 * delivered while the setup is still running, whatever the link speed.
 	 */
-	@Test
+	@Test(timeout = 60000)
 	public void theProtocolAnswerInTheMiddleOfTheSetupIsHarmless()
 	{
 		for (String name : PROTOCOL_NAMES)
@@ -200,7 +200,7 @@ public class ProtocolAskTest
 	}
 
 	/** the question waits for the setup and is asked once per connection */
-	@Test
+	@Test(timeout = 60000)
 	public void theQuestionWaitsForTheSetup()
 	{
 		ProtocolQuery query = new ProtocolQuery();

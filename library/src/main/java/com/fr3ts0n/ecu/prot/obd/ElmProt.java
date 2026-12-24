@@ -580,6 +580,7 @@ public class ElmProt
 			// send the telegram
 			sendTelegram(cmd.toCharArray());
 		}
+
 	}
 
 	/** how long a normal command may stay on the line before it is taken as lost */

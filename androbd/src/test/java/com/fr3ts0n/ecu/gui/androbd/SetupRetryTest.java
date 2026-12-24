@@ -6,7 +6,6 @@ import static org.junit.Assert.assertTrue;
 
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
-import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 
 import org.junit.After;
 import org.junit.Before;
@@ -18,34 +17,72 @@ import org.junit.Test;
  * Nothing arrives which could move the queue on, so the protocol takes the
  * command as lost. Moving straight on to the next command leaves the adapter not
  * set up: no ECUs are queried, no live data comes, and the connection ends. Each
- * setup command is lost in turn here, on a real adapter thread, and live data
- * has to arrive within thirty seconds.
+ * setup command is lost in turn here, on the bench clock and the real setup
+ * sequence, and live data has to arrive within thirty seconds.
  */
 public class SetupRetryTest
 {
 	/** the setup the protocol sends, in the order it sends it */
-	private static final String[] SETUP_COMMANDS = {"ATZ", "ATE0", "ATL0", "ATH1", "ATSP0"};
+	private static final String[] SETUP_COMMANDS =
+		{"ATZ", "ATE0", "ATL0", "ATS0", "ATAT0", "ATSP0", "ATH1"};
 
-	/** live data has to arrive within this, whatever was lost */
+	/** live data has to arrive within this, on the bench clock */
 	private static final long LIVE_LIMIT_MS = 30000L;
 
-	private static final long DELAY_MS = 40L;
+	private ElmProt prot;
+	private BenchLink link;
+	private BenchLink.MutableClock clock;
 
 	@Before
 	public void setUp()
 	{
-		PollPlanner.setEnabled(false);
-		ObdProt.setPidDataListener(null);
+		ObdProt.resetAnswerState();
+		clock = new BenchLink.MutableClock(1_700_000_000_000L);
+		ObdProt.setClock(clock);
+		prot = new ElmProt();
+		link = new BenchLink(prot, clock);
 	}
 
 	@After
 	public void tearDown()
 	{
-		PollPlanner.setEnabled(true);
 		ObdProt.setPidDataListener(null);
+		ObdProt.setClock(null);
+		ObdProt.resetAnswerState();
 	}
 
-	@Test
+	@Test(timeout = 60000)
+	public void theResetCanBeLost()
+	{
+		runSetupLosing("ATZ");
+	}
+
+	@Test(timeout = 60000)
+	public void theEchoCommandCanBeLost()
+	{
+		runSetupLosing("ATE0");
+	}
+
+	@Test(timeout = 60000)
+	public void theLineFeedCommandCanBeLost()
+	{
+		runSetupLosing("ATL0");
+	}
+
+	@Test(timeout = 60000)
+	public void theHeaderCommandCanBeLost()
+	{
+		runSetupLosing("ATH1");
+	}
+
+	@Test(timeout = 60000)
+	public void theProtocolCommandCanBeLost()
+	{
+		runSetupLosing("ATSP0");
+	}
+
+	/** every setup command lost in turn, in one run of the whole sequence */
+	@Test(timeout = 60000)
 	public void everySetupCommandCanBeLostOnce()
 	{
 		for (String lost : SETUP_COMMANDS)
@@ -54,91 +91,59 @@ public class SetupRetryTest
 		}
 	}
 
-	/** the reset and the protocol command are the two the review named */
-	@Test
-	public void theResetAndTheProtocolCommandCanBeLost()
-	{
-		runSetupLosing("ATZ");
-		runSetupLosing("ATSP0");
-	}
-
 	/** the adapter is asked again, and never more than twice */
-	@Test
+	@Test(timeout = 60000)
 	public void aLostSetupCommandIsAskedAgainAtMostTwice()
 	{
-		ElmProt prot = new ElmProt();
+		link.loseAnswerOf("ATZ", 10);
 		prot.reset();
-		SetupLink link = new SetupLink(prot, DELAY_MS);
-		link.loseAnswerOf("ATZ");
-		link.loseAnswerOf("ATZ");
-		link.loseAnswerOf("ATZ");
-		link.loseAnswerOf("ATZ");
-		link.start();
-		try
-		{
-			prot.sendCommand(ElmProt.CMD.RESET, 0);
-			long start = System.currentTimeMillis();
-			while (System.currentTimeMillis() - start < LIVE_LIMIT_MS
-				&& prot.getStatus() != ElmProt.STAT.ECU_DETECTED)
-			{
-				tick(prot);
-				sleep(5);
-			}
-			link.rethrowFailure();
-			// the first request plus two retries: three in all, never more
-			assertEquals("the reset was asked three times, not for ever", 3, link.sentCount("ATZ"));
-		}
-		finally
-		{
-			link.stop();
-		}
+		link.advance(60000L);
+		assertEquals("the reset was asked three times: once, and twice again, "
+			+ link.attempts(), 3, count(link.attempts(), "ATZ"));
+	}
+
+	/** the protocol asks for the same command again after it was taken as lost */
+	@Test(timeout = 60000)
+	public void theLostCommandIsTheOneAskedAgain()
+	{
+		link.loseAnswerOf("ATSP0", 1);
+		prot.reset();
+		link.advance(60000L);
+		assertEquals("the protocol command was asked twice: " + link.attempts(),
+			2, count(link.attempts(), "ATSP0"));
+		assertEquals("and the setup finished", ElmProt.STAT.ECU_DETECTED, prot.getStatus());
 	}
 
 	private void runSetupLosing(String lostCommand)
 	{
-		ElmProt prot = new ElmProt();
+		ObdProt.resetAnswerState();
+		prot = new ElmProt();
+		link = new BenchLink(prot, clock);
+		link.loseAnswerOf(lostCommand, 1);
 		prot.reset();
-		SetupLink link = new SetupLink(prot, DELAY_MS);
-		link.loseAnswerOf(lostCommand);
-		link.start();
-		try
-		{
-			prot.sendCommand(ElmProt.CMD.RESET, 0);
-			long start = System.currentTimeMillis();
-			while (System.currentTimeMillis() - start < LIVE_LIMIT_MS
-				&& prot.getStatus() != ElmProt.STAT.ECU_DETECTED)
-			{
-				tick(prot);
-				sleep(5);
-			}
-			link.rethrowFailure();
-			assertEquals("the setup finished after " + lostCommand + " was lost",
-				ElmProt.STAT.ECU_DETECTED, prot.getStatus());
-			assertTrue(lostCommand + " was asked again", link.sentCount(lostCommand) >= 2);
+		// the setup, on the bench clock: the protocol's own limits are reached in
+		// a few milliseconds of test time
+		link.advance(60000L);
+		assertEquals("the setup finished after " + lostCommand + " was lost",
+			ElmProt.STAT.ECU_DETECTED, prot.getStatus());
+		assertEquals(lostCommand + " was asked again: " + link.attempts(), 2,
+			count(link.attempts(), lostCommand));
 
-			prot.setService(ObdProt.OBD_SVC_DATA, false);
-			start = System.currentTimeMillis();
-			while (System.currentTimeMillis() - start < LIVE_LIMIT_MS && link.liveAnswers() == 0)
-			{
-				tick(prot);
-				sleep(5);
-			}
-			link.rethrowFailure();
-			assertTrue("live data arrived within " + (LIVE_LIMIT_MS / 1000) + " s after "
-					+ lostCommand + " was lost (it took "
-					+ (System.currentTimeMillis() - start) + " ms after the setup)",
-				link.liveAnswers() > 0);
-			assertTrue("the whole connection stayed inside " + (LIVE_LIMIT_MS / 1000) + " s",
-				System.currentTimeMillis() - start < LIVE_LIMIT_MS);
-		}
-		finally
+		// and live data arrives on the same link, within thirty seconds of the
+		// moment the setup finished
+		prot.setService(ObdProt.OBD_SVC_DATA, false);
+		long waited = 0L;
+		while (link.liveAnswers() == 0 && waited < LIVE_LIMIT_MS)
 		{
-			link.stop();
+			link.advance(250L);
+			waited += 250L;
 		}
+		assertTrue("live data arrived within " + (LIVE_LIMIT_MS / 1000) + " s after "
+			+ lostCommand + " was lost", link.liveAnswers() > 0);
 	}
 
 	/** a connection whose setup never finishes is started again */
-	@Test
+	@Test(timeout = 60000)
 	public void aSetupWhichNeverFinishesIsStartedAgain()
 	{
 		SetupRestart restart = new SetupRestart();
@@ -169,7 +174,7 @@ public class SetupRetryTest
 	}
 
 	/** ten seconds into a connection the screens say that it is connecting */
-	@Test
+	@Test(timeout = 60000)
 	public void theConnectingNoticeComesAfterTenSeconds()
 	{
 		long connected = 500_000L;
@@ -187,37 +192,16 @@ public class SetupRetryTest
 			LiveDataPolicy.isSetupSlow(false, false, false, connected, connected + 11_000L));
 	}
 
-	private static java.lang.reflect.Method tickMethod;
-
-	private static void tick(ElmProt prot)
+	private static int count(java.util.List<String> sent, String command)
 	{
-		try
+		int found = 0;
+		for (String one : sent)
 		{
-			if (tickMethod == null)
+			if (one.equalsIgnoreCase(command))
 			{
-				tickMethod = ElmProt.class.getMethod("tick", Long.TYPE);
+				found++;
 			}
-			tickMethod.invoke(prot, Long.valueOf(System.currentTimeMillis()));
 		}
-		catch (NoSuchMethodException ex)
-		{
-			// a build without the tick has nothing to drive
-		}
-		catch (Exception ex)
-		{
-			// a tick which fails is no different from one which does nothing
-		}
-	}
-
-	private static void sleep(long ms)
-	{
-		try
-		{
-			Thread.sleep(ms);
-		}
-		catch (InterruptedException ex)
-		{
-			Thread.currentThread().interrupt();
-		}
+		return found;
 	}
 }
