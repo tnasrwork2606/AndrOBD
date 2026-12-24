@@ -28,7 +28,6 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.fr3ts0n.ecu.EcuDataPv;
-import com.github.anastr.speedviewlib.AwesomeSpeedometer;
 
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
@@ -77,7 +76,7 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 
 	static class GaugeViewHolder extends RecyclerView.ViewHolder
 	{
-		AwesomeSpeedometer gauge;
+		YarisSpeedometer gauge;
 		TextView tvDescr;
 
 		GaugeViewHolder(View itemView)
@@ -181,6 +180,9 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 		// needle stays where the last real reading put it: zero would be a reading
 		// the car never sent
 		holder.gauge.setAlpha(GaugeDisplay.alphaFor(stalled));
+		// the needle is taken away altogether while nothing is live: a dimmed needle
+		// still points at an old speed and reads as a real one
+		holder.gauge.setNeedleVisible(GaugeDisplay.needleVisible(stalled));
 		float needle = GaugeDisplay.needleFor(stalled, value.floatValue());
 		if (!Float.isNaN(needle))
 		{

@@ -14,10 +14,15 @@ import org.junit.Test;
  * The setting which puts the last service back asks for live data at the moment
  * the ECU is reported, and the setup commands may still be queued then.
  * <p>
- * That call is one of the two collision triggers the review reproduced on
- * 225e08b4. It has to work the same at every bus start-up, from half a second to
- * ten seconds: the link connects every time, live data starts within ten seconds
- * of the setup finishing, and there is never more than one command on the line.
+ * That call has to work the same at every bus start-up, from half a second to ten
+ * seconds: the link connects every time, live data starts within ten seconds of the
+ * setup finishing, and there is never more than one command on the line.
+ * <p>
+ * This test does not reproduce a fault of 225e08b4: it passes there too, which the
+ * review confirmed is the correct result, because the real app posts the status
+ * event to the UI thread and the call therefore lands after the prompt handler has
+ * finished. The collision itself is reproduced in ServiceSwitchTest, where the
+ * service changes while a live request is still on the line.
  */
 public class LinkStartupTest
 {

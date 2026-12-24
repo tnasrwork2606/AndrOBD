@@ -50,6 +50,16 @@ public final class GaugeDisplay
 
 	/**
 	 * @param stalled true while the answers have stopped
+	 * @return true while the gauge may draw its needle: a needle which stays while
+	 *         nothing is live still points at an old reading
+	 */
+	public static boolean needleVisible(boolean stalled)
+	{
+		return !stalled;
+	}
+
+	/**
+	 * @param stalled true while the answers have stopped
 	 * @return how strongly the gauge is drawn: dimmed while nothing is live
 	 */
 	public static float alphaFor(boolean stalled)

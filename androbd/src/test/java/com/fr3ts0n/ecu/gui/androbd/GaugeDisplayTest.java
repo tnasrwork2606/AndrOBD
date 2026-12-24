@@ -45,4 +45,23 @@ public class GaugeDisplayTest
 		assertTrue("but still visible", GaugeDisplay.alphaFor(true) > 0f);
 		assertEquals("and a live one is drawn fully", 1f, GaugeDisplay.alphaFor(false), 0f);
 	}
+
+	@Test
+	public void aStalledGaugeHasNoNeedleAtAll()
+	{
+		// a dimmed needle still points at an old speed and can be read as a real one
+		assertFalse("no needle while the answers have stopped",
+			GaugeDisplay.needleVisible(true));
+		assertTrue("and it comes back with a live answer",
+			GaugeDisplay.needleVisible(false));
+	}
+
+	@Test
+	public void aStalledGaugeIsDimmedWithoutValueAndWithoutNeedle()
+	{
+		// the three together: what a stalled gauge shows is nothing at all
+		assertEquals("--", GaugeDisplay.textFor(true, "87").toString());
+		assertFalse(GaugeDisplay.needleVisible(true));
+		assertTrue(GaugeDisplay.alphaFor(true) < 1f);
+	}
 }

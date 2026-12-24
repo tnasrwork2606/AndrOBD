@@ -8,7 +8,7 @@
     android:paddingVertical="2dp"
     android:paddingHorizontal="10dp">
 
-    <com.github.anastr.speedviewlib.AwesomeSpeedometer
+    <com.fr3ts0n.ecu.gui.androbd.YarisSpeedometer
         android:id="@+id/chart"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
