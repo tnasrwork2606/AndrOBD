@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.fr3ts0n.prot.TelegramWriter;
+
 /**
  * Demo mode on the phone showed 59.3 answers per second and then stopped
  * answering at all: three demo threads were running on the same protocol, and
@@ -274,6 +276,159 @@ public class DemoModeTest
 		{
 			throw new IllegalStateException(ex);
 		}
+	}
+
+
+	@Test
+	public void theScreenCanSwitchToFreezeFrameAndBackDuringATrip()
+	{
+		ElmProt live = new ElmProt();
+		live.reset();
+		final List<String> sent = Collections.synchronizedList(new ArrayList<String>());
+		live.addTelegramWriter(new TelegramWriter()
+		{
+			@Override
+			public int writeTelegram(char[] buffer)
+			{
+				return writeTelegram(buffer, 0, null);
+			}
+
+			@Override
+			public int writeTelegram(char[] buffer, int type, Object id)
+			{
+				sent.add(new String(buffer).trim().toUpperCase());
+				return buffer.length;
+			}
+		});
+		ObdProt.resetFixedPid();
+		// what a recorded trip asks for
+		ObdProt.setFixedPid(TripPids.merge(new int[]{0x0F}));
+
+		live.setService(ObdProt.OBD_SVC_DATA, true);
+		assertEquals("the car is asked for its PIDs once", 1, countSupportedRequests(sent, "01"));
+		reportSupported(live, 0x41);
+		Set<Integer> liveData = take(live, 20);
+
+		live.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
+		assertEquals("the car is asked for its freeze frame PIDs once", 1, countSupportedRequests(sent, "02"));
+		reportSupported(live, 0x42);
+		Set<Integer> freezeFrame = take(live, 20);
+
+		live.setService(ObdProt.OBD_SVC_DATA, true);
+		assertEquals("the car is asked for its PIDs once more", 2, countSupportedRequests(sent, "01"));
+		reportSupported(live, 0x41);
+		Set<Integer> liveAgain = take(live, 20);
+
+		assertEquals("the supported list is asked once per clear, not again", 2, countSupportedRequests(sent, "01"));
+		assertEquals("the same PIDs are requested after coming back", liveData, liveAgain);
+		assertEquals("freeze frame requests the same PIDs", liveData, freezeFrame);
+		assertTrue("the wanted PID is requested", liveData.contains(Integer.valueOf(0x0F)));
+		assertTrue("the trip PIDs are requested", liveData.contains(Integer.valueOf(0x0C)));
+	}
+
+	@Test
+	public void aCarWhichDoesNotAnswerTheSupportedRequestKeepsTheRecordingGoing()
+	{
+		ElmProt dead = new ElmProt();
+		dead.reset();
+		// nothing answers, so every command stays unanswered
+		dead.addTelegramWriter(new TelegramWriter()
+		{
+			@Override
+			public int writeTelegram(char[] buffer)
+			{
+				return buffer.length;
+			}
+
+			@Override
+			public int writeTelegram(char[] buffer, int type, Object id)
+			{
+				return buffer.length;
+			}
+		});
+		ObdProt.resetFixedPid();
+		ObdProt.setFixedPid(TripPids.merge(new int[]{0x0F}));
+		dead.setService(ObdProt.OBD_SVC_DATA, true);
+
+		assertEquals("the car is asked first", Integer.valueOf(0), nextPid(dead));
+		// it does not answer: the recording must go on with the wanted codes, and
+		// the car must not be asked on every single answer
+		int askedAgain = 0;
+		Set<Integer> polled = new HashSet<Integer>();
+		for (int i = 0; i < 60; i++)
+		{
+			Integer pid = nextPid(dead);
+			if (pid.intValue() == 0)
+			{
+				askedAgain++;
+			}
+			else
+			{
+				polled.add(pid);
+			}
+		}
+		assertEquals("the car is not asked again straight away", 0, askedAgain);
+		assertTrue("the recording continues with the wanted codes",
+			polled.contains(Integer.valueOf(0x0F)) && polled.contains(Integer.valueOf(0x0C)));
+
+		// after the retry interval it is asked once more
+		waitFor((int) ObdProt.SUPPORTED_RETRY_MS + 300);
+		assertEquals("the car is asked again at a limited rate",
+			Integer.valueOf(0), nextPid(dead));
+
+		// and once it answers, its own list is used again
+		reportSupported(dead, 0x41);
+		Set<Integer> afterAnswer = take(dead, 20);
+		assertTrue("the wanted PID is polled after the car answered",
+			afterAnswer.contains(Integer.valueOf(0x0F)));
+	}
+
+	/** a car reports its supported PIDs, for live data or for freeze frame */
+	private void reportSupported(ElmProt live, int responseService)
+	{
+		live.handleTelegram(String.format("%X00BE3FA813", responseService).toCharArray());
+		live.handleTelegram(String.format("%X2080000000", responseService).toCharArray());
+	}
+
+	private Set<Integer> take(ElmProt live, int count)
+	{
+		Set<Integer> codes = new HashSet<Integer>();
+		for (int i = 0; i < count; i++)
+		{
+			Integer pid = nextPid(live);
+			if (pid.intValue() != 0)
+			{
+				codes.add(pid);
+			}
+		}
+		return codes;
+	}
+
+	/** count the requests for supported PIDs of one service */
+	private int countSupportedRequests(List<String> sent, String service)
+	{
+		int total = 0;
+		for (String entry : sent)
+		{
+			if (entry.length() < 4 || !entry.startsWith(service))
+			{
+				continue;
+			}
+			boolean onlyPidZero = true;
+			for (int i = 2; i < entry.length(); i++)
+			{
+				if (entry.charAt(i) != '0')
+				{
+					onlyPidZero = false;
+					break;
+				}
+			}
+			if (onlyPidZero)
+			{
+				total++;
+			}
+		}
+		return total;
 	}
 
 	/** the protocol keeps this method for its own package, so the test asks for it */

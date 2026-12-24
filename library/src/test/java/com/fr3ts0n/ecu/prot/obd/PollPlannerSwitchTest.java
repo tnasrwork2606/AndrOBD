@@ -119,7 +119,14 @@ class PollPlannerSwitchTest
 			// supports for this service before anything is polled
 			assertEquals(Integer.valueOf(0), prot.getNextSupportedPid());
 			prot.handleTelegram("4200BE3EA817AA".toCharArray());
+			// freeze frame: the original order of the car's list, PID 1 first
 			assertEquals(Integer.valueOf(1), prot.getNextSupportedPid());
+			assertEquals(Integer.valueOf(12), prot.getNextSupportedPid());
+			// live data with the same fixed codes and the planner on takes rpm
+			// first, which is exactly what freeze frame must not do. The car is
+			// not asked again straight away, because it was just asked for the
+			// freeze frame list.
+			prot.setService(ObdProt.OBD_SVC_DATA);
 			assertEquals(Integer.valueOf(12), prot.getNextSupportedPid());
 		}
 		finally

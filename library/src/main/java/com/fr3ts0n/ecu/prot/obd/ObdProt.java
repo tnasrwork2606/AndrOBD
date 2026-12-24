@@ -506,6 +506,11 @@ public class ObdProt extends ProtoHeader
                          + pidSupported);
 
             complete = (bitmask & 1) == 0;
+            if (complete)
+            {
+                // the car has answered: the ask timer starts over next time
+                lastSupportedRequestMs = 0L;
+            }
             // if next block may be requested
             if (!complete)
             {
@@ -562,6 +567,7 @@ public class ObdProt extends ProtoHeader
         synchronized (PID_LOCK)
         {
             wantedPidCodes = codes;
+            fallbackPids = new Vector<ObdPid>();
         }
     }
 
@@ -570,6 +576,7 @@ public class ObdProt extends ProtoHeader
         synchronized (PID_LOCK)
         {
             wantedPidCodes = new int[0];
+            fallbackPids = new Vector<ObdPid>();
         }
     }
 
@@ -588,7 +595,26 @@ public class ObdProt extends ProtoHeader
     }
 
     /**
-     * @return the PIDs to poll: the wanted ones the car supports, or all of them
+     * stand-in PID objects for the wanted codes, used while the car has not
+     * reported which PIDs it supports
+     */
+    private static Vector<ObdPid> fallbackPids = new Vector<ObdPid>();
+
+    /** when the car was last asked which PIDs it supports */
+    private static long lastSupportedRequestMs;
+
+    /**
+     * How often a car which does not answer the supported PID request is asked
+     * again. Asking on every answer would hammer the adapter in a loop, and
+     * never asking again would leave the app without the car's PID list for
+     * ever.
+     */
+    public static final long SUPPORTED_RETRY_MS = 5000L;
+
+    /**
+     * @return the PIDs to poll: the wanted ones the car supports, all of them
+     *         when nothing specific is wanted, or what the car has when it does
+     *         not have the wanted ones
      */
     private static Vector<ObdPid> pidsToPoll()
     {
@@ -604,7 +630,28 @@ public class ObdProt extends ProtoHeader
                 list.add(pid);
             }
         }
+        if (list.isEmpty() && !pidSupported.isEmpty())
+        {
+            // the car does not have the wanted PIDs: poll what it has, as before
+            return pidSupported;
+        }
         return list;
+    }
+
+    /**
+     * @return the wanted codes as PIDs to poll while the car has not answered
+     */
+    private static Vector<ObdPid> fallbackPids()
+    {
+        if (fallbackPids.size() != wantedPidCodes.length)
+        {
+            fallbackPids = new Vector<ObdPid>();
+            for (int code : wantedPidCodes)
+            {
+                fallbackPids.add(new ObdPid(code));
+            }
+        }
+        return fallbackPids;
     }
 
     /**
@@ -620,8 +667,20 @@ public class ObdProt extends ProtoHeader
             Vector<ObdPid> pidsToCheck = pidsToPoll();
             if (pidsToCheck.isEmpty())
             {
-                /* nothing to poll: the car has to report its PIDs again */
-                return 0;
+                long now = System.currentTimeMillis();
+                if (now - lastSupportedRequestMs >= SUPPORTED_RETRY_MS)
+                {
+                    /* ask the car which PIDs it supports, but not on every answer */
+                    lastSupportedRequestMs = now;
+                    return 0;
+                }
+                if (wantedPidCodes.length == 0)
+                {
+                    return 0;
+                }
+                /* the car has not answered: recording continues with the codes
+                   which were asked for, as it did before the list was kept */
+                pidsToCheck = fallbackPids();
             }
             try
             {
@@ -1044,6 +1103,8 @@ public class ObdProt extends ProtoHeader
             pidSupported.clear();
             // reset the wanted PIDs
             wantedPidCodes = new int[0];
+            fallbackPids = new Vector<ObdPid>();
+            lastSupportedRequestMs = 0L;
         }
         // Clear data items
         PidPvs.clear();
