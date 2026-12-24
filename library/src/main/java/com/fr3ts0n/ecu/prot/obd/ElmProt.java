@@ -565,6 +565,11 @@ public class ElmProt
 	 */
 	private synchronized void sendQueuedTelegram()
 	{
+		if (halted)
+		{
+			// the line is halted: not one character may go out
+			return;
+		}
 		if (isLineBusy())
 		{
 			// a command is on the line: its prompt has not arrived yet, so nothing
@@ -668,6 +673,115 @@ public class ElmProt
 	/** how many STOPPED answers the same command has collected */
 	private int stoppedRetries;
 
+	/** true when the adapter printed its own start text without being asked */
+	private volatile boolean adapterRestarted;
+
+	/** when the adapter printed its own start text, 0 when it has not */
+	private volatile long adapterRestartAtMs;
+
+	/**
+	 * @return true when the adapter printed its start text by itself, which means it
+	 *         restarted: the engine was cranked and the battery voltage dropped
+	 */
+	public boolean hasAdapterRestarted()
+	{
+		return adapterRestarted;
+	}
+
+	/** @return when the adapter restarted by itself, 0 when it has not */
+	public long adapterRestartAtMs()
+	{
+		return adapterRestartAtMs;
+	}
+
+	/**
+	 * The adapter restarted by itself and the line has been quiet long enough for
+	 * the setup to start: the caller sets the adapter up again at once, without
+	 * waiting for the gap which separates its own resets.
+	 *
+	 * @param nowMs the moment to look at
+	 * @return true when the setup has to run again now
+	 */
+	public synchronized boolean adapterRestartDue(long nowMs)
+	{
+		if (!adapterRestarted)
+		{
+			return false;
+		}
+		long quietSince = Math.max(adapterRestartAtMs, lastRxMs);
+		return nowMs - quietSince >= QUIET_MS;
+	}
+
+	/** the restart was answered: the next one is a new one */
+	public void clearAdapterRestarted()
+	{
+		adapterRestarted = false;
+	}
+
+	/** this many STOPPED answers in a row stop the sending completely */
+	public static final int MAX_CONSECUTIVE_STOPPED = 5;
+
+	/** how many single commands may go out after such a halt before a full setup */
+	public static final int MAX_QUIET_PROBES = 2;
+
+	/** text keeps arriving but no live answer for this long: the adapter is stuck */
+	public static final long LIVE_SILENCE_MS = 5000L;
+
+	/** STOPPED answers which arrived in a row */
+	private int consecutiveStopped;
+
+	/** true while nothing at all is sent, after the adapter answered STOPPED too often */
+	private boolean halted;
+
+	/** when the halt began, 0 when the line is not halted */
+	private long haltedAtMs;
+
+	/** how many single commands went out since the halt */
+	private int quietProbes;
+
+	/** true when the line could not be brought back and the setup has to run again */
+	private volatile boolean needsSetup;
+
+	/**
+	 * @return true when the adapter answered STOPPED so often that nothing more can
+	 *         be done on this line and the adapter has to be set up again
+	 */
+	public boolean needsAdapterSetup()
+	{
+		return needsSetup;
+	}
+
+	/** the setup was started again */
+	public void clearNeedsAdapterSetup()
+	{
+		needsSetup = false;
+	}
+
+	/** @return true while nothing at all is being sent */
+	public boolean isHalted()
+	{
+		return halted;
+	}
+
+	/**
+	 * Stop sending completely. The adapter is working on something and answers
+	 * STOPPED to every character it receives, so every further character keeps it
+	 * answering STOPPED: the line never becomes quiet and no recovery can start.
+	 * Nothing is sent until the line has been quiet for a second.
+	 *
+	 * @param nowMs the moment
+	 * @param why what the log says
+	 */
+	private void haltLine(long nowMs, String why)
+	{
+		cmdStack.clear();
+		clearOutstandingCommand();
+		halted = true;
+		haltedAtMs = nowMs;
+		quietProbes = 0;
+		log.warning("sending stopped: " + why);
+	}
+
 	/**
 	 * Drop the requests which were waiting on a link which has gone quiet, and
 	 * ask exactly one question. It is what the watchdog uses when the line has
@@ -704,6 +818,47 @@ public class ElmProt
 	 */
 	public synchronized boolean tick(long nowMs)
 	{
+		if (halted)
+		{
+			// the line has to be quiet before anything may go out again: every
+			// character sent while the adapter is working earns another STOPPED
+			long quietSince = Math.max(haltedAtMs, lastRxMs);
+			if (nowMs - quietSince < QUIET_MS)
+			{
+				return false;
+			}
+			if (adapterRestarted)
+			{
+				// the adapter restarted: one full setup starts from the trip service
+				// once the line has been quiet, and nothing goes out before it
+				return false;
+			}
+			halted = false;
+			quietProbes++;
+			if (quietProbes > MAX_QUIET_PROBES)
+			{
+				// two single commands did not bring the data back: the adapter has
+				// to be set up again
+				needsSetup = true;
+				log.warning("the line did not come back after " + MAX_QUIET_PROBES
+					+ " single commands: the adapter has to be set up again");
+				return true;
+			}
+			log.info("the line is quiet again, one command goes out (attempt "
+				+ quietProbes + ")");
+			return requestOneNow();
+		}
+		if (isCommandOutstanding() && nowMs - lastRxMs < QUIET_MS
+			&& ObdProt.getLastLiveAnswerMs() > 0L
+			&& nowMs - ObdProt.getLastLiveAnswerMs() >= LIVE_SILENCE_MS)
+		{
+			// the adapter keeps sending text but no live answer arrives: it is
+			// working on something of its own, and a line which is never quiet is a
+			// line which can never be recovered
+			haltLine(nowMs, "text keeps arriving without a live answer for "
+				+ (nowMs - ObdProt.getLastLiveAnswerMs()) + " ms");
+			return true;
+		}
 		if (searchRetryAtMs > 0L && nowMs >= searchRetryAtMs && !isLineBusy())
 		{
 			// the car may be answering now: the search goes out again
@@ -766,6 +921,20 @@ public class ElmProt
 		return true;
 	}
 
+	/**
+	 * @return true when the command on the line is our own reset, so its start text
+	 *         is the answer we asked for and not a restart of the adapter
+	 */
+	private boolean isOwnResetCommand()
+	{
+		if (lastCommand == null)
+		{
+			return false;
+		}
+		String command = new String(lastCommand).trim();
+		return "ATZ".equalsIgnoreCase(command) || "ATWS".equalsIgnoreCase(command);
+	}
+
 	/** true when an answer which belongs to the request on the line has arrived */
 	private boolean answerMatched;
 
@@ -782,7 +951,7 @@ public class ElmProt
 	 */
 	public synchronized boolean isLineBusy()
 	{
-		return isCommandOutstanding() || discardingStale;
+		return halted || isCommandOutstanding() || discardingStale;
 	}
 
 	/** no command may hold the gate longer than this, whatever the adapter says */
@@ -1083,6 +1252,13 @@ public class ElmProt
 		stoppedRetries = 0;
 		droppedCommands = 0;
 		doubleSent = 0;
+		adapterRestarted = false;
+		adapterRestartAtMs = 0L;
+		consecutiveStopped = 0;
+		halted = false;
+		haltedAtMs = 0L;
+		quietProbes = 0;
+		needsSetup = false;
 		setupRetries.clear();
 		setupCommandGaveUp = false;
 		searchRetryAtMs = 0L;
@@ -1333,6 +1509,16 @@ public class ElmProt
 				// the adapter stopped a command which was on the line, so the line
 				// is free again
 				clearOutstandingCommand();
+				consecutiveStopped++;
+				if (consecutiveStopped >= MAX_CONSECUTIVE_STOPPED)
+				{
+					// the adapter is working on something of its own and answers
+					// STOPPED to every character: one more character keeps it doing
+					// that, so nothing is sent until the line is quiet (see tick)
+					haltLine(ObdProt.now(), consecutiveStopped
+						+ " STOPPED answers in a row");
+					break;
+				}
 				if (stoppedRetries < MAX_STOPPED_RETRIES)
 				{
 					// the same command once more, a bounded number of times: putting
@@ -1346,7 +1532,27 @@ public class ElmProt
 				break;
 
 			case MODEL:
-				initialize();
+				if (isOwnResetCommand())
+				{
+					// the answer to our own reset: the adapter starts its setup
+					initialize();
+					break;
+				}
+				// The adapter printed its start text without being asked, so it
+				// restarted by itself: the engine was cranked and the battery voltage
+				// dropped. It has lost echo, headers, spaces and the protocol, and the
+				// prompt which follows this line closes no command of ours. Letting it
+				// close one is what sent ATE0 while the adapter was still working on
+				// the request before it, and from there the app was one answer ahead
+				// of the adapter for ever. The queue is dropped here; one full setup
+				// starts from the trip service once the line has been quiet a second.
+				stoppedRetries = 0;
+				answerMatched = false;
+				lastRxMsg = bufferStr;
+				adapterRestartAtMs = ObdProt.now();
+				adapterRestarted = true;
+				haltLine(ObdProt.now(), "the adapter restarted by itself");
+				log.warning("the adapter printed its start text by itself: it restarted");
 				break;
 			
 			// received a PROMPT, what was the last response?
@@ -1355,8 +1561,10 @@ public class ElmProt
 				notePromptReceived();
 				if (getResponseId(lastRxMsg) != RSP_ID.STOPPED)
 				{
-					// a command which was answered is a fresh start for the count
+					// a command which was answered is a fresh start for the counts
 					stoppedRetries = 0;
+					consecutiveStopped = 0;
+					quietProbes = 0;
 				}
 				// check for last received message
 				switch (getResponseId(lastRxMsg))

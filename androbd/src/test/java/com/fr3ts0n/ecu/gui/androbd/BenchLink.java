@@ -123,6 +123,51 @@ final class BenchLink implements TelegramWriter
 		stopped = true;
 	}
 
+	/** the adapter restarted: it is working on its own start until this moment */
+	private long adapterDownUntilMs;
+
+	/** true once the adapter restarted, because it then echoes every command */
+	private boolean echoOn;
+
+	/** how many commands the adapter has in progress at once, at its worst */
+	private int mostInProgress;
+
+	/** the commands the adapter has received and not answered */
+	private int inProgress;
+
+	/**
+	 * The adapter restarts by itself, the way it does when the engine is cranked:
+	 * it prints its own start text and a prompt nobody asked for, it answers
+	 * STOPPED to every character it receives while it is working, and it comes
+	 * back with echo on, because its settings are gone.
+	 *
+	 * @param downMs how long it takes to come back
+	 */
+	void restartAdapter(long downMs)
+	{
+		adapterDownUntilMs = clock.now() + downMs;
+		echoOn = true;
+		synchronized (waiting)
+		{
+			// the adapter rebooted: it has forgotten every command it was working on
+			waiting.clear();
+		}
+		prot.handleTelegram("ELM327 v1.5".toCharArray());
+		prot.handleTelegram(">".toCharArray());
+	}
+
+	/** @return how many commands the adapter had in progress at once, at its worst */
+	int mostInProgress()
+	{
+		return mostInProgress;
+	}
+
+	/** @return true when the adapter echoes the commands it receives */
+	boolean echoes()
+	{
+		return echoOn;
+	}
+
 	/**
 	 * The command the protocol sends next is never answered and never gets a
 	 * prompt: nothing arrives which could move the protocol on.
@@ -299,6 +344,12 @@ final class BenchLink implements TelegramWriter
 	{
 		synchronized (waiting)
 		{
+			// what the adapter really has in progress, whatever the app believes
+			inProgress = waiting.size();
+			mostInProgress = Math.max(mostInProgress, inProgress);
+		}
+		synchronized (waiting)
+		{
 			if (sent.answerAtMs == 0L && sent.promptAtMs > 0L)
 			{
 				// only the prompt was left
@@ -316,12 +367,29 @@ final class BenchLink implements TelegramWriter
 			}
 			return;
 		}
+		if (now < adapterDownUntilMs)
+		{
+			// the adapter is still working on its own start: it answers STOPPED to
+			// any character it receives and does nothing else
+			synchronized (waiting)
+			{
+				waiting.remove(sent);
+			}
+			prot.handleTelegram("STOPPED".toCharArray());
+			prot.handleTelegram(">".toCharArray());
+			return;
+		}
 		if (stopped)
 		{
 			prot.handleTelegram("STOPPED".toCharArray());
 			sent.answerAtMs = 0L;
 			sent.promptAtMs = now + STEP_MS;
 			return;
+		}
+		if (echoOn)
+		{
+			// its echo is back on: it repeats the command before it answers it
+			prot.handleTelegram(sent.command.toCharArray());
 		}
 		String reply = replyTo(sent.command);
 		prot.handleTelegram(reply.toCharArray());

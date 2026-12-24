@@ -879,6 +879,22 @@ public class TripService extends Service implements TripRecorder.EndListener
 			// the setup cannot move on by itself, so it starts again from the beginning
 			restartAdapterSetup(now, "the setup did not finish");
 		}
+		// the adapter printed its own start text: it restarted by itself and its
+		// setup is gone (echo, headers, spaces, protocol). One second of quiet, then
+		// one full setup at once: this restart is the adapter's, so the gap between
+		// our own resets does not hold it back.
+		// the adapter answered STOPPED until the line could not be recovered: the
+		// setup runs again from the beginning
+		if (!demoMode && CommService.elm.needsAdapterSetup())
+		{
+			CommService.elm.clearNeedsAdapterSetup();
+			restartAdapterSetup(now, "the line did not come back after STOPPED answers");
+		}
+		if (!demoMode && CommService.elm.adapterRestartDue(now))
+		{
+			CommService.elm.clearAdapterRestarted();
+			restartAdapterSetup(now, "the adapter restarted by itself");
+		}
 
 		if (demoMode)
 		{
