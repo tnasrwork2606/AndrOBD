@@ -563,4 +563,55 @@ public class LiveDataPathTest
 		assertFalse("no pause once the reading is over", step.pause);
 		assertTrue("and live data is asked for again", step.startLiveData);
 	}
+
+	@Test
+	public void aStallWithNoScreenAttachedKeepsTheTripAndItsGap()
+	{
+		// no activity is attached: nothing but the service is watching, which is the
+		// case on the phone in his pocket. The link goes quiet for a minute, the
+		// watchdog brings it back, and the trip is the same trip with a hole in it.
+		connect();
+		ask("010C", "410C1B5C");
+		now += 1000L;
+		step(true);
+		assertTrue("the trip is open", logic.isRecording());
+		long lastBeforeStall = now;
+
+		// a minute of silence, with the service ticking every second as it does
+		for (int second = 0; second < 60; second++)
+		{
+			now += 1000L;
+			step(true);
+		}
+		assertTrue("the trip stays open through the silence", logic.isRecording());
+
+		// the link answers again
+		now += 1000L;
+		ask("010C", "410C1B5C");
+		step(true);
+		assertTrue("and it is still the same trip", logic.isRecording());
+		long firstAfterStall = now;
+
+		// the silence is a hole in the readings: two stretches, not one line drawn
+		// across the minute which was never read
+		List<TripSeries.Sample> samples = new java.util.ArrayList<TripSeries.Sample>();
+		for (int i = 0; i < 10; i++)
+		{
+			samples.add(new TripSeries.Sample(lastBeforeStall - 9000L + i * 1000L,
+				TripStore.PID_RPM, 0, 800.0));
+		}
+		for (int i = 0; i < 10; i++)
+		{
+			samples.add(new TripSeries.Sample(firstAfterStall + i * 1000L,
+				TripStore.PID_RPM, 0, 800.0));
+		}
+		TripSeries.Variable rpm = TripSeries.build(samples, null).get(0);
+		List<List<TripSeries.Point>> stretches =
+			rpm.segments(lastBeforeStall - 9000L, firstAfterStall + 9000L);
+		assertEquals("the graph shows the silence as a hole, not a line", 2,
+			stretches.size());
+		assertTrue("the hole is the minute which was not read",
+			stretches.get(1).get(0).tsMs - stretches.get(0).get(stretches.get(0).size() - 1).tsMs
+				> 60_000L);
+	}
 }
