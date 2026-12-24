@@ -80,8 +80,10 @@ public class EstimatedDotsTest
 				// the axis and the frame, not the curve
 				continue;
 			}
-			assertFalse("no line joins the estimate",
+			assertFalse("no line starts or ends at the estimate",
 				Math.abs(line.x1 - x) < 0.5f || Math.abs(line.x2 - x) < 0.5f);
+			assertFalse("and no line runs across it",
+				Math.min(line.x1, line.x2) < x && Math.max(line.x1, line.x2) > x);
 		}
 	}
 
@@ -231,5 +233,114 @@ public class EstimatedDotsTest
 		}
 		assertTrue("the measured word starts further left than the estimated one",
 			wideX < narrowX);
+	}
+
+	/**
+	 * Six strips with a mark and the finger on the page, at the phone size and at the
+	 * car size, the last strip holding readings at the very top and the very bottom
+	 * of its own range and estimates among them.
+	 */
+	private static GraphPainter.Request sixStrips(float density, int width, int height)
+	{
+		GraphPainter.Request request = new GraphPainter.Request();
+		request.fromMs = START;
+		request.toMs = START + 19 * STEP;
+		request.width = width;
+		request.height = height;
+		request.density = density;
+		request.estimatedText = "تقديري، الخانق متحرك";
+		request.hasTouch = true;
+		request.touchMs = START + 7 * STEP;
+		request.marks.add(TripMark.manual(START + 4 * STEP));
+		for (int i = 0; i < 5; i++)
+		{
+			request.strips.add(new GraphPainter.Strip(throttle(false), "السرعة " + i,
+				"كم/س", 0));
+		}
+		// the last strip: every reading at one end or the other, estimates included
+		List<TripSeries.Point> points = new ArrayList<TripSeries.Point>();
+		for (int i = 0; i < 20; i++)
+		{
+			boolean top = (i % 2) == 0;
+			boolean estimated = (i % 5) == 0;
+			points.add(new TripSeries.Point(START + i * STEP, top ? 9.9 : 0.1, estimated));
+		}
+		request.strips.add(new GraphPainter.Strip(TripSeries.variable(
+			ThrottleSensorDifference.SYNTHETIC_PID, 0, "ΔTP", "V", points), "ΔTP", "V", 0));
+		return request;
+	}
+
+	private static void nothingTouchesTheWords(String which, GraphPainter.Request request)
+	{
+		List<GraphPainter.Primitive> shapes = GraphPainter.paint(request);
+		float stripHeight = (request.height - GraphPainter.AXIS_DP * request.density)
+			/ request.strips.size();
+		for (int i = 0; i < request.strips.size(); i++)
+		{
+			float top = GraphPainter.AXIS_DP * request.density + i * stripHeight;
+			float words = top + GraphPainter.headerOf(request, request.strips.get(i),
+				request.density);
+			String where = which + ", strip " + i + " (words end at " + words + ")";
+
+			for (GraphPainter.Primitive shape : shapes)
+			{
+				boolean inThisStrip = shape.y1 >= top - 0.01f
+					&& shape.y1 < top + stripHeight;
+				if (shape.kind == GraphPainter.DOT && inThisStrip)
+				{
+					assertTrue(where + ": a dot is under the words, at "
+						+ (shape.y1 - shape.width),
+						shape.y1 - shape.width >= words - 0.01f);
+				}
+				else if (shape.kind == GraphPainter.LINE && inThisStrip
+					&& (shape.color == GraphPainter.COLOR_MARK
+						|| shape.color == GraphPainter.COLOR_TOUCH))
+				{
+					// this strip's own piece of the mark
+					assertTrue(where + ": a mark starts under the words, at " + shape.y1,
+						shape.y1 >= words - 0.01f);
+					assertTrue(where + ": and ends inside the strip, at " + shape.y2,
+						shape.y2 <= top + stripHeight);
+				}
+				else if (shape.kind == GraphPainter.LINE && inThisStrip
+					&& shape.width >= 1.5f
+					&& shape.color != GraphPainter.COLOR_DIM
+					&& shape.color != GraphPainter.COLOR_TEXT
+					&& ((shape.color >>> 24) & 0xFF) >= 0x80)
+				{
+					// the curve of a strip, in its own colour (the faint lines of the
+					// frame and the axis are left out)
+					assertTrue(where + ": the curve is under the words, at "
+							+ Math.min(shape.y1, shape.y2),
+						Math.min(shape.y1, shape.y2) >= words - 0.01f);
+				}
+			}
+			for (GraphPainter.Primitive shape : shapes)
+			{
+				if (shape.kind != GraphPainter.TEXT)
+				{
+					continue;
+				}
+				boolean name = shape.text.startsWith("السرعة") || shape.text.startsWith("ΔTP");
+				boolean legend = shape.text.equals(request.estimatedText);
+				if ((name || legend) && shape.y1 >= top && shape.y1 < words)
+				{
+					assertTrue(where + ": the words end above the plot, " + shape.text,
+						shape.y1 + shape.size <= words + 0.01f);
+				}
+			}
+		}
+	}
+
+	@Test
+	public void noMarkTouchesTheWordsAtThePhoneSize()
+	{
+		nothingTouchesTheWords("phone", sixStrips(2.75f, 1080, 2340));
+	}
+
+	@Test
+	public void noMarkTouchesTheWordsAtTheCarSize()
+	{
+		nothingTouchesTheWords("car", sixStrips(1.5f, 1024, 600));
 	}
 }

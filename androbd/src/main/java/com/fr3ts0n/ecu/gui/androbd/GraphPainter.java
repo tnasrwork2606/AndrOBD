@@ -45,6 +45,14 @@ public final class GraphPainter
 	public static final float PAD_DP = 4f;
 	/** the line above each curve which carries the name and the unit, in dp */
 	public static final float HEADER_DP = 13f;
+	/** the line below the name which carries the legend of the estimated dots, in dp */
+	public static final float LEGEND_DP = 11f;
+	/**
+	 * the room a mark of the curve needs on either side of the plot, in dp: the dot
+	 * of an estimate has a radius, and half the width of the line reaches past the
+	 * value it draws, so neither may touch the words above the curve
+	 */
+	public static final float MARK_DP = 3f;
 
 	/** one shape */
 	public static final class Primitive
@@ -220,7 +228,8 @@ public final class GraphPainter
 				plot.axis + 2f * density, request.perMinuteText, COLOR_DIM, size));
 		}
 
-		// the marks: one line across every strip, on the same x as its reading
+		// the marks: one line across every strip, on the same x as its reading, broken
+		// where a strip writes its name and legend
 		for (TripMark mark : request.marks)
 		{
 			if (mark.tsMs < request.fromMs || mark.tsMs > request.toMs)
@@ -228,14 +237,26 @@ public final class GraphPainter
 				continue;
 			}
 			float x = xOf(mark.tsMs, request, plot);
-			shapes.add(Primitive.line(x, plot.axis, x, plot.bottom, COLOR_MARK, density));
+			for (int i = 0; i < request.strips.size(); i++)
+			{
+				float top = plot.axis + i * stripHeight;
+				float words = headerOf(request, request.strips.get(i), density);
+				shapes.add(Primitive.line(x, top + words, x,
+					top + stripHeight - PAD_DP * density, COLOR_MARK, density));
+			}
 		}
 
 		// the moment the finger is on, and its time, exactly
 		if (request.hasTouch)
 		{
 			float x = xOf(request.touchMs, request, plot);
-			shapes.add(Primitive.line(x, plot.axis, x, plot.bottom, COLOR_TOUCH, density));
+			for (int i = 0; i < request.strips.size(); i++)
+			{
+				float top = plot.axis + i * stripHeight;
+				float words = headerOf(request, request.strips.get(i), density);
+				shapes.add(Primitive.line(x, top + words, x,
+					top + stripHeight - PAD_DP * density, COLOR_TOUCH, density));
+			}
 			String time = GraphText.timeOfDay(request.touchMs);
 			float size = 11f * density;
 			float textWidth = GraphText.widthOf(time, size);
@@ -266,9 +287,12 @@ public final class GraphPainter
 	                               Strip strip, int color, float top, float height,
 	                               float density)
 	{
-		float header = HEADER_DP * density;
-		float drawTop = top + header;
-		float bottom = top + height - PAD_DP * density;
+		// the words sit in a band of their own, and the plot starts below it with
+		// room for the marks: no dot and no line may reach the name or the legend
+		boolean legend = hasLegend(request, strip);
+		float header = headerOf(request, strip, density);
+		float drawTop = top + header + MARK_DP * density;
+		float bottom = top + height - PAD_DP * density - MARK_DP * density;
 		if (plot.right <= plot.left || bottom <= drawTop)
 		{
 			return;
@@ -291,15 +315,15 @@ public final class GraphPainter
 				(drawTop + bottom) / 2f, "--", COLOR_DIM, 14f * density));
 			return;
 		}
-		if (request.estimatedText != null && request.estimatedText.length() > 0
-			&& hasEstimated(variable, request))
+		if (legend)
 		{
-			// what the hollow dots are, once, on the line that names the variable
+			// what the hollow dots are, on the line below the name, so neither the
+			// name nor this line is ever under the curve
 			float size = 9f * density;
 			float width = GraphText.widthOf(request.estimatedText, size);
 			shapes.add(Primitive.text(Math.max(plot.left + 2f * density,
-				plot.right - width - 2f * density), top + 2f * density,
-				request.estimatedText, COLOR_DIM, size));
+				plot.right - width - 2f * density), top + HEADER_DP * density
+				+ 1f * density, request.estimatedText, COLOR_DIM, size));
 		}
 		double min = Double.MAX_VALUE;
 		double max = -Double.MAX_VALUE;
@@ -428,6 +452,19 @@ public final class GraphPainter
 				first = false;
 			}
 		}
+	}
+
+	/** true when this strip writes the legend of the estimated dots */
+	static boolean hasLegend(Request request, Strip strip)
+	{
+		return request.estimatedText != null && request.estimatedText.length() > 0
+			&& strip.variable != null && hasEstimated(strip.variable, request);
+	}
+
+	/** the height of the words at the top of a strip, above its plot */
+	static float headerOf(Request request, Strip strip, float density)
+	{
+		return HEADER_DP * density + (hasLegend(request, strip) ? LEGEND_DP * density : 0f);
 	}
 
 	/** true when this variable has an estimate inside the window */
