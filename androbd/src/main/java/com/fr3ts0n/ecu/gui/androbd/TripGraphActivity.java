@@ -19,6 +19,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,17 +31,23 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * One trip, drawn as strips of readings on a shared time axis, with the moments
  * of the trip as lines and as a list.
  * <p>
- * The readings are loaded off the screen's thread, so a two hour trip opens
- * without freezing anything, and the graph only draws the window it is asked
- * for. Nothing here records anything: the screen reads the stored readings and
- * the stored moments, and a trip which is still being recorded is read only.
+ * Everything that costs time happens on the loading thread: reading the
+ * readings, building the variables, pairing the two throttle sensors, and
+ * writing the CSV. The screen only draws what it is given, so a two hour trip
+ * never freezes it and a trip which is still being recorded is read only.
+ * <p>
+ * A trip recorded before PID 01 was read has no lamp marks, and an old trip may
+ * only have one row per minute left: both open here, the raw readings where they
+ * exist and the per minute rows everywhere else.
  */
 public class TripGraphActivity extends AppCompatActivity
 {
@@ -61,6 +68,8 @@ public class TripGraphActivity extends AppCompatActivity
 	private static final int REQUEST_CSV = 1001;
 
 	private final GraphLabels labels = new GraphLabels();
+	private final Map<Integer, String> names = new HashMap<Integer, String>();
+	private final Map<Integer, String> units = new HashMap<Integer, String>();
 	private final List<TripSeries.Variable> available = new ArrayList<TripSeries.Variable>();
 	private final List<GraphPainter.Strip> strips = new ArrayList<GraphPainter.Strip>();
 	private final List<TripMark> marks = new ArrayList<TripMark>();
@@ -69,7 +78,7 @@ public class TripGraphActivity extends AppCompatActivity
 	private TripGraphView graph;
 	private LinearLayout marksList;
 	private TextView marksTitle;
-	private TextView emptyView;
+	private TextView seenLater;
 
 	private TripStore store;
 	private long tripId;
@@ -77,7 +86,8 @@ public class TripGraphActivity extends AppCompatActivity
 	private long tripEnd;
 	private boolean demo;
 	private boolean perMinute;
-	private boolean loading;
+	private volatile boolean loading;
+	private volatile boolean destroyed;
 
 	/**
 	 * @param context a context
@@ -103,6 +113,7 @@ public class TripGraphActivity extends AppCompatActivity
 	{
 		super.onCreate(savedInstanceState);
 		fillLabels();
+		fillNames();
 		setContentView(R.layout.activity_trip_graph);
 		setTitle(labels.title);
 
@@ -114,21 +125,9 @@ public class TripGraphActivity extends AppCompatActivity
 		graph = findViewById(R.id.trip_graph);
 		marksList = findViewById(R.id.graph_marks);
 		marksTitle = findViewById(R.id.graph_marks_title);
+		seenLater = findViewById(R.id.graph_seen_later);
 		marksTitle.setText(labels.marks);
-		graph.setListener(new TripGraphView.Listener()
-		{
-			@Override
-			public void onWindowChanged(long fromMs, long toMs)
-			{
-				// the window is drawn by the view itself
-			}
-
-			@Override
-			public void onTouchChanged(boolean hasTouch, long tsMs)
-			{
-				// the values panel reads the moment when it is opened
-			}
-		});
+		seenLater.setText(labels.seen);
 
 		findViewById(R.id.graph_all_values).setOnClickListener(new View.OnClickListener()
 		{
@@ -169,8 +168,10 @@ public class TripGraphActivity extends AppCompatActivity
 	@Override
 	protected void onDestroy()
 	{
-		if (store != null)
+		destroyed = true;
+		if (!loading && store != null)
 		{
+			// the loading thread closes the store itself when it is still running
 			store.close();
 			store = null;
 		}
@@ -203,9 +204,94 @@ public class TripGraphActivity extends AppCompatActivity
 		labels.lampOn = getString(R.string.graph_lamp_on);
 		labels.codesUp = getString(R.string.graph_codes_up);
 		labels.codesFormat = getString(R.string.graph_codes);
+		labels.addNote = getString(R.string.graph_add_note);
+		labels.noteHint = getString(R.string.graph_note_hint);
+		labels.noteSaved = getString(R.string.graph_note_saved);
 	}
 
-	/** read the trip off the screen's thread */
+	/** the variable names and units, from the resources, in the phone's language */
+	private void fillNames()
+	{
+		int[][] map = {{0x01, R.string.graph_var_01}, {0x04, R.string.graph_var_04},
+			{0x05, R.string.graph_var_05}, {0x06, R.string.graph_var_06},
+			{0x07, R.string.graph_var_07}, {0x0C, R.string.graph_var_0c},
+			{0x0D, R.string.graph_var_0d}, {0x0E, R.string.graph_var_0e},
+			{0x0F, R.string.graph_var_0f}, {0x10, R.string.graph_var_10},
+			{0x11, R.string.graph_var_11}, {0x14, R.string.graph_var_14},
+			{0x15, R.string.graph_var_15}, {0x42, R.string.graph_var_42},
+			{0x45, R.string.graph_var_45}, {0x47, R.string.graph_var_47},
+			{0x49, R.string.graph_var_49}, {0x4A, R.string.graph_var_4a},
+			{0x4C, R.string.graph_var_4c},
+			{ThrottleSensorDifference.SYNTHETIC_PID, R.string.graph_var_dtp}};
+		for (int[] entry : map)
+		{
+			names.put(Integer.valueOf(entry[0]), getString(entry[1]));
+		}
+		String percent = getString(R.string.graph_unit_pct);
+		String celsius = getString(R.string.cockpit_celsius);
+		String rpm = getString(R.string.cockpit_rpm);
+		String kmh = getString(R.string.cockpit_kmh);
+		String deg = getString(R.string.graph_unit_deg);
+		String gps = getString(R.string.graph_unit_gps);
+		String volt = getString(R.string.cockpit_volt);
+		int[][] unitMap = {{0x01, 0}, {0x04, R.string.graph_unit_pct}, {0x05, R.string.cockpit_celsius},
+			{0x06, R.string.graph_unit_pct}, {0x07, R.string.graph_unit_pct},
+			{0x0C, R.string.cockpit_rpm}, {0x0D, R.string.cockpit_kmh},
+			{0x0E, R.string.graph_unit_deg}, {0x0F, R.string.cockpit_celsius},
+			{0x10, R.string.graph_unit_gps}, {0x11, R.string.graph_unit_pct},
+			{0x14, 0}, {0x15, 0}, {0x42, R.string.cockpit_volt},
+			{0x45, R.string.graph_unit_pct}, {0x47, R.string.graph_unit_pct},
+			{0x49, R.string.graph_unit_pct}, {0x4A, R.string.graph_unit_pct},
+			{0x4C, R.string.graph_unit_pct},
+			{ThrottleSensorDifference.SYNTHETIC_PID, R.string.cockpit_volt}};
+		for (int[] entry : unitMap)
+		{
+			units.put(Integer.valueOf(entry[0]),
+				entry[1] == 0 ? "" : getString(entry[1]));
+		}
+		// the strings above are read once, so a missing resource is a build error
+		if (percent.length() == 0 || celsius.length() == 0 || rpm.length() == 0
+			|| kmh.length() == 0 || deg.length() == 0 || gps.length() == 0
+			|| volt.length() == 0)
+		{
+			units.clear();
+		}
+	}
+
+	private String nameOf(int pid)
+	{
+		String name = names.get(Integer.valueOf(pid));
+		return (name == null) ? String.format(Locale.US, "PID %02X", Integer.valueOf(pid))
+			: name;
+	}
+
+	private String unitsOf(int pid)
+	{
+		String unit = units.get(Integer.valueOf(pid));
+		return (unit == null) ? "" : unit;
+	}
+
+	/** the names the graph and the series use */
+	private final TripSeries.PidNames pidNames = new TripSeries.PidNames()
+	{
+		@Override
+		public String mnemonicOf(int pid, int ofs)
+		{
+			return nameOf(pid);
+		}
+
+		@Override
+		public String unitsOf(int pid, int ofs)
+		{
+			return TripGraphActivity.this.unitsOf(pid);
+		}
+	};
+
+	/**
+	 * Read the trip off the screen's thread: the readings, the per minute rows
+	 * and the marks, then build the variables and pair the throttle sensors here,
+	 * never on the screen.
+	 */
 	private void load()
 	{
 		if (loading || tripId <= 0L)
@@ -221,38 +307,78 @@ public class TripGraphActivity extends AppCompatActivity
 			@Override
 			public void run()
 			{
-				final List<TripSeries.Sample> samples = store.listReadings(tripId);
-				final List<TripMark> tripMarks = store.listMarks(from, to);
-				final List<TripStore.MinuteRow> minutes = samples.isEmpty()
-					? store.listMinutes(tripId) : new ArrayList<TripStore.MinuteRow>();
+				List<TripSeries.Variable> built = new ArrayList<TripSeries.Variable>();
+				List<TripMark> tripMarks = new ArrayList<TripMark>();
+				boolean minutes = false;
+				try
+				{
+					List<TripSeries.Sample> samples = store.listReadings(tripId);
+					List<TripStore.MinuteRow> rows = store.listMinutes(tripId);
+					tripMarks = store.listMarksOfTrip(tripId, from, to);
+					// a trip older than the raw readings: the minutes carry the rest,
+					// for the variables which lost all of it and for the part of a
+					// variable which only kept the readings around a moment
+					built.addAll(TripMinutes.merge(rows, TripSeries.build(samples, pidNames),
+						minuteNames));
+					for (TripSeries.Variable variable : built)
+					{
+						minutes = minutes || variable.isPerMinute();
+					}
+					// the calculated difference, built here and not on the screen
+					TripSeries.Variable throttle = find(built, ThrottleSensorDifference.PID_TP);
+					TripSeries.Variable throttleB = find(built, ThrottleSensorDifference.PID_TP_B);
+					if (throttle != null && throttleB != null)
+					{
+						TripSeries.Variable difference =
+							ThrottleSensorDifference.series(throttle, throttleB);
+						if (difference.size() > 0)
+						{
+							built.add(difference);
+						}
+					}
+				}
+				catch (RuntimeException ex)
+				{
+					// a trip which cannot be read says so instead of crashing
+					built.clear();
+				}
+				if (destroyed)
+				{
+					closeStore();
+					return;
+				}
+				final List<TripSeries.Variable> variables = built;
+				final List<TripMark> loadedMarks = tripMarks;
+				final boolean perMinuteLoaded = minutes;
 				ui.post(new Runnable()
 				{
 					@Override
 					public void run()
 					{
-						loaded(samples, tripMarks, minutes, from, to);
+						loaded(variables, loadedMarks, perMinuteLoaded, from, to);
 					}
 				});
 			}
 		}, "trip-graph-load").start();
 	}
 
-	private void loaded(List<TripSeries.Sample> samples, List<TripMark> tripMarks,
-	                    List<TripStore.MinuteRow> minutes, long from, long to)
+	private void closeStore()
+	{
+		TripStore current = store;
+		store = null;
+		if (current != null)
+		{
+			current.close();
+		}
+	}
+
+	private void loaded(List<TripSeries.Variable> variables, List<TripMark> tripMarks,
+	                    boolean perMinuteLoaded, long from, long to)
 	{
 		loading = false;
 		available.clear();
-		perMinute = false;
-		if (!samples.isEmpty())
-		{
-			available.addAll(TripSeries.build(samples, labels));
-		}
-		else if (!minutes.isEmpty())
-		{
-			// older than the raw readings: one row per minute, drawn as a band
-			perMinute = true;
-			available.addAll(buildMinutes(minutes));
-		}
+		available.addAll(variables);
+		perMinute = perMinuteLoaded;
 		marks.clear();
 		marks.addAll(tripMarks);
 
@@ -262,60 +388,39 @@ public class TripGraphActivity extends AppCompatActivity
 			finish();
 			return;
 		}
-		// the calculated difference is a variable like any other, when both
-		// throttle sensors are in this trip
-		TripSeries.Variable throttle = find(ThrottleSensorDifference.PID_TP);
-		TripSeries.Variable throttleB = find(ThrottleSensorDifference.PID_TP_B);
-		if (throttle != null && throttleB != null)
-		{
-			TripSeries.Variable difference = ThrottleSensorDifference.series(throttle, throttleB);
-			if (difference.size() > 0)
-			{
-				available.add(difference);
-			}
-		}
-
 		graph.setTripStart(from);
+		graph.setPerMinuteText(perMinute ? labels.perMinute : "");
 		applySelection(pickedKeys());
 		graph.setData(strips, marks, from, to, demo, perMinute);
 		showMarks();
 	}
 
-	/** @return the per minute rows as variables the graph can draw */
-	private List<TripSeries.Variable> buildMinutes(List<TripStore.MinuteRow> minutes)
+	/**
+	 * The per minute rows of the variables which have no raw readings left, so an
+	 * old trip keeps its whole graph instead of only the part around a mark.
+	 *
+	 * @param rows the rolled up rows of the trip
+	 * @param raw the variables which still have raw readings
+	 * @return one banded variable per PID which has only minutes
+	 */
+	private final TripMinutes.Names minuteNames = new TripMinutes.Names()
 	{
-		List<TripSeries.Variable> variables = new ArrayList<TripSeries.Variable>();
-		List<Integer> keys = new ArrayList<Integer>();
-		for (TripStore.MinuteRow row : minutes)
+		@Override
+		public String nameOf(int pid)
 		{
-			int key = (row.pid << 8) | (row.ofs & 0xFF);
-			if (!keys.contains(Integer.valueOf(key)))
-			{
-				keys.add(Integer.valueOf(key));
-			}
+			return TripGraphActivity.this.nameOf(pid);
 		}
-		for (Integer key : keys)
-		{
-			int pid = key.intValue() >> 8;
-			int ofs = key.intValue() & 0xFF;
-			List<TripSeries.Point> points = new ArrayList<TripSeries.Point>();
-			for (TripStore.MinuteRow row : minutes)
-			{
-				if (row.pid == pid && row.ofs == ofs)
-				{
-					// the middle of the minute, with its smallest and largest value
-					points.add(new TripSeries.Point(row.minuteMs + 30000L, row.avg));
-				}
-			}
-			variables.add(TripSeries.variable(pid, ofs, labels.mnemonicOf(pid, ofs),
-				labels.unitsOf(pid, ofs), points));
-		}
-		return variables;
-	}
 
-	private TripSeries.Variable find(int pid)
+		@Override
+		public String unitsOf(int pid)
+		{
+			return TripGraphActivity.this.unitsOf(pid);
+		}
+	};
+
+	private static TripSeries.Variable find(List<TripSeries.Variable> variables, int pid)
 	{
-		for (TripSeries.Variable variable : available)
+		for (TripSeries.Variable variable : variables)
 		{
 			if (variable.pid == pid && variable.ofs == 0)
 			{
@@ -389,7 +494,7 @@ public class TripGraphActivity extends AppCompatActivity
 				ThrottleSensorDifference.SYNTHETIC_PID};
 			for (int pid : wanted)
 			{
-				TripSeries.Variable variable = find(pid);
+				TripSeries.Variable variable = find(available, pid);
 				if (variable != null && !containsVariable(variable)
 					&& strips.size() < MAX_VARIABLES)
 				{
@@ -399,7 +504,6 @@ public class TripGraphActivity extends AppCompatActivity
 		}
 		if (strips.isEmpty())
 		{
-			// a trip which has none of those still shows what it has
 			for (TripSeries.Variable variable : available)
 			{
 				if (strips.size() < MAX_VARIABLES)
@@ -425,26 +529,25 @@ public class TripGraphActivity extends AppCompatActivity
 
 	private void addStrip(TripSeries.Variable variable)
 	{
-		strips.add(new GraphPainter.Strip(variable,
-			labels.mnemonicOf(variable.pid, variable.ofs),
-			labels.unitsOf(variable.pid, variable.ofs), 0));
+		strips.add(new GraphPainter.Strip(variable, nameOf(variable.pid),
+			unitsOf(variable.pid), 0));
 	}
 
 	private void pickVariables()
 	{
 		final List<TripSeries.Variable> shown = new ArrayList<TripSeries.Variable>(available);
-		String[] names = new String[shown.size()];
+		String[] items = new String[shown.size()];
 		final boolean[] picked = new boolean[shown.size()];
 		for (int i = 0; i < shown.size(); i++)
 		{
 			TripSeries.Variable variable = shown.get(i);
-			names[i] = labels.mnemonicOf(variable.pid, variable.ofs);
+			items[i] = nameOf(variable.pid);
 			picked[i] = containsVariable(variable);
 		}
 		new AlertDialog.Builder(this)
 			.setTitle(String.format(Locale.US, getString(R.string.graph_pick_variables),
 				Integer.valueOf(MAX_VARIABLES)))
-			.setMultiChoiceItems(names, picked, new DialogInterface.OnMultiChoiceClickListener()
+			.setMultiChoiceItems(items, picked, new DialogInterface.OnMultiChoiceClickListener()
 			{
 				@Override
 				public void onClick(DialogInterface dialog, int which, boolean checked)
@@ -506,13 +609,14 @@ public class TripGraphActivity extends AppCompatActivity
 		for (TripSeries.Variable variable : available)
 		{
 			TripSeries.ValueAt value = variable.valueAt(moment);
-			text.append('\n').append(labels.mnemonicOf(variable.pid, variable.ofs)).append(": ");
+			text.append('\n').append(nameOf(variable.pid)).append(": ");
 			if (value.shows())
 			{
 				text.append(GraphText.number(value.value));
-				if (variable.units.length() > 0)
+				String unit = unitsOf(variable.pid);
+				if (unit.length() > 0)
 				{
-					text.append(' ').append(variable.units);
+					text.append(' ').append(unit);
 				}
 				text.append("  (")
 					.append(String.format(Locale.US, labels.age, GraphText.seconds(value.ageMs)))
@@ -548,8 +652,13 @@ public class TripGraphActivity extends AppCompatActivity
 		for (final TripMark mark : marks)
 		{
 			TextView row = new TextView(this);
-			row.setText(String.format(Locale.US, "%s  %s",
-				GraphText.timeOfDay(mark.tsMs), labels.describe(mark)));
+			String line = String.format(Locale.US, "%s  %s",
+				GraphText.timeOfDay(mark.tsMs), labels.describe(mark));
+			if (mark.note.length() > 0 && !TripMark.KIND_MANUAL.equals(mark.kind))
+			{
+				line = line + "  -  " + mark.note;
+			}
+			row.setText(line);
 			row.setTextColor(GraphPainter.COLOR_TEXT);
 			row.setMinHeight((int) (48f * getResources().getDisplayMetrics().density));
 			row.setGravity(Gravity.CENTER_VERTICAL);
@@ -565,9 +674,74 @@ public class TripGraphActivity extends AppCompatActivity
 					showAllValues();
 				}
 			});
+			row.setOnLongClickListener(new View.OnLongClickListener()
+			{
+				@Override
+				public boolean onLongClick(View view)
+				{
+					askForNote(mark);
+					return true;
+				}
+			});
 			marksList.addView(row, new LinearLayout.LayoutParams(
 				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 		}
+	}
+
+	/** a note added later, stored in the same row of the same moment */
+	private void askForNote(final TripMark mark)
+	{
+		final EditText input = new EditText(this);
+		input.setText(mark.note);
+		input.setHint(labels.noteHint);
+		new AlertDialog.Builder(this)
+			.setTitle(labels.addNote)
+			.setView(input)
+			.setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener()
+			{
+				@Override
+				public void onClick(DialogInterface dialog, int which)
+				{
+					saveNote(mark, input.getText().toString());
+				}
+			})
+			.setNegativeButton(android.R.string.cancel, null)
+			.show();
+	}
+
+	private void saveNote(final TripMark mark, final String note)
+	{
+		new Thread(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				TripStore noteStore = new TripStore(getApplicationContext(), demo);
+				try
+				{
+					noteStore.updateMarkNote(mark.tsMs, mark.kind, mark.withNote(note));
+				}
+				finally
+				{
+					noteStore.close();
+				}
+				ui.post(new Runnable()
+				{
+					@Override
+					public void run()
+					{
+						int index = marks.indexOf(mark);
+						if (index >= 0)
+						{
+							marks.set(index, mark.withNote(note));
+						}
+						showMarks();
+						Toast.makeText(TripGraphActivity.this, labels.noteSaved,
+							Toast.LENGTH_SHORT).show();
+					}
+				});
+			}
+		}, "trip-graph-note").start();
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -586,7 +760,6 @@ public class TripGraphActivity extends AppCompatActivity
 		}
 		catch (RuntimeException ex)
 		{
-			// a phone without a file picker says so instead of crashing
 			Toast.makeText(this, labels.saveFailed, Toast.LENGTH_LONG).show();
 		}
 	}
@@ -599,23 +772,42 @@ public class TripGraphActivity extends AppCompatActivity
 		{
 			return;
 		}
-		Uri uri = data.getData();
+		final Uri uri = data.getData();
 		if (uri == null)
 		{
 			return;
 		}
-		boolean saved = writeCsv(uri, graph.getFromMs(), graph.getToMs());
-		Toast.makeText(this, saved ? labels.saved : labels.saveFailed, Toast.LENGTH_SHORT)
-			.show();
+		final long from = graph.getFromMs();
+		final long to = graph.getToMs();
+		final List<GraphPainter.Strip> exported = new ArrayList<GraphPainter.Strip>(strips);
+		// the file is written off the screen's thread
+		new Thread(new Runnable()
+		{
+			@Override
+			public void run()
+			{
+				final boolean saved = writeCsv(uri, from, to, exported);
+				ui.post(new Runnable()
+				{
+					@Override
+					public void run()
+					{
+						Toast.makeText(TripGraphActivity.this,
+							saved ? labels.saved : labels.saveFailed, Toast.LENGTH_SHORT).show();
+					}
+				});
+			}
+		}, "trip-graph-csv").start();
 	}
 
 	/**
 	 * @param uri where to write
 	 * @param fromMs start of the visible window
 	 * @param toMs end of the visible window
+	 * @param exported the strips on the screen
 	 * @return true when the file was written
 	 */
-	private boolean writeCsv(Uri uri, long fromMs, long toMs)
+	private boolean writeCsv(Uri uri, long fromMs, long toMs, List<GraphPainter.Strip> exported)
 	{
 		OutputStream stream = null;
 		Writer writer = null;
@@ -627,8 +819,10 @@ public class TripGraphActivity extends AppCompatActivity
 				return false;
 			}
 			writer = new OutputStreamWriter(stream, "UTF-8");
-			writer.write("time_ms,variable,pid,value\n");
-			for (GraphPainter.Strip strip : strips)
+			// the byte order mark makes Excel read the Arabic as UTF-8
+			writer.write('\uFEFF');
+			writer.write("time_ms,local_time,variable,pid,value\n");
+			for (GraphPainter.Strip strip : exported)
 			{
 				TripSeries.Variable variable = strip.variable;
 				for (TripSeries.Point point : variable.points)
@@ -637,10 +831,10 @@ public class TripGraphActivity extends AppCompatActivity
 					{
 						continue;
 					}
-					writer.write(String.format(Locale.US, "%d,%s,%d,%.4f\n",
-						Long.valueOf(point.tsMs),
-						labels.mnemonicOf(variable.pid, variable.ofs),
-						Integer.valueOf(variable.pid), Double.valueOf(point.value)));
+					writer.write(String.format(Locale.US, "%d,%s,%s,%d,%.4f\n",
+						Long.valueOf(point.tsMs), GraphText.timeOfDay(point.tsMs),
+						nameOf(variable.pid), Integer.valueOf(variable.pid),
+						Double.valueOf(point.value)));
 				}
 			}
 			writer.flush();

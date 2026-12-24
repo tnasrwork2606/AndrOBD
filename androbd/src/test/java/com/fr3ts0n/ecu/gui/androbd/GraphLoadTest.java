@@ -22,6 +22,22 @@ import java.util.Locale;
  */
 public class GraphLoadTest
 {
+	/** the names of the variables are not what this test measures */
+	private static final TripSeries.PidNames NAMES = new TripSeries.PidNames()
+	{
+		@Override
+		public String mnemonicOf(int pid, int ofs)
+		{
+			return "n";
+		}
+
+		@Override
+		public String unitsOf(int pid, int ofs)
+		{
+			return "u";
+		}
+	};
+
 	private static final long START = 1_700_000_000_000L;
 	/** two hours */
 	private static final long TWO_HOURS_MS = 2L * 60L * 60L * 1000L;
@@ -75,7 +91,7 @@ public class GraphLoadTest
 	{
 		List<TripSeries.Sample> samples = twoHours();
 		long buildStart = System.nanoTime();
-		List<TripSeries.Variable> variables = TripSeries.build(samples, new GraphLabels());
+		List<TripSeries.Variable> variables = TripSeries.build(samples, NAMES);
 		long buildMs = (System.nanoTime() - buildStart) / 1000000L;
 
 		assertEquals("every PID of the trip is a variable", 19, variables.size());
@@ -135,7 +151,7 @@ public class GraphLoadTest
 			samples.add(new TripSeries.Sample(START + t, 0x0D, 0, 50.0));
 			samples.add(new TripSeries.Sample(START + t, 0x0C, 0, 800.0));
 		}
-		List<TripSeries.Variable> variables = TripSeries.build(samples, new GraphLabels());
+		List<TripSeries.Variable> variables = TripSeries.build(samples, NAMES);
 		assertEquals(2, variables.size());
 		for (TripSeries.Variable variable : variables)
 		{
@@ -173,7 +189,7 @@ public class GraphLoadTest
 		{
 			samples.add(new TripSeries.Sample(START + t, 0x0D, 0, 50.0));
 		}
-		List<TripSeries.Variable> variables = TripSeries.build(samples, new GraphLabels());
+		List<TripSeries.Variable> variables = TripSeries.build(samples, NAMES);
 		assertEquals(1, variables.size());
 		TripSeries.ValueAt value = variables.get(0).valueAt(START + 15000L);
 		assertTrue("the speed is still there", value.shows());

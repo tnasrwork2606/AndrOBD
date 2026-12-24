@@ -111,9 +111,12 @@ public class CockpitActivity extends Activity
 			@Override
 			public void onClick(View view)
 			{
+				long now = System.currentTimeMillis();
 				boolean marked = TripService.requestMark(CockpitActivity.this);
+				// the confirmation says when the moment was marked, not the button name
 				Toast.makeText(CockpitActivity.this,
-					marked ? R.string.graph_mark_now : R.string.graph_mark_no_trip,
+					marked ? getString(R.string.graph_mark_saved, GraphText.timeOfDay(now))
+						: getString(R.string.graph_mark_no_trip),
 					Toast.LENGTH_SHORT).show();
 			}
 		});

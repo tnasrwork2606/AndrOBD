@@ -11,6 +11,7 @@ import android.util.Log;
 
 import com.fr3ts0n.ecu.EcuDataItem;
 
+import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
 import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 
@@ -145,7 +146,8 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 
 	public void setProtocolName(String name)
 	{
-		protocolName = name;
+		// the prompt is not a protocol name, and an empty one is no name at all
+		protocolName = ElmProt.isOnlyPrompt(name) ? null : name.trim();
 	}
 
 	public void setAdapterName(String name)

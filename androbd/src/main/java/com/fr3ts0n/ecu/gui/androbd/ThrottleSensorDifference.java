@@ -12,13 +12,16 @@ import java.util.List;
  * The calculated variable of the graph: the difference between the two throttle
  * sensors, (TP_B% x 0.8 - TP%) x 0.05, in volts.
  * <p>
- * The two readings have to belong to the same moment, so a pair is only used
- * when they arrived within half a second of each other; a pair with a side
- * missing is no value at all, never a guess.
+ * The two sensors are not read at the same moment, so a pair is only used when
+ * the throttle was not moving while it was read: the TP readings just before and
+ * just after the TP_B reading have to differ by two points or less. A pair taken
+ * while the throttle moves is no value at all, never a guess, which is what made
+ * the graph show peaks that the car never had.
+ * <p>
+ * One pass over both lists, so a two hour trip is built off the screen thread
+ * without walking the whole list once per point.
  * <p>
  * Display only: it is drawn in the graph and nothing watches it.
- * <p>
- * Pure Java, checked without a phone.
  */
 public final class ThrottleSensorDifference
 {
@@ -29,6 +32,9 @@ public final class ThrottleSensorDifference
 
 	/** two readings further apart than this are not the same moment */
 	public static final long PAIR_WINDOW_MS = 500L;
+
+	/** the throttle counts as steady when it moves by this much or less, percent */
+	public static final double STEADY_PCT = 2.0;
 
 	/** the id of the calculated variable, which is not a reading of the car */
 	public static final int SYNTHETIC_PID = -1;
@@ -73,10 +79,12 @@ public final class ThrottleSensorDifference
 	}
 
 	/**
-	 * Pair the two sensors into the series the graph draws. A pair is used once:
-	 * the first unused reading of the other sensor within the window, and the
-	 * point is placed at the later of the two times, because only then is the
-	 * value known.
+	 * Pair the two sensors into the series the graph draws, in one pass.
+	 * <p>
+	 * A pair is used when the throttle was steady across the second sensor's
+	 * reading: the first sensor just before it and just after it differ by
+	 * {@link #STEADY_PCT} or less. The point is placed at the later of the two
+	 * times, because only then is the value known.
 	 *
 	 * @param tp the first sensor's series
 	 * @param tpB the second sensor's series
@@ -87,33 +95,36 @@ public final class ThrottleSensorDifference
 		List<TripSeries.Point> points = new ArrayList<TripSeries.Point>();
 		if (tp != null && tpB != null && !tp.points.isEmpty() && !tpB.points.isEmpty())
 		{
-			boolean[] used = new boolean[tpB.points.size()];
-			for (TripSeries.Point first : tp.points)
+			List<TripSeries.Point> first = tp.points;
+			int index = -1;
+			for (TripSeries.Point second : tpB.points)
 			{
-				int match = -1;
-				long best = Long.MAX_VALUE;
-				for (int i = 0; i < tpB.points.size(); i++)
+				// advance to the last first-sensor reading at or before this one
+				while (index + 1 < first.size()
+					&& first.get(index + 1).tsMs <= second.tsMs)
 				{
-					if (used[i])
-					{
-						continue;
-					}
-					TripSeries.Point second = tpB.points.get(i);
-					long distance = Math.abs(second.tsMs - first.tsMs);
-					if (distance <= PAIR_WINDOW_MS && distance < best)
-					{
-						best = distance;
-						match = i;
-					}
+					index++;
 				}
-				if (match < 0)
+				if (index < 0 || index + 1 >= first.size())
+				{
+					// there is no reading on both sides of it: no value
+					continue;
+				}
+				TripSeries.Point before = first.get(index);
+				TripSeries.Point after = first.get(index + 1);
+				if (Math.abs(after.value - before.value) > STEADY_PCT)
+				{
+					// the throttle was moving while the sensors were read
+					continue;
+				}
+				TripSeries.Point nearest =
+					(second.tsMs - before.tsMs <= after.tsMs - second.tsMs) ? before : after;
+				if (Math.abs(nearest.tsMs - second.tsMs) > PAIR_WINDOW_MS)
 				{
 					continue;
 				}
-				used[match] = true;
-				TripSeries.Point second = tpB.points.get(match);
-				points.add(new TripSeries.Point(Math.max(first.tsMs, second.tsMs),
-					volts(first.value, second.value)));
+				points.add(new TripSeries.Point(Math.max(nearest.tsMs, second.tsMs),
+					volts(nearest.value, second.value)));
 			}
 		}
 		return TripSeries.variable(SYNTHETIC_PID, 0, "ΔTP", "V", points);

@@ -44,9 +44,14 @@ public class ThrottleSensorDifferenceTest
 	{
 		List<TripSeries.Point> tp = new ArrayList<TripSeries.Point>();
 		List<TripSeries.Point> tpB = new ArrayList<TripSeries.Point>();
-		for (int i = 0; i < 5; i++)
+		// the first sensor is read one more time than the second one, the way a
+		// trip really ends: there is a reading after every second-sensor reading
+		for (int i = 0; i < 6; i++)
 		{
 			tp.add(new TripSeries.Point(START + i * 1000L, 20.0));
+		}
+		for (int i = 0; i < 5; i++)
+		{
 			tpB.add(new TripSeries.Point(START + i * 1000L + 200L, 46.25));
 		}
 		// a second sensor reading with no partner of its own
@@ -64,11 +69,28 @@ public class ThrottleSensorDifferenceTest
 	}
 
 	@Test
+	public void aReadingWithNothingAfterItCannotBeProvenSteady()
+	{
+		// the last second-sensor reading of a trip: the first sensor was read
+		// before it and never after, so the throttle cannot be proven steady
+		List<TripSeries.Point> tp = new ArrayList<TripSeries.Point>();
+		List<TripSeries.Point> tpB = new ArrayList<TripSeries.Point>();
+		tp.add(new TripSeries.Point(START, 20.0));
+		tpB.add(new TripSeries.Point(START + 300L, 46.25));
+		TripSeries.Variable difference = ThrottleSensorDifference.series(
+			TripSeries.variable(ThrottleSensorDifference.PID_TP, 0, "TP", "%", tp),
+			TripSeries.variable(ThrottleSensorDifference.PID_TP_B, 0, "TP_B", "%", tpB));
+		assertEquals("no point, rather than a guess", 0, difference.size());
+	}
+
+	@Test
 	public void aPairIsPlacedWhenBothReadingsExist()
 	{
 		List<TripSeries.Point> tp = new ArrayList<TripSeries.Point>();
 		List<TripSeries.Point> tpB = new ArrayList<TripSeries.Point>();
 		tp.add(new TripSeries.Point(START, 20.0));
+		// the throttle is still at twenty when it is read again
+		tp.add(new TripSeries.Point(START + 600L, 20.0));
 		tpB.add(new TripSeries.Point(START + 300L, 46.25));
 		TripSeries.Variable difference = ThrottleSensorDifference.series(
 			TripSeries.variable(ThrottleSensorDifference.PID_TP, 0, "TP", "%", tp),

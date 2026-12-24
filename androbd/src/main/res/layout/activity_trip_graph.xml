@@ -63,6 +63,17 @@
         android:textColor="#FFE6E6E6"
         android:textSize="14sp" />
 
+    <TextView
+        android:id="@+id/graph_seen_later"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="4dp"
+        android:text="@string/graph_seen_later"
+        android:textColor="#FF8A939E"
+        android:textSize="11sp" />
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="120dp">

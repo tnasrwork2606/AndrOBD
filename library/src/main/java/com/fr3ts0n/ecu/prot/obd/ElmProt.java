@@ -74,6 +74,27 @@ public class ElmProt
 	}
 
 	/**
+	 * @param text an answer as the adapter sent it
+	 * @return true when it is nothing but the prompt character
+	 */
+	public static boolean isOnlyPrompt(String text)
+	{
+		if (text == null || text.length() == 0)
+		{
+			return true;
+		}
+		for (int i = 0; i < text.length(); i++)
+		{
+			char c = text.charAt(i);
+			if (c != '>' && c != '\r' && c != '\n' && c != ' ')
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * forget the protocol name reported by the adapter
 	 */
 	public void clearAdapterProtocol()
@@ -781,7 +802,10 @@ public class ElmProt
 			String reported = bufferStr.trim();
 			if (!reported.isEmpty()
 					&& !"OK".equalsIgnoreCase(reported)
-					&& !"?".equalsIgnoreCase(reported))
+					&& !"?".equalsIgnoreCase(reported)
+					/* the prompt arrives as a telegram of its own: it is not the
+					   answer to ATDP and must never be stored as the protocol */
+					&& !isOnlyPrompt(reported))
 			{
 				adapterProtocol = reported;
 			}

@@ -34,6 +34,36 @@ public final class YarisSchema
 	/** how long raw readings are kept before they are rolled up */
 	public static final long RAW_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L;
 
+	/**
+	 * Roll the raw readings of one trip up into one row per minute, without ever
+	 * making a minute worse: a minute which is already rolled up keeps its values
+	 * unless the new group of readings has at least as many samples. The cleanup
+	 * runs again on every start, and the raw readings around a mark are never
+	 * deleted, so those rows come back every time; replacing a full minute with
+	 * the thirty samples left around a mark would damage the data.
+	 * <p>
+	 * The first statement fills the minutes which are not there yet, the second
+	 * only ever replaces a minute with one which has at least as many samples.
+	 */
+	public static final String ROLLUP_SQL =
+		"INSERT INTO " + T_READING_MINUTE
+			+ " (trip_id, minute_ms, pid, ofs, vmin, vavg, vmax, n)"
+			+ " SELECT trip_id, (ts_ms / 60000) * 60000, pid, ofs,"
+			+ " MIN(value), AVG(value), MAX(value), COUNT(*)"
+			+ " FROM " + T_READING + " WHERE ts_ms < ?"
+			+ " GROUP BY trip_id, (ts_ms / 60000) * 60000, pid, ofs"
+			+ " ON CONFLICT (trip_id, minute_ms, pid, ofs) DO UPDATE SET"
+			+ " vmin = excluded.vmin, vavg = excluded.vavg, vmax = excluded.vmax,"
+			+ " n = excluded.n"
+			+ " WHERE excluded.n >= n";
+
+	/** the raw readings older than the cutoff, which are rolled up and dropped */
+	public static final String PRUNE_SQL =
+		"DELETE FROM " + T_READING
+			+ " WHERE ts_ms < ? AND NOT EXISTS (SELECT 1 FROM " + T_APP_EVENT
+			+ " WHERE kind IN (?, ?, ?) AND ABS(" + T_APP_EVENT + ".ts_ms - "
+			+ T_READING + ".ts_ms) <= ?)";
+
 	private YarisSchema()
 	{
 		// static use only

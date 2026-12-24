@@ -8,11 +8,12 @@ package com.fr3ts0n.ecu.gui.androbd;
 import java.util.Locale;
 
 /**
- * Every word the graph writes, in one place: the Arabic name of each variable,
- * and the few sentences the moment screens need. The names are the ones the
- * cockpit pages use, so a reading is called the same thing everywhere.
+ * Every sentence the graph and the moment screens write, in one place. The
+ * screen fills them from the resources, so they follow the language of the
+ * phone, and the names of the variables come from the resources too: nothing
+ * here is fixed in one language.
  */
-public final class GraphLabels implements TripSeries.PidNames
+public final class GraphLabels
 {
 	/** the title of the graph screen */
 	public String graph = "الرسم البياني";
@@ -69,94 +70,12 @@ public final class GraphLabels implements TripSeries.PidNames
 	public String saveFailed = "الملف ما اتحفظش";
 	/** the sentence about the moment of a mark */
 	public String seen = "العلامة دي وقت ما البرنامج شاف التغيير. العطل نفسه ممكن يكون قبلها بثواني.";
-
-	/**
-	 * @param pid the PID code
-	 * @param ofs the offset inside the answer
-	 * @return the Arabic name of the variable
-	 */
-	@Override
-	public String mnemonicOf(int pid, int ofs)
-	{
-		switch (pid)
-		{
-			case 0x01:
-				return "اللمبة والأكواد";
-			case 0x04:
-				return "حمل المحرك";
-			case 0x05:
-				return "حرارة المياه";
-			case 0x06:
-				return "تصحيح وقود قصير";
-			case 0x07:
-				return "تصحيح وقود طويل";
-			case 0x0C:
-				return "دوران المحرك";
-			case 0x0D:
-				return "السرعة";
-			case 0x0E:
-				return "توقيت الإشعال";
-			case 0x0F:
-				return "هواء السحب";
-			case 0x10:
-				return "تدفق الهواء";
-			case 0x11:
-				return "الخانق";
-			case 0x14:
-				return "أكسجين 1";
-			case 0x15:
-				return "أكسجين 2";
-			case 0x42:
-				return "البطارية";
-			case 0x45:
-				return "الخانق النسبي";
-			case 0x47:
-				return "حساس الخانق 2";
-			case 0x49:
-				return "الدواسة";
-			case 0x4A:
-				return "الدواسة 2";
-			case 0x4C:
-				return "الخانق المأمور";
-			case ThrottleSensorDifference.SYNTHETIC_PID:
-				return ThrottleSensorDifference.LABEL;
-			default:
-				return String.format(Locale.US, "PID %02X", Integer.valueOf(pid));
-		}
-	}
-
-	/**
-	 * @param pid the PID code
-	 * @param ofs the offset inside the answer
-	 * @return the units of the variable
-	 */
-	@Override
-	public String unitsOf(int pid, int ofs)
-	{
-		switch (pid)
-		{
-			case 0x01:
-			case 0x14:
-			case 0x15:
-				return "";
-			case 0x05:
-			case 0x0F:
-				return "°C";
-			case 0x0C:
-				return "RPM";
-			case 0x0D:
-				return "كم/س";
-			case 0x0E:
-				return "°";
-			case 0x10:
-				return "جم/ث";
-			case 0x42:
-			case ThrottleSensorDifference.SYNTHETIC_PID:
-				return "V";
-			default:
-				return "%";
-		}
-	}
+	/** the menu entry which adds a note to a mark */
+	public String addNote = "ضيف ملاحظة";
+	/** the hint of the note field */
+	public String noteHint = "اكتب ملاحظة";
+	/** said when a note was saved */
+	public String noteSaved = "الملاحظة اتحفظت";
 
 	/**
 	 * @param mark a moment

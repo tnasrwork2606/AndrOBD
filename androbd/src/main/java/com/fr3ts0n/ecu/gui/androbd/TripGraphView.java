@@ -11,16 +11,19 @@ import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 import java.util.List;
 
 /**
- * Draws what {@link GraphPainter} works out, and turns the fingers into a
- * window of time: one finger drags the window, two fingers pinch it, and a tap
- * puts the moment line where the finger is.
+ * Draws what {@link GraphPainter} works out, and turns the fingers into a window
+ * of time: one finger drags the window, two fingers pinch it around the point
+ * between them, and a tap puts the moment line where the finger is.
  * <p>
  * The drawing itself is not here: the shapes come from the painter, so the same
- * shapes are checked by a test and rendered to a picture without a phone.
+ * shapes are checked by a test and rendered to a picture without a phone. A tap
+ * is a tap only when the finger moved less than the system's touch slop, and the
+ * window never goes further than the trip plus a little room around it.
  */
 public class TripGraphView extends View
 {
@@ -45,9 +48,14 @@ public class TripGraphView extends View
 	private Listener listener;
 
 	/** the shortest window which can be zoomed into: ten seconds */
-	private static final long MIN_WINDOW_MS = 10000L;
+	public static final long MIN_WINDOW_MS = GraphGesture.MIN_WINDOW_MS;
 	/** how far outside the trip the window may be dragged */
-	private static final long OVERSCROLL_MS = 60000L;
+	public static final long OVERSCROLL_MS = GraphGesture.OVERSCROLL_MS;
+
+	/** when the trip started and ended, for the limits of the window */
+	private long tripFromMs;
+	private long tripToMs;
+	private long tripStartMs;
 
 	private float downX;
 	private float downY;
@@ -59,6 +67,7 @@ public class TripGraphView extends View
 	private float pinchSpan;
 	private long pinchFrom;
 	private long pinchTo;
+	private long pinchFocusMs;
 
 	public TripGraphView(Context context)
 	{
@@ -84,6 +93,25 @@ public class TripGraphView extends View
 	}
 
 	/**
+	 * @param tripStartMs when the trip started, so the axis names the trip's time
+	 */
+	public void setTripStart(long tripStartMs)
+	{
+		this.tripStartMs = tripStartMs;
+		request.tripStartMs = tripStartMs;
+		invalidate();
+	}
+
+	/**
+	 * @param text the sentence which says the data is one row per minute
+	 */
+	public void setPerMinuteText(String text)
+	{
+		request.perMinuteText = (text == null) ? "" : text;
+		invalidate();
+	}
+
+	/**
 	 * @param strips the variables to draw, one strip each
 	 * @param marks the moments of the trip
 	 * @param fromMs start of the window
@@ -91,18 +119,6 @@ public class TripGraphView extends View
 	 * @param demo true for a demo trip
 	 * @param perMinute true when only per minute rows exist
 	 */
-	/** when the trip started, for the axis */
-	private long tripStartMs;
-
-	/**
-	 * @param tripStartMs when the trip started
-	 */
-	public void setTripStart(long tripStartMs)
-	{
-		this.tripStartMs = tripStartMs;
-		invalidate();
-	}
-
 	public void setData(List<GraphPainter.Strip> strips, List<TripMark> marks,
 	                    long fromMs, long toMs, boolean demo, boolean perMinute)
 	{
@@ -115,6 +131,8 @@ public class TripGraphView extends View
 		request.demo = demo;
 		request.perMinute = perMinute;
 		request.tripStartMs = tripStartMs;
+		tripFromMs = fromMs;
+		tripToMs = toMs;
 		invalidate();
 	}
 
@@ -143,7 +161,7 @@ public class TripGraphView extends View
 	}
 
 	/**
-	 * Show a window of time.
+	 * Show a window of time, kept inside the trip and the room around it.
 	 *
 	 * @param fromMs start
 	 * @param toMs end
@@ -154,13 +172,27 @@ public class TripGraphView extends View
 		{
 			return;
 		}
-		request.fromMs = fromMs;
-		request.toMs = toMs;
+		applyWindow(GraphGesture.clampWindow(fromMs, toMs - fromMs, tripFromMs, tripToMs));
+	}
+
+	/** show a window which the gesture arithmetic has already worked out */
+	private void applyWindow(long[] window)
+	{
+		request.fromMs = window[0];
+		request.toMs = window[1];
 		if (listener != null)
 		{
 			listener.onWindowChanged(request.fromMs, request.toMs);
 		}
 		invalidate();
+	}
+
+	/** @return the width the time is drawn on, which is what a drag moves over */
+	private float plotWidth()
+	{
+		request.width = getWidth();
+		request.height = getHeight();
+		return GraphPainter.plotWidth(request);
 	}
 
 	/**
@@ -215,6 +247,7 @@ public class TripGraphView extends View
 	@Override
 	public boolean onTouchEvent(MotionEvent event)
 	{
+		int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
 		switch (event.getActionMasked())
 		{
 			case MotionEvent.ACTION_DOWN:
@@ -228,50 +261,62 @@ public class TripGraphView extends View
 				return true;
 
 			case MotionEvent.ACTION_POINTER_DOWN:
-				pinching = true;
-				pinchSpan = spanOf(event);
-				pinchFrom = request.fromMs;
-				pinchTo = request.toMs;
+				if (event.getPointerCount() >= 2)
+				{
+					pinching = true;
+					pinchSpan = spanOf(event);
+					pinchFrom = request.fromMs;
+					pinchTo = request.toMs;
+					pinchFocusMs = GraphPainter.timeAt((event.getX(0) + event.getX(1)) / 2f,
+						request);
+				}
 				return true;
 
 			case MotionEvent.ACTION_MOVE:
 				if (pinching && event.getPointerCount() >= 2)
 				{
-					float span = spanOf(event);
-					if (pinchSpan > 1f && span > 1f)
-					{
-						long window = pinchTo - pinchFrom;
-						long zoomed = (long) (window * (pinchSpan / span));
-						zoomed = Math.max(MIN_WINDOW_MS, zoomed);
-						long middle = pinchFrom + window / 2L;
-						setWindow(middle - zoomed / 2L, middle + zoomed / 2L);
-						moved = true;
-					}
+					applyWindow(GraphGesture.windowAfterPinch(pinchFrom, pinchTo,
+						pinchFocusMs, pinchSpan, spanOf(event), tripFromMs, tripToMs));
+					moved = true;
 					return true;
 				}
 				float dx = event.getX() - downX;
-				if (Math.abs(dx) > 4f || Math.abs(event.getY() - downY) > 4f)
+				float dy = event.getY() - downY;
+				if (!GraphGesture.isTap(dx, dy, slop))
 				{
 					moved = true;
-					long window = downTo - downFrom;
-					long shift = (long) (-dx * window / Math.max(1, getWidth()));
-					setWindow(downFrom + shift, downTo + shift);
+					applyWindow(GraphGesture.windowAfterDrag(downFrom, downTo, dx,
+						plotWidth(), tripFromMs, tripToMs));
 				}
 				return true;
 
 			case MotionEvent.ACTION_UP:
 				if (!moved)
 				{
-					// a tap picks the moment under the finger
-					long ts = request.fromMs + (long) ((request.toMs - request.fromMs)
-						* (event.getX() / Math.max(1, getWidth())));
-					setTouch(true, ts);
+					// a tap picks the moment under the finger, from the same mapping
+					// every other shape uses
+					request.width = getWidth();
+					request.height = getHeight();
+					setTouch(true, GraphPainter.timeAt(event.getX(), request));
 				}
 				pinching = false;
 				return true;
 
 			case MotionEvent.ACTION_POINTER_UP:
+				// one finger lifted: the drag starts again from the finger which is
+				// still down, so the pinch is not undone by the next move
 				pinching = false;
+				if (event.getPointerCount() >= 2)
+				{
+					// the drag starts again from the finger which is still down, so
+					// the next move goes on from this window and not from the old one
+					int lifted = event.getActionIndex();
+					downX = GraphGesture.remainingX(lifted, event.getX(0), event.getX(1));
+					downY = GraphGesture.remainingY(lifted, event.getY(0), event.getY(1));
+					downFrom = request.fromMs;
+					downTo = request.toMs;
+					moved = true;
+				}
 				return true;
 
 			default:

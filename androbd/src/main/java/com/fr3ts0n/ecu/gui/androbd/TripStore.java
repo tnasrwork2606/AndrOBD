@@ -365,7 +365,9 @@ public class TripStore
 		values.put("n_fast", Long.valueOf(nFast));
 		values.put("n_med", Long.valueOf(nMed));
 		values.put("n_slow", Long.valueOf(nSlow));
-		values.put("requests_per_s", Double.valueOf(measuredRate));
+		// the average of the whole trip, so a trip never shows 0.0 per second
+		values.put("requests_per_s", Double.valueOf(
+			averageRate(nTotal, duration, measuredRate)));
 		values.put("disconnect_ms", Long.valueOf(disconnectTotalMs));
 		if (duration > 0 && totals.hasDistance())
 		{
@@ -446,6 +448,24 @@ public class TripStore
 	}
 
 	/**
+	 * Add a note to a mark which is already stored, in the same row.
+	 *
+	 * @param tsMs the moment of the mark
+	 * @param kind the kind of the mark
+	 * @param mark the mark with its note
+	 * @return true when a row was changed
+	 */
+	public synchronized boolean updateMarkNote(long tsMs, String kind, TripMark mark)
+	{
+		ContentValues values = new ContentValues();
+		values.put("detail", mark.toDetail());
+		int changed = db().update(YarisSchema.T_APP_EVENT, values, "ts_ms = ? AND kind = ?",
+			new String[]{String.valueOf(tsMs), kind});
+		Log.i(TAG, "mark note saved: " + changed);
+		return changed > 0;
+	}
+
+	/**
 	 * @param fromMs start of the trip
 	 * @param toMs end of the trip
 	 * @return the marks of that trip, oldest first
@@ -472,6 +492,51 @@ public class TripStore
 			cursor.close();
 		}
 		return marks;
+	}
+
+	/**
+	 * The marks of one trip. A moment marked after the engine stopped is still
+	 * this trip's moment, so the range reaches {@link TripLogic#END_GRACE_MS} past
+	 * the end of the trip, and never as far as the next trip.
+	 *
+	 * @param tripId the trip
+	 * @param fromMs when it started
+	 * @param endMs when it ended, or now while it is recording
+	 * @return the marks of that trip, oldest first
+	 */
+	public synchronized List<TripMark> listMarksOfTrip(long tripId, long fromMs, long endMs)
+	{
+		long nextStart = Long.MAX_VALUE;
+		Cursor cursor = db().rawQuery(
+			"SELECT MIN(started_ms) FROM " + YarisSchema.T_TRIP
+				+ " WHERE started_ms > ? AND id <> ?",
+			new String[]{String.valueOf(fromMs), String.valueOf(tripId)});
+		try
+		{
+			if (cursor.moveToFirst() && !cursor.isNull(0))
+			{
+				nextStart = cursor.getLong(0);
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return listMarks(fromMs, marksLimit(endMs, nextStart));
+	}
+
+	/**
+	 * How far the moments of a trip reach. The engine may stop before he taps the
+	 * button, so the moments go on for the grace time after the last reading, but
+	 * never into the trip which follows.
+	 *
+	 * @param endMs when the trip ended
+	 * @param nextTripStartMs when the next trip started, or Long.MAX_VALUE
+	 * @return the last moment which still belongs to this trip
+	 */
+	public static long marksLimit(long endMs, long nextTripStartMs)
+	{
+		return Math.min(endMs + TripLogic.END_GRACE_MS, nextTripStartMs);
 	}
 
 	/**
@@ -624,20 +689,10 @@ public class TripStore
 		database.beginTransaction();
 		try
 		{
-			database.execSQL("INSERT OR REPLACE INTO " + YarisSchema.T_READING_MINUTE
-				+ " (trip_id, minute_ms, pid, ofs, vmin, vavg, vmax, n)"
-				+ " SELECT trip_id, (ts_ms / 60000) * 60000, pid, ofs,"
-				+ " MIN(value), AVG(value), MAX(value), COUNT(*)"
-				+ " FROM " + YarisSchema.T_READING + " WHERE ts_ms < ?"
-				+ " GROUP BY trip_id, (ts_ms / 60000) * 60000, pid, ofs",
-				new Object[]{Long.valueOf(threshold)});
+			database.execSQL(YarisSchema.ROLLUP_SQL, new Object[]{Long.valueOf(threshold)});
 			// the raw readings around a mark are the ones he goes back to: two
 			// minutes before a mark and two minutes after it are never rolled up
-			database.execSQL("DELETE FROM " + YarisSchema.T_READING
-					+ " WHERE ts_ms < ? AND NOT EXISTS (SELECT 1 FROM "
-					+ YarisSchema.T_APP_EVENT + " WHERE kind IN (?, ?, ?) AND ABS("
-					+ YarisSchema.T_APP_EVENT + ".ts_ms - " + YarisSchema.T_READING
-					+ ".ts_ms) <= ?)",
+			database.execSQL(YarisSchema.PRUNE_SQL,
 				new Object[]{Long.valueOf(threshold), TripMark.KIND_FAULT,
 					TripMark.KIND_LAMP_AT_START, TripMark.KIND_MANUAL,
 					Long.valueOf(ReadingRetention.MARK_WINDOW_MS)});
@@ -660,7 +715,7 @@ public class TripStore
 		Cursor cursor = db().rawQuery(
 			"SELECT id, started_ms, ended_ms, duration_ms, distance_km, fuel_l_est,"
 				+ " avg_speed_kmh, max_speed_kmh, max_rpm, max_coolant_c, avg_l_100km,"
-				+ " requests_per_s, protocol, close_reason, is_demo"
+				+ " requests_per_s, protocol, close_reason, is_demo, n_total"
 				+ " FROM " + YarisSchema.T_TRIP + " WHERE closed = 1"
 				+ " ORDER BY started_ms DESC LIMIT " + limit, null);
 		try
@@ -680,7 +735,13 @@ public class TripStore
 				row.maxCoolantC = cursor.isNull(9) ? Double.NaN : cursor.getDouble(9);
 				row.avgLitresPer100Km = cursor.isNull(10) ? Double.NaN : cursor.getDouble(10);
 				row.requestsPerSecond = cursor.isNull(11) ? Double.NaN : cursor.getDouble(11);
-				row.protocol = cursor.isNull(12) ? null : cursor.getString(12);
+				long answers = cursor.isNull(15) ? 0L : cursor.getLong(15);
+				// a trip stored before the average was kept holds the rate of its
+				// last ten seconds: the answers of the whole trip and its duration
+				// say the same thing, and they are what is shown
+				row.requestsPerSecond = averageRate(answers, row.durationMs,
+					row.requestsPerSecond);
+				row.protocol = cursor.isNull(12) ? null : cleanProtocol(cursor.getString(12));
 				row.closeReason = cursor.isNull(13) ? null : cursor.getString(13);
 				row.demo = cursor.getInt(14) != 0;
 				result.add(row);
@@ -691,6 +752,42 @@ public class TripStore
 			cursor.close();
 		}
 		return result;
+	}
+
+	/**
+	 * The average answers per second of a whole trip, never the rate of the last
+	 * ten seconds, which made a quiet trip show 0.0.
+	 *
+	 * @param answers how many answers the trip holds
+	 * @param durationMs how long it lasted
+	 * @param fallback what to use when there is nothing to divide
+	 * @return answers per second
+	 */
+	public static double averageRate(long answers, long durationMs, double fallback)
+	{
+		if (answers <= 0L || durationMs <= 0L)
+		{
+			return fallback;
+		}
+		return answers * 1000.0 / durationMs;
+	}
+
+	/**
+	 * @param stored a protocol name as it was stored
+	 * @return the name, or null when it was only the prompt of an older trip
+	 */
+	public static String cleanProtocol(String stored)
+	{
+		if (stored == null)
+		{
+			return null;
+		}
+		String text = stored.trim();
+		if (com.fr3ts0n.ecu.prot.obd.ElmProt.isOnlyPrompt(text))
+		{
+			return null;
+		}
+		return text;
 	}
 
 	/**

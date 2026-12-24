@@ -505,4 +505,9 @@ period of time while the ECU recalibrates itself.
     <string name="graph_var_4c">Commanded throttle</string>
     <string name="graph_var_dtp">Throttle sensor difference</string>
     <string name="graph_mark_no_trip">No trip is recording</string>
+
+    <string name="graph_add_note">Add a note</string>
+    <string name="graph_note_hint">Write a note</string>
+    <string name="graph_note_saved">Note saved</string>
+    <string name="graph_mark_saved">Moment marked at %1$s</string>
 </resources>

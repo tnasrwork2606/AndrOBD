@@ -13,14 +13,18 @@ import java.util.List;
  * <p>
  * The work is done here, in plain Java, and not in the view: the same shapes are
  * drawn on the phone and checked by a test, so what is on the screen can be
- * judged without one. Each variable gets its own strip with its own scale and
- * unit on one shared time axis, the time runs from left to right, and the marks
- * and the touched moment are lines across every strip.
+ * judged without one.
+ * <p>
+ * One plot area is worked out once, and every moment goes through the same
+ * time-to-x function: the curves, the marks, the touched moment, the time axis
+ * and a tap on the screen. That is why a mark always sits on the reading it
+ * belongs to, whatever the phone and whatever the zoom.
  * <p>
  * Zoomed out, a strip is drawn from the smallest and the largest reading of each
  * column, so a drop of a single sample never disappears. Zoomed in, the line is
  * broken wherever the readings are further apart than that variable's own limit,
- * so a disconnection is never drawn as a line.
+ * so a disconnection is never drawn as a line. A trip which only has one row per
+ * minute is drawn as a band from the smallest to the largest value of the minute.
  */
 public final class GraphPainter
 {
@@ -34,9 +38,11 @@ public final class GraphPainter
 	/** how tall the time axis at the top is, in dp */
 	public static final float AXIS_DP = 22f;
 	/** how wide the scale at the right of a strip is, in dp */
-	public static final float SCALE_DP = 44f;
+	public static final float SCALE_DP = 46f;
 	/** the smallest gap between a line and the edge of a strip, in dp */
 	public static final float PAD_DP = 4f;
+	/** the line above each curve which carries the name and the unit, in dp */
+	public static final float HEADER_DP = 13f;
 
 	/** one shape */
 	public static final class Primitive
@@ -118,6 +124,8 @@ public final class GraphPainter
 		public boolean demo;
 		/** true when the trip is older than the raw data and only per minute rows exist */
 		public boolean perMinute;
+		/** the words the graph writes, so the screen follows the phone language */
+		public String perMinuteText = "";
 	}
 
 	/** the colours of the dark cockpit style */
@@ -128,10 +136,29 @@ public final class GraphPainter
 	public static final int COLOR_MARK = 0xFFFF5252;
 	public static final int COLOR_TOUCH = 0xFFFFC107;
 	public static final int COLOR_STRIP = 0x14FFFFFF;
+	public static final int COLOR_BAND = 0x66FFFFFF;
 
 	/** the colours of the strips, in order */
 	private static final int[] STRIP_COLORS = {0xFF4FC3F7, 0xFFFFB74D, 0xFF81C784, 0xFFBA68C8,
 		0xFFFF8A65, 0xFF4DD0E1};
+
+	/** the steps a time axis may take, in ms */
+	private static final long[] AXIS_STEPS = {10000L, 15000L, 30000L, 60000L, 120000L,
+		300000L, 600000L, 900000L, 1800000L, 3600000L};
+
+	/** the plot area of one drawing */
+	private static final class Plot
+	{
+		float left;
+		float right;
+		float axis;
+		float bottom;
+
+		float width()
+		{
+			return right - left;
+		}
+	}
 
 	private GraphPainter()
 	{
@@ -150,89 +177,100 @@ public final class GraphPainter
 			return shapes;
 		}
 		float density = request.density <= 0f ? 1f : request.density;
-		float axis = AXIS_DP * density;
-		float scale = SCALE_DP * density;
-		float pad = PAD_DP * density;
 		shapes.add(Primitive.rect(0f, 0f, request.width, request.height, COLOR_BACKGROUND));
 
-		if (request.strips.isEmpty())
+		Plot plot = plotOf(request, density);
+		if (request.strips.isEmpty() || plot.width() <= 1f)
 		{
 			return shapes;
 		}
-		float stripHeight = (request.height - axis) / request.strips.size();
+		float stripHeight = (request.height - plot.axis) / request.strips.size();
 		for (int i = 0; i < request.strips.size(); i++)
 		{
 			Strip strip = request.strips.get(i);
 			int color = strip.color != 0 ? strip.color : STRIP_COLORS[i % STRIP_COLORS.length];
-			float top = axis + i * stripHeight;
-			paintStrip(shapes, request, strip, color, top, stripHeight, scale, pad, density);
+			float top = plot.axis + i * stripHeight;
+			paintStrip(shapes, request, plot, strip, color, top, stripHeight, density);
+		}
+		if (request.perMinute && request.perMinuteText != null
+			&& request.perMinuteText.length() > 0)
+		{
+			// the graph says it is only one row per minute
+			float size = 10f * density;
+			float textWidth = GraphText.widthOf(request.perMinuteText, size);
+			shapes.add(Primitive.text(plot.right - textWidth - 2f * density,
+				plot.axis + 2f * density, request.perMinuteText, COLOR_DIM, size));
 		}
 
-		// the marks: one line across every strip
+		// the marks: one line across every strip, on the same x as its reading
 		for (TripMark mark : request.marks)
 		{
 			if (mark.tsMs < request.fromMs || mark.tsMs > request.toMs)
 			{
 				continue;
 			}
-			float x = xOf(mark.tsMs, request);
-			shapes.add(Primitive.line(x, axis, x, request.height, COLOR_MARK, density));
+			float x = xOf(mark.tsMs, request, plot);
+			shapes.add(Primitive.line(x, plot.axis, x, plot.bottom, COLOR_MARK, density));
 		}
 
 		// the moment the finger is on, and its time, exactly
 		if (request.hasTouch)
 		{
-			float x = xOf(request.touchMs, request);
-			shapes.add(Primitive.line(x, axis, x, request.height, COLOR_TOUCH, density));
+			float x = xOf(request.touchMs, request, plot);
+			shapes.add(Primitive.line(x, plot.axis, x, plot.bottom, COLOR_TOUCH, density));
 			String time = GraphText.timeOfDay(request.touchMs);
-			float textWidth = GraphText.widthOf(time, 11f * density);
-			// inside the graph, under the axis, so it never sits on a tick label
-			float textX = Math.max(0f, Math.min(request.width - textWidth, x + 4f * density));
-			shapes.add(Primitive.rect(textX - 2f * density, axis + 1f * density,
-				textWidth + 4f * density, 13f * density, COLOR_BACKGROUND));
-			shapes.add(Primitive.text(textX, axis + 2f * density, time, COLOR_TOUCH,
-				11f * density));
+			float size = 11f * density;
+			float textWidth = GraphText.widthOf(time, size);
+			float textX = Math.max(plot.left, Math.min(plot.right - textWidth,
+				x + 4f * density));
+			shapes.add(Primitive.rect(textX - 2f * density, plot.axis + 1f * density,
+				textWidth + 4f * density, size + 3f * density, COLOR_BACKGROUND));
+			shapes.add(Primitive.text(textX, plot.axis + 2f * density, time, COLOR_TOUCH,
+				size));
 		}
 
-		// the time axis
-		paintAxis(shapes, request, axis, density);
-		if (request.demo)
-		{
-			// at the far end of the axis, where the tick labels are not
-			float demoWidth = GraphText.widthOf("DEMO", 10f * density);
-			shapes.add(Primitive.text(request.width - demoWidth - 4f * density,
-				axis - 6f * density, "DEMO", COLOR_DIM, 10f * density));
-		}
+		paintAxis(shapes, request, plot, density);
 		return shapes;
 	}
 
-	private static void paintStrip(List<Primitive> shapes, Request request, Strip strip,
-	                               int color, float top, float height, float scale,
-	                               float pad, float density)
+	/** the one plot area every shape of this drawing uses */
+	private static Plot plotOf(Request request, float density)
 	{
-		float left = pad;
-		float right = request.width - scale;
-		float bottom = top + height - pad;
-		float drawTop = top + pad;
-		if (right <= left || bottom <= drawTop)
+		Plot plot = new Plot();
+		plot.left = PAD_DP * density;
+		plot.right = request.width - SCALE_DP * density;
+		plot.axis = AXIS_DP * density;
+		plot.bottom = request.height - PAD_DP * density;
+		return plot;
+	}
+
+	private static void paintStrip(List<Primitive> shapes, Request request, Plot plot,
+	                               Strip strip, int color, float top, float height,
+	                               float density)
+	{
+		float header = HEADER_DP * density;
+		float drawTop = top + header;
+		float bottom = top + height - PAD_DP * density;
+		if (plot.right <= plot.left || bottom <= drawTop)
 		{
 			return;
 		}
-		shapes.add(Primitive.rect(left, top, right - left, height, COLOR_STRIP));
-		// the label and the unit at the left, the scale at the right
-		shapes.add(Primitive.text(left + 2f * density, top + 12f * density, strip.label,
-			COLOR_TEXT, 12f * density));
+		shapes.add(Primitive.rect(plot.left, top, plot.width(), height, COLOR_STRIP));
+
+		// the name and the unit on their own line, above the curve
+		String label = strip.label == null ? "" : strip.label;
 		if (strip.units != null && strip.units.length() > 0)
 		{
-			shapes.add(Primitive.text(left + 2f * density, top + 24f * density, strip.units,
-				COLOR_DIM, 10f * density));
+			label = label + "  " + strip.units;
 		}
+		shapes.add(Primitive.text(plot.left + 2f * density, top + 2f * density, label,
+			COLOR_TEXT, 10f * density));
 
 		TripSeries.Variable variable = strip.variable;
 		if (variable == null || variable.points.isEmpty())
 		{
-			shapes.add(Primitive.text((left + right) / 2f, (top + bottom) / 2f, "--",
-				COLOR_DIM, 14f * density));
+			shapes.add(Primitive.text((plot.left + plot.right) / 2f,
+				(drawTop + bottom) / 2f, "--", COLOR_DIM, 14f * density));
 			return;
 		}
 		double min = Double.MAX_VALUE;
@@ -246,33 +284,50 @@ public final class GraphPainter
 			min = Math.min(min, point.value);
 			max = Math.max(max, point.value);
 		}
+		for (TripSeries.Band band : variable.bands)
+		{
+			if (band.tsMs < request.fromMs || band.tsMs > request.toMs)
+			{
+				continue;
+			}
+			min = Math.min(min, band.min);
+			max = Math.max(max, band.max);
+		}
 		if (min > max)
 		{
-			// no reading inside the window
 			min = variable.points.get(0).value;
 			max = min;
 		}
 		if (max - min < 1e-9)
 		{
-			// a flat line is drawn in the middle, with a little air around it
 			double middle = (min + max) / 2.0;
 			min = middle - Math.max(Math.abs(middle) * 0.05, 0.5);
 			max = middle + Math.max(Math.abs(middle) * 0.05, 0.5);
 		}
-		shapes.add(Primitive.text(right + 2f * density, top + 12f * density,
-			GraphText.number(max), COLOR_DIM, 10f * density));
-		shapes.add(Primitive.text(right + 2f * density,
-			bottom - 10f * density - 2f * density, GraphText.number(min),
-			COLOR_DIM, 10f * density));
+		// the scale, in its own column to the right of the plot
+		shapes.add(Primitive.text(plot.right + 3f * density, drawTop,
+			GraphText.number(max), COLOR_DIM, 9f * density));
+		shapes.add(Primitive.text(plot.right + 3f * density, bottom - 11f * density,
+			GraphText.number(min), COLOR_DIM, 9f * density));
 
 		double span = max - min;
-		float plotWidth = right - left;
+		if (variable.isPerMinute())
+		{
+			// the minutes which have no raw readings: the smallest and largest of
+			// each minute, with the average on top
+			paintBand(shapes, request, plot, variable, color, drawTop, bottom, min, span,
+				density);
+		}
+		if (!variable.hasRawReadings())
+		{
+			// the averages are already drawn as the band
+			return;
+		}
+		float plotWidth = plot.width();
 		boolean zoomedOut = (request.toMs - request.fromMs) / Math.max(1f, plotWidth)
 			> Math.max(1L, variable.normalIntervalMs());
-
 		if (zoomedOut)
 		{
-			// one column per pixel: the smallest and the largest reading of the column
 			int columns = Math.max(1, (int) plotWidth);
 			List<TripSeries.Bucket> buckets = variable.buckets(request.fromMs,
 				request.toMs, columns);
@@ -287,24 +342,15 @@ public final class GraphPainter
 					previousX = Float.NaN;
 					continue;
 				}
-				float x = left + i;
+				float x = plot.left + i;
 				float yMin = yOf(bucket.min, min, span, drawTop, bottom);
 				float yMax = yOf(bucket.max, min, span, drawTop, bottom);
-				if (yMax - yMin >= 1f)
-				{
-					shapes.add(Primitive.line(x, yMin, x, yMax, color, 1f * density));
-				}
-				else
-				{
-					shapes.add(Primitive.line(x, yMin, x, yMin + 1f, color, 1f * density));
-				}
+				shapes.add(Primitive.line(x, yMin, x, Math.max(yMin + 1f, yMax), color,
+					density));
 				if (!Float.isNaN(previousX))
 				{
-					// join the columns, from the middle of the one before
-					float joinFrom = (previousMin + previousMax) / 2f;
-					float joinTo = (yMin + yMax) / 2f;
-					shapes.add(Primitive.line(previousX, joinFrom, x, joinTo, color,
-						1f * density));
+					shapes.add(Primitive.line(previousX, (previousMin + previousMax) / 2f,
+						x, (yMin + yMax) / 2f, color, density));
 				}
 				previousX = x;
 				previousMin = yMin;
@@ -312,7 +358,6 @@ public final class GraphPainter
 			}
 			return;
 		}
-
 		// zoomed in: the line itself, broken at every gap
 		for (List<TripSeries.Point> stretch : variable.segments(request.fromMs, request.toMs))
 		{
@@ -321,7 +366,7 @@ public final class GraphPainter
 			boolean first = true;
 			for (TripSeries.Point point : stretch)
 			{
-				float x = xOf(point.tsMs, request);
+				float x = xOf(point.tsMs, request, plot);
 				float y = yOf(point.value, min, span, drawTop, bottom);
 				if (!first)
 				{
@@ -335,40 +380,160 @@ public final class GraphPainter
 		}
 	}
 
-	private static void paintAxis(List<Primitive> shapes, Request request, float axis,
+	/** the smallest and largest value of every minute, with the average on top */
+	private static void paintBand(List<Primitive> shapes, Request request, Plot plot,
+	                              TripSeries.Variable variable, int color, float drawTop,
+	                              float bottom, double min, double span, float density)
+	{
+		float previousX = Float.NaN;
+		float previousAvg = 0f;
+		for (TripSeries.Band band : variable.bands)
+		{
+			if (band.tsMs < request.fromMs || band.tsMs > request.toMs)
+			{
+				previousX = Float.NaN;
+				continue;
+			}
+			float x = xOf(band.tsMs, request, plot);
+			float yMin = yOf(band.min, min, span, drawTop, bottom);
+			float yMax = yOf(band.max, min, span, drawTop, bottom);
+			float yAvg = yOf(band.avg, min, span, drawTop, bottom);
+			// the band of the minute, as wide as one minute is on the screen
+			float half = Math.max(1f, xOf(band.tsMs + 60000L, request, plot) - x);
+			shapes.add(Primitive.rect(x - half / 2f, yMax, half, Math.max(1f, yMin - yMax),
+				COLOR_BAND));
+			shapes.add(Primitive.line(x, yMin, x, Math.max(yMin + 1f, yMax), color,
+				density));
+			if (!Float.isNaN(previousX))
+			{
+				shapes.add(Primitive.line(previousX, previousAvg, x, yAvg, color, density));
+			}
+			previousX = x;
+			previousAvg = yAvg;
+		}
+	}
+
+	private static void paintAxis(List<Primitive> shapes, Request request, Plot plot,
 	                              float density)
 	{
-		shapes.add(Primitive.line(0f, axis, request.width, axis, COLOR_GRID, density));
+		shapes.add(Primitive.line(plot.left, plot.axis, plot.right, plot.axis, COLOR_GRID,
+			density));
 		long span = request.toMs - request.fromMs;
 		if (span <= 0L)
 		{
 			return;
 		}
-		// a tick every whole minute of a long window, every ten seconds of a short one
-		long step = span > 20L * 60L * 1000L ? 10L * 60L * 1000L
-			: span > 5L * 60L * 1000L ? 60L * 1000L : 10L * 1000L;
-		long first = ((request.fromMs + step - 1L) / step) * step;
+		long origin = (request.tripStartMs > 0L) ? request.tripStartMs : request.fromMs;
+		float size = 9f * density;
+		// the step is chosen from the width of the text it writes
+		float room = plot.width() / 3f;
+		long step = AXIS_STEPS[AXIS_STEPS.length - 1];
+		for (long candidate : AXIS_STEPS)
+		{
+			String sample = GraphText.offsetOf(candidate * 1000L);
+			if (GraphText.widthOf(sample, size) + 12f * density <= room)
+			{
+				step = candidate;
+				break;
+			}
+		}
+		// round times from the start of the trip: 0:00, 0:30, 1:00
+		long first = origin;
+		while (first < request.fromMs)
+		{
+			first += step;
+		}
 		for (long ts = first; ts <= request.toMs; ts += step)
 		{
-			float x = xOf(ts, request);
-			shapes.add(Primitive.line(x, axis - 3f * density, x, axis, COLOR_GRID, density));
-			long origin = (request.tripStartMs > 0L) ? request.tripStartMs : request.fromMs;
+			float x = xOf(ts, request, plot);
 			String label = GraphText.offsetOf(ts - origin);
-			float width = GraphText.widthOf(label, 9f * density);
-			if (x - width / 2f > 0f && x + width / 2f < request.width)
+			float width = GraphText.widthOf(label, size);
+			if (x - width / 2f < plot.left || x + width / 2f > plot.right)
 			{
-				shapes.add(Primitive.text(x - width / 2f, axis - 5f * density, label,
-					COLOR_DIM, 9f * density));
+				continue;
 			}
+			shapes.add(Primitive.line(x, plot.axis - 3f * density, x, plot.axis, COLOR_GRID,
+				density));
+			// the text sits above the line, never on the graph
+			shapes.add(Primitive.text(x - width / 2f, plot.axis - 13f * density, label,
+				COLOR_DIM, size));
+		}
+		if (request.demo)
+		{
+			// at the far right of the axis, in the room the scale column leaves
+			float demoSize = 9f * density;
+			float demoWidth = GraphText.widthOf("DEMO", demoSize);
+			shapes.add(Primitive.text(request.width - demoWidth - 2f * density,
+				plot.axis - 13f * density, "DEMO", COLOR_DIM, demoSize));
 		}
 	}
 
-	/** @return where a moment is on the screen */
+	/**
+	 * @param request what is drawn
+	 * @return the left edge of the plot area, where the time is drawn
+	 */
+	public static float plotLeft(Request request)
+	{
+		return plotOf(request, request.density <= 0f ? 1f : request.density).left;
+	}
+
+	/**
+	 * @param request what is drawn
+	 * @return the right edge of the plot area, where the scale column starts
+	 */
+	public static float plotRight(Request request)
+	{
+		return plotOf(request, request.density <= 0f ? 1f : request.density).right;
+	}
+
+	/**
+	 * @param request what is drawn
+	 * @return the width of the plot area
+	 */
+	public static float plotWidth(Request request)
+	{
+		return Math.max(1f, plotRight(request) - plotLeft(request));
+	}
+
+	/**
+	 * Where a moment is on the screen. Every shape of a drawing uses this, so a
+	 * mark, its reading and a tap always agree.
+	 *
+	 * @param tsMs the moment
+	 * @param request what is drawn
+	 * @return the x in pixels
+	 */
 	public static float xOf(long tsMs, Request request)
+	{
+		return xOf(tsMs, request, plotOf(request, request.density <= 0f ? 1f : request.density));
+	}
+
+	private static float xOf(long tsMs, Request request, Plot plot)
 	{
 		long span = Math.max(1L, request.toMs - request.fromMs);
 		double part = (double) (tsMs - request.fromMs) / span;
-		return (float) (part * request.width);
+		return (float) (plot.left + part * plot.width());
+	}
+
+	/**
+	 * @param xPx a place on the screen
+	 * @param request what is drawn
+	 * @return the moment at that place, clamped to the window
+	 */
+	public static long timeAt(float xPx, Request request)
+	{
+		Plot plot = plotOf(request, request.density <= 0f ? 1f : request.density);
+		float width = Math.max(1f, plot.width());
+		double part = (xPx - plot.left) / width;
+		if (part < 0.0)
+		{
+			part = 0.0;
+		}
+		if (part > 1.0)
+		{
+			part = 1.0;
+		}
+		return request.fromMs + (long) (part * (request.toMs - request.fromMs));
 	}
 
 	/** @return where a value is inside a strip */

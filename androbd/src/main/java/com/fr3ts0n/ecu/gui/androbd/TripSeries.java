@@ -7,7 +7,9 @@ package com.fr3ts0n.ecu.gui.androbd;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The readings of one variable of a trip, with the rules the graph needs.
@@ -24,6 +26,10 @@ import java.util.List;
  * <p>
  * Zoomed out, every bucket of the screen keeps the smallest and the largest
  * reading in it, so a drop of a single sample never disappears.
+ * <p>
+ * A trip older than the raw readings has one row per minute instead: those
+ * carry the smallest and the largest value of the minute, which is what the band
+ * is drawn from.
  * <p>
  * Pure Java: the graph can be checked without a phone.
  */
@@ -62,6 +68,23 @@ public final class TripSeries
 		{
 			this.tsMs = tsMs;
 			this.value = value;
+		}
+	}
+
+	/** one rolled up minute: the smallest, the average and the largest value */
+	public static final class Band
+	{
+		public final long tsMs;
+		public final double min;
+		public final double avg;
+		public final double max;
+
+		public Band(long tsMs, double min, double avg, double max)
+		{
+			this.tsMs = tsMs;
+			this.min = min;
+			this.avg = avg;
+			this.max = max;
 		}
 	}
 
@@ -121,14 +144,33 @@ public final class TripSeries
 		public final String mnemonic;
 		public final String units;
 		public final List<Point> points;
+		/** the per minute bands, empty when the raw readings are there */
+		public final List<Band> bands;
+		/** true when the points are the raw readings, false when they are the averages */
+		public final boolean raw;
 
-		Variable(int pid, int ofs, String mnemonic, String units, List<Point> points)
+		Variable(int pid, int ofs, String mnemonic, String units, List<Point> points,
+		         List<Band> bands, boolean raw)
 		{
 			this.pid = pid;
 			this.ofs = ofs;
 			this.mnemonic = (mnemonic == null) ? "" : mnemonic;
 			this.units = (units == null) ? "" : units;
 			this.points = points;
+			this.bands = (bands == null) ? new ArrayList<Band>() : bands;
+			this.raw = raw;
+		}
+
+		/** @return true when some of this variable is only one row per minute */
+		public boolean isPerMinute()
+		{
+			return !bands.isEmpty();
+		}
+
+		/** @return true when the points are the raw readings of the car */
+		public boolean hasRawReadings()
+		{
+			return raw && !points.isEmpty();
 		}
 
 		/** @return how many readings this variable has */
@@ -166,8 +208,7 @@ public final class TripSeries
 				gaps[i - 1] = points.get(i).tsMs - points.get(i - 1).tsMs;
 			}
 			Arrays.sort(gaps);
-			long median = gaps[gaps.length / 2];
-			return Math.max(0L, median);
+			return Math.max(0L, gaps[gaps.length / 2]);
 		}
 
 		/**
@@ -193,15 +234,10 @@ public final class TripSeries
 		public List<List<Point>> segments(long fromMs, long toMs)
 		{
 			List<List<Point>> stretches = new ArrayList<List<Point>>();
-			if (points.isEmpty())
+			if (points.isEmpty() || toMs <= fromMs)
 			{
 				return stretches;
 			}
-			if (toMs <= fromMs)
-			{
-				return stretches;
-			}
-			// the last reading at or before the window, so a line enters the screen
 			int low = 0;
 			for (int i = 0; i < points.size(); i++)
 			{
@@ -214,7 +250,6 @@ public final class TripSeries
 					break;
 				}
 			}
-			// the first reading at or after the end of the window
 			int high = points.size() - 1;
 			for (int i = low; i < points.size(); i++)
 			{
@@ -226,7 +261,6 @@ public final class TripSeries
 			}
 			if (points.get(high).tsMs < fromMs || points.get(low).tsMs > toMs)
 			{
-				// no reading is anywhere near this window
 				return stretches;
 			}
 			long gap = gapMs();
@@ -237,7 +271,6 @@ public final class TripSeries
 				Point point = points.get(i);
 				if (previous != null && point.tsMs - previous.tsMs > gap)
 				{
-					// a gap: the next reading starts a new stretch
 					current = null;
 				}
 				if (current == null)
@@ -330,28 +363,18 @@ public final class TripSeries
 		}
 	}
 
-	/**
-	 * @return a variable built from points which are already paired, for a
-	 *         calculated value which has no readings of its own
-	 */
-	public static Variable variable(int pid, int ofs, String mnemonic, String units,
-	                                List<Point> points)
-	{
-		return new Variable(pid, ofs, mnemonic, units, points);
-	}
-
 	private TripSeries()
 	{
 		// static use only
 	}
 
 	/**
-	 * Build the variables of a trip from its stored readings.
+	 * Build the variables of a trip from its stored readings, in one pass over
+	 * the readings.
 	 *
 	 * @param samples every reading of the trip
 	 * @param names   the names of the variables, by pid and offset
-	 * @return one variable per PID and offset which has readings, in the order of
-	 *         the names it was given
+	 * @return one variable per PID and offset which has readings
 	 */
 	public static List<Variable> build(List<Sample> samples, PidNames names)
 	{
@@ -360,40 +383,63 @@ public final class TripSeries
 		{
 			return variables;
 		}
-		List<int[]> keys = new ArrayList<int[]>();
+		Map<Integer, List<Point>> byKey = new LinkedHashMap<Integer, List<Point>>();
 		for (Sample sample : samples)
 		{
-			int[] key = new int[]{sample.pid, sample.ofs};
-			boolean known = false;
-			for (int[] seen : keys)
+			int key = (sample.pid << 8) | (sample.ofs & 0xFF);
+			List<Point> points = byKey.get(Integer.valueOf(key));
+			if (points == null)
 			{
-				if (seen[0] == key[0] && seen[1] == key[1])
-				{
-					known = true;
-					break;
-				}
+				points = new ArrayList<Point>();
+				byKey.put(Integer.valueOf(key), points);
 			}
-			if (!known)
-			{
-				keys.add(key);
-			}
+			points.add(new Point(sample.tsMs, sample.value));
 		}
-		for (int[] key : keys)
+		for (Map.Entry<Integer, List<Point>> entry : byKey.entrySet())
 		{
-			List<Point> points = new ArrayList<Point>();
-			for (Sample sample : samples)
-			{
-				if (sample.pid == key[0] && sample.ofs == key[1])
-				{
-					points.add(new Point(sample.tsMs, sample.value));
-				}
-			}
-			variables.add(new Variable(key[0], key[1],
-				names == null ? "" : names.mnemonicOf(key[0], key[1]),
-				names == null ? "" : names.unitsOf(key[0], key[1]),
-				points));
+			int key = entry.getKey().intValue();
+			int pid = key >> 8;
+			int ofs = key & 0xFF;
+			variables.add(new Variable(pid, ofs,
+				names == null ? "" : names.mnemonicOf(pid, ofs),
+				names == null ? "" : names.unitsOf(pid, ofs),
+				entry.getValue(), null, true));
 		}
 		return variables;
+	}
+
+	/**
+	 * @return a variable built from points which are already paired, for a
+	 *         calculated value which has no readings of its own
+	 */
+	public static Variable variable(int pid, int ofs, String mnemonic, String units,
+	                                List<Point> points)
+	{
+		return new Variable(pid, ofs, mnemonic, units, points, null, true);
+	}
+
+	/**
+	 * A variable which has its raw readings around the moments of the trip and
+	 * only minutes everywhere else: the line is drawn where the readings are and
+	 * the band where only the minutes are left.
+	 *
+	 * @param variable the variable built from the raw readings
+	 * @param bands the minutes which have no raw readings
+	 * @return the same variable with those minutes added
+	 */
+	public static Variable withBands(Variable variable, List<Band> bands)
+	{
+		return new Variable(variable.pid, variable.ofs, variable.mnemonic,
+			variable.units, variable.points, bands, variable.raw);
+	}
+
+	/**
+	 * @return a variable which only has one row per minute, drawn as a band
+	 */
+	public static Variable perMinute(int pid, int ofs, String mnemonic, String units,
+	                                 List<Point> averages, List<Band> bands)
+	{
+		return new Variable(pid, ofs, mnemonic, units, averages, bands, false);
 	}
 
 	/** the names of a variable, so the graph does not depend on the screens */

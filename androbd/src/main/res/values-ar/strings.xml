@@ -256,7 +256,7 @@
     <string name="graph_demo">DEMO</string>
     <string name="graph_nothing">--</string>
     <string name="graph_pick_variables">اختار لغاية %1$d متغيرات</string>
-    <string name="graph_too_many">٦ متغيرات كتير</string>
+    <string name="graph_too_many">6 متغيرات كتير</string>
     <string name="graph_loading">بيحمّل الرحلة</string>
     <string name="graph_no_data">الرحلة دي مفيهاش قراءات</string>
     <string name="graph_saved">اتحفظ</string>
@@ -288,4 +288,9 @@
     <string name="graph_var_4c">الخانق المأمور</string>
     <string name="graph_var_dtp">فرق حساسات الخانق</string>
     <string name="graph_mark_no_trip">مفيش رحلة بتتسجل</string>
+
+    <string name="graph_add_note">ضيف ملاحظة</string>
+    <string name="graph_note_hint">اكتب ملاحظة</string>
+    <string name="graph_note_saved">الملاحظة اتحفظت</string>
+    <string name="graph_mark_saved">اتعلّمت اللحظة %1$s</string>
 </resources>
