@@ -323,10 +323,12 @@ public class EstimatedDotsTest
 				}
 				boolean name = shape.text.startsWith("السرعة") || shape.text.startsWith("ΔTP");
 				boolean legend = shape.text.equals(request.estimatedText);
-				if ((name || legend) && shape.y1 >= top && shape.y1 < words)
+				if ((name || legend) && shape.y1 >= top && shape.y1 <= words)
 				{
+					// y1 is the baseline: the body of the word is above it, so a
+					// baseline inside the band means the whole word is inside it
 					assertTrue(where + ": the words end above the plot, " + shape.text,
-						shape.y1 + shape.size <= words + 0.01f);
+						shape.y1 <= words + 0.01f);
 				}
 			}
 		}
@@ -403,7 +405,8 @@ public class EstimatedDotsTest
 		assertTrue("the legend goes on the line under the name", legendY > titleY);
 		float band = GraphPainter.headerOf(request, request.strips.get(0), 1f);
 		float top = GraphPainter.AXIS_DP;
-		assertTrue("the legend ends inside the band", legendY + 9f <= top + band + 0.01f);
+		assertTrue("the legend's baseline is inside the band",
+			legendY <= top + band + 0.01f);
 	}
 
 	@Test

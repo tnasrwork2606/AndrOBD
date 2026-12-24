@@ -100,18 +100,55 @@ public class SqlSyntaxTest
 		}
 	}
 
-	/** every class of this package, from the directory the tests run against */
+	/**
+	 * Every class of this package, whether the tests run against a directory of
+	 * classes or against a jar.
+	 */
 	private static List<Class<?>> packageClasses() throws Exception
 	{
+		String packagePath = TripStore.class.getPackage().getName().replace('.', '/');
 		java.net.URL url = TripStore.class.getResource("TripStore.class");
-		assertNotNull("the package is on the classpath as a directory", url);
-		File directory = new File(url.toURI()).getParentFile();
-		File[] files = directory.listFiles();
-		assertNotNull(files);
-		List<Class<?>> classes = new ArrayList<Class<?>>();
-		for (File file : files)
+		assertNotNull("the package is on the classpath", url);
+		List<String> names = new ArrayList<String>();
+		if ("file".equals(url.getProtocol()))
 		{
-			String name = file.getName();
+			File directory = new File(url.toURI()).getParentFile();
+			File[] files = directory.listFiles();
+			assertNotNull(files);
+			for (File file : files)
+			{
+				names.add(file.getName());
+			}
+		}
+		else
+		{
+			// the classes are inside a jar, as Gradle's test runtime may put them
+			String path = url.getPath();
+			int bang = path.indexOf("!");
+			File jar = new File(java.net.URI.create(path.substring(0, bang)));
+			java.util.jar.JarFile jarFile = new java.util.jar.JarFile(jar);
+			try
+			{
+				java.util.Enumeration<java.util.jar.JarEntry> entries = jarFile.entries();
+				String prefix = packagePath + "/";
+				while (entries.hasMoreElements())
+				{
+					String entry = entries.nextElement().getName();
+					if (entry.startsWith(prefix) && entry.indexOf('/', prefix.length()) < 0)
+					{
+						names.add(entry.substring(prefix.length()));
+					}
+				}
+			}
+			finally
+			{
+				jarFile.close();
+			}
+		}
+
+		List<Class<?>> classes = new ArrayList<Class<?>>();
+		for (String name : names)
+		{
 			if (!name.endsWith(".class") || name.contains("$"))
 			{
 				continue;
@@ -128,7 +165,7 @@ public class SqlSyntaxTest
 				// a class which cannot be loaded without the phone has no statements
 			}
 		}
-		assertTrue("the package was read", classes.size() > 20);
+		assertTrue("the package was read, found " + classes.size(), classes.size() > 20);
 		return classes;
 	}
 }

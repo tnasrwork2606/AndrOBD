@@ -262,9 +262,11 @@ public final class GraphPainter
 			float textWidth = GraphText.widthOf(time, size);
 			float textX = Math.max(plot.left, Math.min(plot.right - textWidth,
 				x + 4f * density));
-			shapes.add(Primitive.rect(textX - 2f * density, plot.axis + 1f * density,
+			// the time goes in the axis row above the strips, never in a strip's band
+			// of words: it used to be drawn inside the first strip and covered its name
+			shapes.add(Primitive.rect(textX - 2f * density, plot.axis - size - 3f * density,
 				textWidth + 4f * density, size + 3f * density, COLOR_BACKGROUND));
-			shapes.add(Primitive.text(textX, plot.axis + 2f * density, time, COLOR_TOUCH,
+			shapes.add(Primitive.text(textX, plot.axis - 2f * density, time, COLOR_TOUCH,
 				size));
 		}
 
@@ -302,7 +304,9 @@ public final class GraphPainter
 
 		// the name and the unit on their own line, above the curve
 		String label = labelOf(strip);
-		shapes.add(Primitive.text(plot.left + 2f * density, top + 2f * density, label,
+		// the baseline sits one line height below the top of the strip, so the whole
+		// word is inside the band instead of reaching up into the axis row
+		shapes.add(Primitive.text(plot.left + 2f * density, top + 10f * density, label,
 			COLOR_TEXT, 10f * density));
 
 		TripSeries.Variable variable = strip.variable;
@@ -318,8 +322,8 @@ public final class GraphPainter
 			// second line inside the band when the two do not fit side by side
 			float size = 9f * density;
 			float width = GraphText.widthOf(request.estimatedText, size);
-			float y = secondLine ? top + HEADER_DP * density + 1f * density
-				: top + 2f * density;
+			float y = secondLine ? top + HEADER_DP * density + 9f * density
+				: top + 10f * density;
 			shapes.add(Primitive.text(Math.max(plot.left + 2f * density,
 				plot.right - width - 2f * density), y, request.estimatedText, COLOR_DIM,
 				size));
