@@ -305,13 +305,15 @@ public final class CockpitCarView extends CockpitViewBase
 		long now = SystemClock.elapsedRealtime();
 		canvas.drawColor(COLOR_BACKGROUND);
 
+		// a dial without a reading shows no needle at all: a needle at its rest
+		// angle reads as a speed and an engine speed the car never sent
 		drawDial(canvas, geometry.speedCx, geometry.speedCy, speedScale, speedFace, speedRim,
 			speedInnerRim, 20.0, 10.0, currentSpeedAngle(now), speedText.text, labels.kmh,
-			geometry.speedValueSize, false);
+			geometry.speedValueSize, false, !Double.isNaN(speedText.shown));
 
 		drawDial(canvas, geometry.rpmCx, geometry.rpmCy, rpmScale, rpmFace, rpmRim,
 			rpmInnerRim, 1.0, 0.25, currentRpmAngle(now), rpmText.text, labels.rpm,
-			geometry.rpmValueSize, true);
+			geometry.rpmValueSize, true, !Double.isNaN(rpmText.shown));
 
 		drawThrottle(canvas);
 		drawCells(canvas);
@@ -324,7 +326,7 @@ public final class CockpitCarView extends CockpitViewBase
 	private void drawDial(Canvas canvas, float cx, float cy, GaugeScale scale, Shader face,
 	                      Shader rim, Shader innerRim, double labelStep, double tickStep,
 	                      float needleAngle, String valueText, String unitText,
-	                      float valueSize, boolean redZone)
+	                      float valueSize, boolean redZone, boolean hasValue)
 	{
 		float radius = geometry.dialRadius;
 		// the face: lighter in the middle
@@ -341,12 +343,15 @@ public final class CockpitCarView extends CockpitViewBase
 		float rimRadius = radius - geometry.rimWidth * 1.6f;
 
 		// the champagne trail on the outer edge, from rest to the needle
-		stroke.setShader(null);
-		stroke.setColor(COLOR_CHAMPAGNE);
-		stroke.setStrokeWidth(radius * 0.022f);
-		float trailRadius = radius - geometry.rimWidth * 2.4f;
-		shape.set(cx - trailRadius, cy - trailRadius, cx + trailRadius, cy + trailRadius);
-		canvas.drawArc(shape, scale.restAngle(), needleAngle - scale.restAngle(), false, stroke);
+		if (hasValue)
+		{
+			stroke.setShader(null);
+			stroke.setColor(COLOR_CHAMPAGNE);
+			stroke.setStrokeWidth(radius * 0.022f);
+			float trailRadius = radius - geometry.rimWidth * 2.4f;
+			shape.set(cx - trailRadius, cy - trailRadius, cx + trailRadius, cy + trailRadius);
+			canvas.drawArc(shape, scale.restAngle(), needleAngle - scale.restAngle(), false, stroke);
+		}
 
 		// ticks and numbers; inside the red zone they are red
 		int labels = (int) Math.round((scale.getMax() - scale.getMin()) / labelStep);
@@ -387,14 +392,18 @@ public final class CockpitCarView extends CockpitViewBase
 		innerRimPaint.setStrokeWidth(geometry.rimWidth * 0.8f);
 		canvas.drawCircle(cx, cy, innerRadius, innerRimPaint);
 
-		// the needle: a tapered shape that starts at the inner rim
-		fill.setShader(null);
-		fill.setColor(COLOR_NEEDLE);
-		canvas.save();
-		canvas.translate(cx, cy);
-		canvas.rotate(needleAngle);
-		canvas.drawPath(needlePath, fill);
-		canvas.restore();
+		// the needle: a tapered shape that starts at the inner rim, only when there
+		// is a reading for it to point at
+		if (hasValue)
+		{
+			fill.setShader(null);
+			fill.setColor(COLOR_NEEDLE);
+			canvas.save();
+			canvas.translate(cx, cy);
+			canvas.rotate(needleAngle);
+			canvas.drawPath(needlePath, fill);
+			canvas.restore();
+		}
 
 		// the number in the middle: the speed is the largest text on the page
 		paintText(valueSize, COLOR_TEXT, true);

@@ -398,9 +398,18 @@ public abstract class CockpitViewBase extends View
 		{
 			return;
 		}
+		// its own place, in the bright text colour: the recording mark owns the top
+		// centre of the pages which draw it above the dials, and the bottom right
+		// end of the pages which draw it at the end, so the message takes the corner
+		// that mark leaves free
 		float size = geometry == null ? sp(16f) : geometry.cellLabelSize * 1.1f;
-		paintText(size, COLOR_TEXT_DIM, true);
-		canvas.drawText(labels.reconnecting, getWidth() / 2f, dp(20f) + size * 1.6f, text);
+		paintText(size, COLOR_TEXT, true);
+		text.setTextAlign(Paint.Align.LEFT);
+		boolean markAbove = geometry == null
+			|| geometry.recordingStyle == CockpitGeometry.RECORDING_ABOVE;
+		float baseline = markAbove ? dp(10f) + size : getHeight() - dp(8f);
+		canvas.drawText(labels.reconnecting, dp(12f), baseline, text);
+		text.setTextAlign(Paint.Align.CENTER);
 	}
 
 	/** the disconnected message, in the middle of the page */
