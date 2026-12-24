@@ -67,10 +67,18 @@ public final class LiveDataPolicy
 	 * @return true when the live data has stopped
 	 */
 	public static boolean isLiveDataStalled(boolean linkUp, boolean adapterReady, boolean demo,
-	                                        int service, long lastLiveAnswerMs, long now)
+	                                        int service, long lastLiveAnswerMs,
+	                                        long setupFinishedMs, long now)
 	{
-		return linkUp && adapterReady && !demo && service == SERVICE_DATA
-			&& lastLiveAnswerMs > 0L && now - lastLiveAnswerMs > SILENCE_MS;
+		if (!linkUp || !adapterReady || demo || service != SERVICE_DATA)
+		{
+			return false;
+		}
+		// the silence is counted from the last answer; a connection which never got
+		// one at all counts from the moment its setup finished, or a link that dies
+		// right after the setup would show nothing for ever
+		long since = lastLiveAnswerMs > 0L ? lastLiveAnswerMs : setupFinishedMs;
+		return since > 0L && now - since > SILENCE_MS;
 	}
 
 	/**

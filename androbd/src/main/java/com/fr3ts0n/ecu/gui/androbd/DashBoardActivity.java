@@ -284,23 +284,14 @@ public class DashBoardActivity extends AppCompatActivity
 		if (reconnecting)
 		{
 			setTitle(R.string.cockpit_reconnecting);
-			for (int i = 0; i < grid.getChildCount(); i++)
-			{
-				RecyclerView.ViewHolder holder = grid.findViewHolderForAdapterPosition(i);
-				if (holder instanceof ObdGaugeAdapter.GaugeViewHolder)
-				{
-					Gauge gauge = ((ObdGaugeAdapter.GaugeViewHolder) holder).gauge;
-					if (gauge != null)
-					{
-						gauge.speedTo(0f);
-					}
-				}
-			}
 		}
 		else
 		{
 			setTitle(R.string.app_name);
 		}
+		// the gauges write "--" and grey out: zero would be a reading the car never
+		// sent, and the needle stays where the last real answer put it
+		adapter.setStalled(reconnecting);
 	}
 
 	private boolean shownReconnecting;

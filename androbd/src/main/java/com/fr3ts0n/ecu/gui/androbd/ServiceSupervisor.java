@@ -38,6 +38,8 @@ public final class ServiceSupervisor
 	private int settledService = -1;
 	/** the adapter setup finished and found the ECU during this connection */
 	private volatile boolean adapterSetUp;
+	/** when that happened, 0 while it has not */
+	private volatile long adapterSetUpAtMs;
 	/** how long another service may hold the live data back */
 	private volatile long serviceLimitMs = LiveDataPolicy.OTHER_SERVICE_LIMIT_MS;
 
@@ -74,6 +76,18 @@ public final class ServiceSupervisor
 		return serviceLimitMs;
 	}
 
+	/** @return true while this connection's setup has finished */
+	public boolean isAdapterSetUp()
+	{
+		return adapterSetUp;
+	}
+
+	/** @return when the setup finished, 0 while it has not */
+	public long adapterSetUpAtMs()
+	{
+		return adapterSetUpAtMs;
+	}
+
 	/**
 	 * @param currentService the service the protocol is running now
 	 * @param queueEmpty the protocol has no request left to send
@@ -92,11 +106,18 @@ public final class ServiceSupervisor
 		{
 			// nothing is connected: the next connection sets the adapter up again
 			adapterSetUp = false;
+			adapterSetUpAtMs = 0L;
 		}
 		else if (adapterReady || liveDataSeen)
 		{
 			// the status event, the momentary status, or a live answer: any of them
-			// proves the adapter is set up and reading
+			// proves the adapter is set up and reading. The moment is kept, because
+			// the status moves on from ECU detected to connected and the setup is
+			// still done then.
+			if (!adapterSetUp)
+			{
+				adapterSetUpAtMs = now;
+			}
 			adapterSetUp = true;
 		}
 		if (currentService != service)

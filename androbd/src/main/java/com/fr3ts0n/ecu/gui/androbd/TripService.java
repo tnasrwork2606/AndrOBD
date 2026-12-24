@@ -815,7 +815,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 		// demo data is played by the protocol itself: there is no adapter to wait for
 		boolean linkUp = demoMode || (comm != null && comm.getState() == CommService.STATE.CONNECTED);
-		boolean adapterReady = demoMode || CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
+		// the remembered setup, not the momentary status: after the setup the status
+		// moves on from ECU detected to connected, and the link is still set up
+		boolean adapterReady = demoMode || supervisor.isAdapterSetUp()
+			|| CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		int service = CommService.elm.getService();
 
 		if (demoMode)
@@ -842,7 +845,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 			// the numbers on the page are from before the silence, so they are not
 			// live any more: the screens say so instead of showing them frozen
 			liveDataStalled = LiveDataPolicy.isLiveDataStalled(linkUp, adapterReady,
-				false, service, ObdProt.getLastLiveAnswerMs(), now);
+				false, service, ObdProt.getLastLiveAnswerMs(), supervisor.adapterSetUpAtMs(),
+				now);
 		}
 		else
 		{
@@ -873,6 +877,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		state.otherService = service != ObdProt.OBD_SVC_DATA
 			&& LiveDataPolicy.isReadingService(service);
 		state.lastLiveAnswerMs = ObdProt.getLastLiveAnswerMs();
+		state.setupDoneAtMs = supervisor.adapterSetUpAtMs();
 		state.lastRxMs = ObdProt.getLastRxMs();
 		state.commandOutstanding = ObdProt.isCommandOutstanding();
 		StallWatchdog.Action action = watchdog.update(state, now);

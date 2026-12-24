@@ -56,6 +56,25 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 		boolean onItemLongClick(int position);
 	}
 
+	/** true while the answers have stopped: the gauges show nothing then */
+	private boolean stalled;
+
+	/** @param stalled true while the answers have stopped */
+	void setStalled(boolean stalled)
+	{
+		if (this.stalled != stalled)
+		{
+			this.stalled = stalled;
+			notifyDataSetChanged();
+		}
+	}
+
+	/** @return true while the gauges show nothing */
+	boolean isStalled()
+	{
+		return stalled;
+	}
+
 	static class GaugeViewHolder extends RecyclerView.ViewHolder
 	{
 		AwesomeSpeedometer gauge;
@@ -153,10 +172,19 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 		holder.gauge.setBackgroundCircleColor(pidColor & 0x20FFFFFF);
 		// Use PID specific units and value format
 		holder.gauge.setUnit(currPv.getUnits());
-		holder.gauge.setSpeedTextListener(aFloat -> String.format(format, aFloat));
+		holder.gauge.setSpeedTextListener(aFloat -> GaugeDisplay.textFor(stalled,
+			String.format(format, aFloat)));
 
 		holder.gauge.setMinSpeed(minValue.floatValue());
 		holder.gauge.setMaxSpeed(maxValue.floatValue());
-		holder.gauge.speedTo(value.floatValue());
+		// while the answers have stopped the gauge writes "--", greys out, and its
+		// needle stays where the last real reading put it: zero would be a reading
+		// the car never sent
+		holder.gauge.setAlpha(GaugeDisplay.alphaFor(stalled));
+		float needle = GaugeDisplay.needleFor(stalled, value.floatValue());
+		if (!Float.isNaN(needle))
+		{
+			holder.gauge.speedTo(needle);
+		}
 	}
 }

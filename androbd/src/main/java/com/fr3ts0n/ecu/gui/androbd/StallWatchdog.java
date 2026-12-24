@@ -68,6 +68,12 @@ public final class StallWatchdog
 		public boolean userDisconnected;
 		/** when the last valid live answer arrived, 0 when none yet */
 		public long lastLiveAnswerMs;
+		/**
+		 * when the setup finished, 0 while it has not: a connection which never got
+		 * an answer is watched from here, so a link that dies right after the setup
+		 * is still brought back
+		 */
+		public long setupDoneAtMs;
 		/** when anything arrived from the adapter */
 		public long lastRxMs;
 		/** a command is on the line and its answer has not arrived yet */
@@ -123,10 +129,11 @@ public final class StallWatchdog
 			inStall = false;
 			return Action.NONE;
 		}
-		long lastAnswer = state.lastLiveAnswerMs;
+		long lastAnswer = state.lastLiveAnswerMs > 0L
+			? state.lastLiveAnswerMs : state.setupDoneAtMs;
 		if (lastAnswer <= 0L)
 		{
-			// no answer yet on this connection: the setup time is not a stall
+			// the setup has not finished: there is nothing to watch yet
 			return Action.NONE;
 		}
 		long silence = now - lastAnswer;

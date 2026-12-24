@@ -251,27 +251,93 @@ public class LiveDataPathTest
 	{
 		long now = 1_000_000L;
 		long answered = now - LiveDataPolicy.SILENCE_MS - 1L;
+		long setUpLongAgo = now - LiveDataPolicy.SILENCE_MS - 1L;
 		assertTrue("a quiet live service says so",
 			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
-				answered, now));
+				answered, 0L, now));
 		assertFalse("a live answer from a moment ago is not a stall",
 			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
-				now - 100L, now));
+				now - 100L, 0L, now));
 		assertFalse("demo mode plays its own answers",
 			LiveDataPolicy.isLiveDataStalled(true, true, true, ObdProt.OBD_SVC_DATA,
-				answered, now));
+				answered, 0L, now));
 		assertFalse("during the adapter setup nothing is expected yet",
 			LiveDataPolicy.isLiveDataStalled(true, false, false, ObdProt.OBD_SVC_DATA,
-				answered, now));
+				answered, 0L, now));
 		assertFalse("a fault code read is not a live data stall",
 			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_READ_CODES,
-				answered, now));
+				answered, 0L, now));
 		assertFalse("a link which is down is not reconnecting, it is gone",
 			LiveDataPolicy.isLiveDataStalled(false, true, false, ObdProt.OBD_SVC_DATA,
-				answered, now));
-		assertFalse("no live answer yet is not a stall",
+				answered, 0L, now));
+		assertFalse("nothing has happened at all: nothing to say",
 			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
-				0L, now));
+				0L, 0L, now));
+	}
+
+	@Test
+	public void aConnectionWhichNeverGotAnAnswerSaysReconnecting()
+	{
+		// the setup finished, live data is the service, and not one answer arrived:
+		// the driver must see the message, not a silent screen
+		long now = 1_000_000L;
+		long setUpAt = now - LiveDataPolicy.SILENCE_MS - 1L;
+		assertTrue("five seconds after the setup with no answer at all",
+			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
+				0L, setUpAt, now));
+
+		assertFalse("but not before those five seconds",
+			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
+				0L, now - 100L, now));
+		assertFalse("and not while the setup is still running",
+			LiveDataPolicy.isLiveDataStalled(true, false, false, ObdProt.OBD_SVC_DATA,
+				0L, 0L, now));
+	}
+
+	@Test
+	public void theWatchdogActsWhenNoAnswerEverCame()
+	{
+		// the same case for the watchdog: a link which dies right after the setup
+		StallWatchdog watchdog = new StallWatchdog();
+		StallWatchdog.State state = new StallWatchdog.State();
+		state.linkUp = true;
+		state.setupDone = true;
+		state.liveService = true;
+		state.lastLiveAnswerMs = 0L;
+		state.setupDoneAtMs = 1_000_000L;
+
+		assertEquals("nothing before the five seconds", StallWatchdog.Action.NONE,
+			watchdog.update(state, state.setupDoneAtMs + StallWatchdog.SILENCE_MS - 1L));
+		assertTrue("and one request after them",
+			watchdog.update(state, state.setupDoneAtMs + StallWatchdog.SILENCE_MS + 1L)
+				== StallWatchdog.Action.SEND_ONE);
+	}
+
+	@Test
+	public void theSetupStateIsRememberedAfterTheStatusMovesOn()
+	{
+		// the status goes from ECU detected to connected: the setup is still done,
+		// and the message must still be able to appear
+		ServiceSupervisor supervisor = new ServiceSupervisor();
+		ServiceSupervisor.Step step = supervisor.update(ObdProt.OBD_SVC_DATA, true, true,
+			true, false, true, true, 1_000_000L);
+		assertTrue("the setup is remembered", supervisor.isAdapterSetUp());
+		assertEquals("with its moment", 1_000_000L, supervisor.adapterSetUpAtMs());
+
+		// the next ticks no longer say the adapter is ready, as the status has moved on
+		step = supervisor.update(ObdProt.OBD_SVC_DATA, true, true, false, false, true, true,
+			1_006_000L);
+		assertTrue("and it stays remembered", supervisor.isAdapterSetUp());
+		assertEquals("with the same moment", 1_000_000L, supervisor.adapterSetUpAtMs());
+		assertTrue("so the silence is counted from the setup",
+			LiveDataPolicy.isLiveDataStalled(true, supervisor.isAdapterSetUp(), false,
+				ObdProt.OBD_SVC_DATA, 0L, supervisor.adapterSetUpAtMs(), 1_006_000L));
+
+		// a lost link forgets it: the next connection sets up again
+		supervisor.update(ObdProt.OBD_SVC_DATA, true, true, false, false, false, true,
+			1_007_000L);
+		assertFalse("a lost link forgets the setup", supervisor.isAdapterSetUp());
+		assertEquals("and its moment", 0L, supervisor.adapterSetUpAtMs());
 	}
 
 	@Test
