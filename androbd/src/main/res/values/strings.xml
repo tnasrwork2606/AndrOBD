@@ -513,4 +513,10 @@ period of time while the ECU recalibrates itself.
     <string name="graph_note_hint">Write a note</string>
     <string name="graph_note_saved">Note saved</string>
     <string name="graph_mark_saved">Moment marked at %1$s</string>
+
+    <!-- the stall log: what the link did when it stopped answering -->
+    <string name="stall_log_title">Stall log</string>
+    <string name="stall_log_summary">The last 20 times the link stalled, recovered, lost a search or reset the adapter</string>
+    <string name="stall_log_empty">Nothing recorded yet.</string>
+    <string name="copy">Copy</string>
 </resources>

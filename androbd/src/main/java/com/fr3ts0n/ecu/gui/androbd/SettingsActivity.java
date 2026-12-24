@@ -22,6 +22,7 @@ package com.fr3ts0n.ecu.gui.androbd;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
@@ -35,6 +36,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -186,6 +188,7 @@ public class SettingsActivity extends AppCompatActivity
 		static final String ELM_TIMING_SELECT = "adaptive_timing_mode";
 		private static final String KEY_BITCOIN = "bitcoin";
 		private static final String KEY_OPEN_LOG_DIR = "open_log_dir";
+		private static final String KEY_STALL_LOG = "stall_log";
 
 		Vector<EcuDataItem> items;
 
@@ -215,6 +218,7 @@ public class SettingsActivity extends AppCompatActivity
 			updateNetworkSelections();
 			setPrefClickListener(KEY_BITCOIN);
 			setPrefClickListener(KEY_OPEN_LOG_DIR);
+			setPrefClickListener(KEY_STALL_LOG);
 		}
 
 		/**
@@ -515,6 +519,47 @@ public class SettingsActivity extends AppCompatActivity
 			}
 		}
 
+		/**
+		 * The last twenty lines of the stall log, with a button which copies them as
+		 * text so they can be sent as they are.
+		 */
+		private void showStallLog()
+		{
+			boolean demo = StoreChoice.useDemoStore(TripService.isRunning(),
+				TripService.isDemoRecording(), CommService.medium == CommService.MEDIUM.DEMO);
+			String text;
+			try
+			{
+				TripStore store = new TripStore(requireContext(), demo);
+				text = StallLog.text(store.lastStallEvents(20));
+				store.close();
+			}
+			catch (RuntimeException e)
+			{
+				text = "";
+			}
+			if (text.length() == 0)
+			{
+				text = getString(R.string.stall_log_empty);
+			}
+			final String shown = text;
+			new AlertDialog.Builder(requireContext())
+				.setTitle(R.string.stall_log_title)
+				.setMessage(shown)
+				.setPositiveButton(R.string.copy, new DialogInterface.OnClickListener()
+				{
+					@Override
+					public void onClick(DialogInterface dialog, int which)
+					{
+						ClipboardManager cm = (ClipboardManager)
+							requireContext().getSystemService(CLIPBOARD_SERVICE);
+						cm.setPrimaryClip(ClipData.newPlainText("stall_log", shown));
+					}
+				})
+				.setNegativeButton(android.R.string.cancel, null)
+				.show();
+		}
+
 		private void openLogDirectory()
 		{
 			java.io.File logDir = new java.io.File(
@@ -562,6 +607,11 @@ public class SettingsActivity extends AppCompatActivity
 				else if(KEY_OPEN_LOG_DIR.equals(preference.getKey()))
 				{
 					openLogDirectory();
+					return true;
+				}
+				else if(KEY_STALL_LOG.equals(preference.getKey()))
+				{
+					showStallLog();
 					return true;
 				}
 				else

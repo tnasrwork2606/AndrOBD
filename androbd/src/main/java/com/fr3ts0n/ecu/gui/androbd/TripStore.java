@@ -419,6 +419,32 @@ public class TripStore
 			SQLiteDatabase.CONFLICT_IGNORE);
 	}
 
+	/**
+	 * @param limit how many lines
+	 * @return the newest lines of the stall log, newest first
+	 */
+	public synchronized List<StallLog.Event> lastStallEvents(int limit)
+	{
+		List<StallLog.Event> events = new ArrayList<StallLog.Event>();
+		Cursor cursor = db().rawQuery(
+			"SELECT ts_ms, kind, detail FROM " + YarisSchema.T_APP_EVENT
+				+ " WHERE kind IN (?, ?, ?, ?, ?) ORDER BY ts_ms DESC LIMIT " + limit,
+			StallLog.KINDS);
+		try
+		{
+			while (cursor.moveToNext())
+			{
+				events.add(new StallLog.Event(cursor.getLong(0), cursor.getString(1),
+					cursor.getString(2)));
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return events;
+	}
+
 	/** record something the app did, for support and for the fault history */
 	public synchronized void logEvent(String kind, String detail)
 	{

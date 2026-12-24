@@ -335,6 +335,12 @@
         android:title="@string/app_name"
         >
         <Preference
+            android:key="stall_log"
+            android:title="@string/stall_log_title"
+            android:summary="@string/stall_log_summary"
+            />
+
+        <Preference
             android:icon="@drawable/ic_info"
             android:title="@string/app_name"
             android:summary="@string/copyright_fr3ts0n"

@@ -826,6 +826,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private void restartAdapterSetup(long now, String why)
 	{
 		Log.i(TAG, "setting the adapter up again at " + now + ": " + why);
+		logStall(why != null && why.contains("restarted by itself")
+			? StallLog.KIND_ADAPTER_RESTART : StallLog.KIND_ADAPTER_RESET,
+			watchdog.getAttempts(), why);
 		setupRestart.onRestart(now);
 		adapterSetup.onRestart(now);
 		// the setup which starts now is not finished: the answers from before it must
@@ -837,6 +840,36 @@ public class TripService extends Service implements TripRecorder.EndListener
 		CommService.elm.reset();
 	}
 
+	/**
+	 * One line of the stall log, in the existing app_event table: the time, the
+	 * last command, the last answer, whether the setup had finished, the attempt
+	 * and how it ended.
+	 *
+	 * @param kind what happened
+	 * @param attempt which attempt this is, 0 when it does not apply
+	 * @param how how it ended
+	 */
+	private void logStall(String kind, int attempt, String how)
+	{
+		TripRecorder current = recorder;
+		if (current == null)
+		{
+			return;
+		}
+		try
+		{
+			boolean setupDone = supervisor.isAdapterSetUp();
+			current.getStore().logEvent(kind, StallLog.detail(kind,
+				CommService.elm.lastCommandText(), CommService.elm.lastAnswerText(),
+				setupDone, attempt, how));
+		}
+		catch (RuntimeException e)
+		{
+			// the log must never stop the link from coming back
+			Log.w(TAG, "the stall log could not be written: " + e);
+		}
+	}
+
 	/** watches the answers themselves, for a link which goes quiet */
 	private final StallWatchdog watchdog = new StallWatchdog();
 
@@ -845,6 +878,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	/** true while the link is up and the adapter has not finished its setup */
 	private static volatile boolean setupSlow;
+
+	/** how many failed searches the log has already recorded */
+	private int searchRetriesLogged;
 
 	/** true once the page has said that it is connecting, until the setup finished */
 	private volatile boolean setupSlowShown;
@@ -919,9 +955,27 @@ public class TripService extends Service implements TripRecorder.EndListener
 			watchTheAnswers(linkUp, adapterReady, service, now);
 			// the numbers on the page are from before the silence, so they are not
 			// live any more: the screens say so instead of showing them frozen
+			boolean wasStalled = liveDataStalled;
 			liveDataStalled = LiveDataPolicy.isLiveDataStalled(linkUp, adapterReady,
 				false, service, ObdProt.getLastLiveAnswerMs(), supervisor.adapterSetUpAtMs(),
 				now);
+			if (liveDataStalled && !wasStalled)
+			{
+				logStall(StallLog.KIND_STALL, watchdog.getAttempts(),
+					"no live answer for " + (now - ObdProt.getLastLiveAnswerMs()) + " ms");
+			}
+			else if (!liveDataStalled && wasStalled)
+			{
+				logStall(StallLog.KIND_RECOVERED, watchdog.getAttempts(),
+					"live data back after "
+						+ (now - ObdProt.getLastLiveAnswerMs()) + " ms of silence");
+			}
+			if (CommService.elm.getSearchRetries() > searchRetriesLogged)
+			{
+				searchRetriesLogged = CommService.elm.getSearchRetries();
+				logStall(StallLog.KIND_SEARCH_FAILED, 0,
+					"the car did not answer the search");
+			}
 			// once the page has said that it is connecting, it keeps saying it until
 			// the setup has finished: a restart must not make the message vanish for
 			// ten seconds while the adapter is still being set up

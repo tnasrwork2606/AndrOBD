@@ -655,8 +655,18 @@ public class ElmProt
 	 * once: an adapter which is asked without a pause answers nothing at all, and
 	 * the setup would never finish when the ignition comes on.
 	 */
+	/** how often the search was asked again on this connection */
+	private int searchRetries;
+
+	/** @return how often the car did not answer the search, for the stall log */
+	public synchronized int getSearchRetries()
+	{
+		return searchRetries;
+	}
+
 	private void scheduleSearchRetry()
 	{
+		searchRetries++;
 		if (lastCommand == null)
 		{
 			return;
@@ -1259,6 +1269,7 @@ public class ElmProt
 		haltedAtMs = 0L;
 		quietProbes = 0;
 		needsSetup = false;
+		searchRetries = 0;
 		setupRetries.clear();
 		setupCommandGaveUp = false;
 		searchRetryAtMs = 0L;
@@ -2221,6 +2232,18 @@ public class ElmProt
 	 *
 	 * @return Value of property status.
 	 */
+	/** @return the last command which went out, for the stall log */
+	public synchronized String lastCommandText()
+	{
+		return lastCommand == null ? "" : new String(lastCommand).trim();
+	}
+
+	/** @return the last answer which came back, for the stall log */
+	public synchronized String lastAnswerText()
+	{
+		return lastRxMsg == null ? "" : lastRxMsg.trim();
+	}
+
 	public STAT getStatus()
 	{
 		return this.status;
