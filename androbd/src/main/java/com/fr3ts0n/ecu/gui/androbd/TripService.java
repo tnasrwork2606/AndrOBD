@@ -857,6 +857,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			&& LiveDataPolicy.isReadingService(service);
 		state.lastLiveAnswerMs = ObdProt.getLastLiveAnswerMs();
 		state.lastRxMs = ObdProt.getLastRxMs();
+		state.commandOutstanding = ObdProt.isCommandOutstanding();
 		StallWatchdog.Action action = watchdog.update(state, now);
 		if (action == StallWatchdog.Action.NONE && lastWatchdogAction == StallWatchdog.Action.NONE)
 		{

@@ -107,12 +107,24 @@ public class DataStallTest
 	public void aLostPromptWithTheAnswerReceivedComesBack() throws InterruptedException
 	{
 		startLiveData();
-		long stallStart = System.currentTimeMillis();
+		// the answer of this command is kept, only its prompt is lost
+		int before = link.liveAnswers();
 		link.losePrompt();
 
-		long recovered = recoveryMs(stallStart, RECOVERY_LIMIT_MS + 2000L);
-		assertTrue("live data came back after a lost prompt, was " + recovered + " ms",
-			recovered >= 0L && recovered <= RECOVERY_LIMIT_MS);
+		// three new live answers have to arrive, so an answer which was already on
+		// its way cannot be mistaken for a link which came back
+		long stallStart = System.currentTimeMillis();
+		long deadline = stallStart + RECOVERY_LIMIT_MS + 2000L;
+		while (link.liveAnswers() < before + 3 && System.currentTimeMillis() < deadline)
+		{
+			Thread.sleep(50L);
+		}
+		assertTrue("three new live answers arrived after the lost prompt, got "
+				+ (link.liveAnswers() - before) + " in "
+				+ (System.currentTimeMillis() - stallStart) + " ms",
+			link.liveAnswers() >= before + 3);
+		assertTrue("and within ten seconds", System.currentTimeMillis() - stallStart
+			<= RECOVERY_LIMIT_MS);
 		assertEquals("never more than one command outstanding", 1, link.mostOutstanding());
 	}
 
@@ -153,6 +165,20 @@ public class DataStallTest
 		assertTrue("a command is not repeated for ever, the longest run was " + longest,
 			longest <= ElmProt.MAX_STOPPED_RETRIES + 1);
 		assertEquals("never more than one command outstanding", 1, link.mostOutstanding());
+
+		// and when the adapter answers again, live data comes back and stays on one
+		// chain: a limited send rate alone would not be enough
+		int before = link.liveAnswers();
+		link.answerAgain();
+		long deadline = System.currentTimeMillis() + RECOVERY_LIMIT_MS;
+		while (link.liveAnswers() < before + 5 && System.currentTimeMillis() < deadline)
+		{
+			Thread.sleep(50L);
+		}
+		assertTrue("live data came back after the STOPPED answers ended, got "
+				+ (link.liveAnswers() - before) + " answers",
+			link.liveAnswers() >= before + 5);
+		assertEquals("and it stayed on one chain", 1, link.mostOutstanding());
 	}
 
 	@Test

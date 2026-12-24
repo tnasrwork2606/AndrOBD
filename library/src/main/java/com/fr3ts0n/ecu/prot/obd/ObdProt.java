@@ -1149,10 +1149,10 @@ public class ObdProt extends ProtoHeader
     }
 
     /** when a live data answer last arrived, 0 when none arrived yet */
-    private static long lastLiveAnswerMs;
+    protected static long lastLiveAnswerMs;
 
     /** when anything last arrived from the adapter */
-    private static long lastRxMs;
+    protected static long lastRxMs;
 
     /** a telegram arrived from the adapter, whatever it said */
     protected static synchronized void noteTelegramReceived()

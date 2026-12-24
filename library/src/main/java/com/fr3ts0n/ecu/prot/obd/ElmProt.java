@@ -578,8 +578,24 @@ public class ElmProt
 		}
 	}
 
-	/** how long a command may stay on the line before its answer is taken as lost */
+	/** how long a normal command may stay on the line before it is taken as lost */
 	public static final long STALL_TIMEOUT_MS = 2000L;
+
+	/** a reset of the adapter takes longer than a request */
+	public static final long RESET_TIMEOUT_MS = 5000L;
+
+	/** the first request, and any request while the adapter is being set up, takes
+	 *  much longer: the bus start-up and the protocol search run in it */
+	public static final long SETUP_TIMEOUT_MS = 15000L;
+
+	/** the line has to be quiet this long before a lost command is replaced */
+	public static final long QUIET_MS = 1000L;
+
+	/** true while the answer of a command which was taken as lost is still coming */
+	private boolean discardingStale;
+
+	/** when the command which was taken as lost was dropped */
+	private long discardedAtMs;
 
 	/** how often a STOPPED answer may put the same command back on the line */
 	public static final int MAX_STOPPED_RETRIES = 3;
@@ -623,27 +639,75 @@ public class ElmProt
 	 */
 	public synchronized boolean tick(long nowMs)
 	{
-		boolean dropped = false;
-		long waiting = outstandingForMs(nowMs);
-		if (waiting >= 0L && waiting >= STALL_TIMEOUT_MS)
+		if (discardingStale)
 		{
-			clearOutstandingCommand();
-			dropped = true;
-			log.warning("no answer for " + waiting + " ms, command dropped");
-			if (!cmdStack.isEmpty())
+			// the answer of a command which was taken as lost may still be on its
+			// way. It must not open the gate and it must not be stored under the PID
+			// of the request which is sent next, so nothing is sent until the line
+			// has been quiet for a second
+			if (nowMs - lastRxMs < QUIET_MS)
 			{
-				// the same request again, not a second chain: the line is quiet
-				sendQueuedTelegram();
+				return false;
 			}
-			else if (service != OBD_SVC_NONE)
-			{
-				// nothing was queued: ask for the next data item
-				pushTelegram(String.valueOf(
-					createTelegram(emptyBuffer, service, getNextSupportedPid())));
-				sendQueuedTelegram();
-			}
+			discardingStale = false;
+			log.info("the line is quiet again, the lost command is behind us");
+			pumpOne(nowMs);
+			return true;
 		}
-		return dropped;
+		long waiting = outstandingForMs(nowMs);
+		if (waiting < 0L)
+		{
+			return false;
+		}
+		// any text from the adapter, such as SEARCHING... or BUS INIT, means it is
+		// still working on the command, so the limit starts again from that text
+		long since = Math.max(waiting, nowMs - lastRxMs);
+		long limit = limitOfOutstanding();
+		if (since < limit)
+		{
+			return false;
+		}
+		clearOutstandingCommand();
+		discardingStale = true;
+		discardedAtMs = nowMs;
+		log.warning("no answer for " + since + " ms (limit " + limit + "), command dropped");
+		return true;
+	}
+
+	/**
+	 * @return how long the command which is on the line may take, by its kind
+	 */
+	private long limitOfOutstanding()
+	{
+		String command = (lastCommand == null) ? "" : new String(lastCommand).trim();
+		if ("ATZ".equalsIgnoreCase(command) || "ATWS".equalsIgnoreCase(command))
+		{
+			return RESET_TIMEOUT_MS;
+		}
+		if (status == STAT.INITIALIZING || status == STAT.ECU_DETECT
+			|| status == STAT.UNDEFINED || status == STAT.CONNECTING
+			|| status == STAT.INITIALIZED)
+		{
+			// the first request and everything during the setup: the bus start-up and
+			// the protocol search happen inside it
+			return SETUP_TIMEOUT_MS;
+		}
+		return STALL_TIMEOUT_MS;
+	}
+
+	/** put exactly one request on the line, if the line is free */
+	private synchronized void pumpOne(long nowMs)
+	{
+		if (isCommandOutstanding())
+		{
+			return;
+		}
+		if (cmdStack.isEmpty() && service != OBD_SVC_NONE)
+		{
+			pushTelegram(String.valueOf(
+				createTelegram(emptyBuffer, service, getNextSupportedPid())));
+		}
+		sendQueuedTelegram();
 	}
 
 	/**
@@ -872,6 +936,15 @@ public class ElmProt
 		
 		// log message reception as answer to last TX message
 		log.fine("ELM rx:'" + bufferStr + "' (" + lastTxMsg + ")");
+
+		if (discardingStale)
+		{
+			// the answer of a command which was taken as lost: its value belongs to no
+			// request of ours any more, so it is thrown away and the gate stays shut
+			// until the line has been quiet for a second
+			log.info("stale answer ignored: '" + bufferStr + "'");
+			return result;
+		}
 
 		// Yaris Monitor: remember the protocol name the adapter reports for ATDP
 		if (lastCommand != null && "ATDP".equalsIgnoreCase(new String(lastCommand).trim()))

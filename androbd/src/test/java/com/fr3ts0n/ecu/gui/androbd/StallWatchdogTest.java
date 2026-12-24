@@ -137,6 +137,24 @@ public class StallWatchdogTest
 	}
 
 	@Test
+	public void onlyOnePlaceDecidesARecovery()
+	{
+		watchdog = new StallWatchdog();
+		long lastAnswer = START;
+		StallWatchdog.State state = state(lastAnswer, lastAnswer);
+		// the protocol has a command on the line, and its own limit is due at the
+		// same moment: the protocol owns it, so the watchdog does not send too
+		state.commandOutstanding = true;
+		assertEquals("the protocol owns the command on the line",
+			StallWatchdog.Action.NONE,
+			watchdog.update(state, lastAnswer + StallWatchdog.SILENCE_MS));
+		// once the protocol has dropped it, the line is free and the watchdog may act
+		state.commandOutstanding = false;
+		assertEquals(StallWatchdog.Action.SEND_ONE,
+			watchdog.update(state, lastAnswer + StallWatchdog.SILENCE_MS + 2000L));
+	}
+
+	@Test
 	public void noAnswerYetIsNotAStall()
 	{
 		watchdog = new StallWatchdog();

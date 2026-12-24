@@ -57,6 +57,13 @@ final class SimulatedLink implements TelegramWriter
 	private volatile boolean stoppedForever;
 	/** the moment a late prompt is due, 0 when none is waiting */
 	private volatile long promptDueMs;
+	/** a command whose answer is slow, as the first request of a slow bus is */
+	private volatile String slowCommand;
+	private volatile long slowAnswerMs;
+	private volatile String pendingAnswer;
+	private volatile long answerDueMs;
+	/** true while the adapter keeps saying it is still working */
+	private volatile boolean chatter;
 
 	SimulatedLink(ElmProt prot)
 	{
@@ -104,6 +111,22 @@ final class SimulatedLink implements TelegramWriter
 		latePromptMs = delayMs;
 	}
 
+	/**
+	 * @param commandPrefix the command whose answer is slow, such as 0100
+	 * @param delayMs how long its answer takes
+	 */
+	void slowAnswer(String commandPrefix, long delayMs)
+	{
+		slowCommand = commandPrefix;
+		slowAnswerMs = delayMs;
+	}
+
+	/** the adapter keeps saying SEARCHING... while it works, as a real one does */
+	void chatter()
+	{
+		chatter = true;
+	}
+
 	/** answer every command with STOPPED, from now on */
 	void stopAnswering()
 	{
@@ -148,6 +171,25 @@ final class SimulatedLink implements TelegramWriter
 		return lostPrompts;
 	}
 
+	/** @return how many commands the protocol sent */
+	int sentCount()
+	{
+		synchronized (lock)
+		{
+			return sentLog.size();
+		}
+	}
+
+	/** @param command the command to look for
+	 *  @return true when it was sent */
+	boolean hasSent(String command)
+	{
+		synchronized (lock)
+		{
+			return sentLog.contains(command.toUpperCase(java.util.Locale.US));
+		}
+	}
+
 	/** @return the commands the protocol sent, oldest first */
 	List<String> sent()
 	{
@@ -186,12 +228,24 @@ final class SimulatedLink implements TelegramWriter
 			try
 			{
 				long now = System.currentTimeMillis();
-				// the service ticks the protocol, so a lost answer cannot wedge it
-				prot.tick(now);
+				// the service ticks the protocol, so a lost answer cannot wedge it.
+				// It is looked up, because the run against the code before the fix has
+				// no such tick and has to be measured as it was.
+				tick(now);
 				if (promptDueMs > 0L && now >= promptDueMs)
 				{
 					promptDueMs = 0L;
 					prot.handleTelegram(">".toCharArray());
+				}
+				if (answerDueMs > 0L && now >= answerDueMs)
+				{
+					String late = pendingAnswer;
+					answerDueMs = 0L;
+					pendingAnswer = null;
+					if (late != null)
+					{
+						deliver(late);
+					}
 				}
 				String command = null;
 				synchronized (lock)
@@ -203,7 +257,21 @@ final class SimulatedLink implements TelegramWriter
 				}
 				if (command != null)
 				{
-					deliver(command);
+					if (slowCommand != null && slowAnswerMs > 0L
+						&& command.startsWith(slowCommand) && answerDueMs == 0L)
+					{
+						// the answer takes its time, and the adapter says so
+						pendingAnswer = command;
+						answerDueMs = now + slowAnswerMs;
+					}
+					else
+					{
+						deliver(command);
+					}
+				}
+				if (chatter && answerDueMs > 0L)
+				{
+					prot.handleTelegram("SEARCHING...".toCharArray());
 				}
 				Thread.sleep(step);
 			}
@@ -213,6 +281,29 @@ final class SimulatedLink implements TelegramWriter
 			}
 		}
 	}
+
+	/** the protocol's tick, when it has one */
+	private void tick(long nowMs)
+	{
+		try
+		{
+			if (tickMethod == null)
+			{
+				tickMethod = prot.getClass().getMethod("tick", Long.TYPE);
+			}
+			tickMethod.invoke(prot, Long.valueOf(nowMs));
+		}
+		catch (NoSuchMethodException ex)
+		{
+			// the code before the fix has no tick: the service had nothing to call
+		}
+		catch (Exception ex)
+		{
+			// a tick which fails is no different from one which does nothing
+		}
+	}
+
+	private java.lang.reflect.Method tickMethod;
 
 	private void deliver(String command)
 	{

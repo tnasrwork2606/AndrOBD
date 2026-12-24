@@ -70,6 +70,8 @@ public final class StallWatchdog
 		public long lastLiveAnswerMs;
 		/** when anything arrived from the adapter */
 		public long lastRxMs;
+		/** a command is on the line and its answer has not arrived yet */
+		public boolean commandOutstanding;
 	}
 
 	private int attempts;
@@ -153,6 +155,13 @@ public final class StallWatchdog
 			{
 				return Action.NONE;
 			}
+		}
+		if (state.commandOutstanding)
+		{
+			// the protocol itself owns a command which is on the line: it has a limit
+			// for every kind of command and it drops the one whose answer is lost, so
+			// only one place ever decides a recovery and sends
+			return Action.NONE;
 		}
 		if (state.lastRxMs > 0L && now - state.lastRxMs < QUIET_MS)
 		{
