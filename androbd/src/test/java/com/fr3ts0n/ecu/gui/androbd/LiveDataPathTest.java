@@ -247,6 +247,34 @@ public class LiveDataPathTest
 	}
 
 	@Test
+	public void theReconnectingStateOnlyShowsWhenLiveDataHasReallyStopped()
+	{
+		long now = 1_000_000L;
+		long answered = now - LiveDataPolicy.SILENCE_MS - 1L;
+		assertTrue("a quiet live service says so",
+			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
+				answered, now));
+		assertFalse("a live answer from a moment ago is not a stall",
+			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
+				now - 100L, now));
+		assertFalse("demo mode plays its own answers",
+			LiveDataPolicy.isLiveDataStalled(true, true, true, ObdProt.OBD_SVC_DATA,
+				answered, now));
+		assertFalse("during the adapter setup nothing is expected yet",
+			LiveDataPolicy.isLiveDataStalled(true, false, false, ObdProt.OBD_SVC_DATA,
+				answered, now));
+		assertFalse("a fault code read is not a live data stall",
+			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_READ_CODES,
+				answered, now));
+		assertFalse("a link which is down is not reconnecting, it is gone",
+			LiveDataPolicy.isLiveDataStalled(false, true, false, ObdProt.OBD_SVC_DATA,
+				answered, now));
+		assertFalse("no live answer yet is not a stall",
+			LiveDataPolicy.isLiveDataStalled(true, true, false, ObdProt.OBD_SVC_DATA,
+				0L, now));
+	}
+
+	@Test
 	public void anOpenScreenStartsLiveDataBeforeTheFirstTick()
 	{
 		// the screen asks for live data as soon as the ECU is reported, so the

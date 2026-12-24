@@ -247,7 +247,63 @@ public class DashBoardActivity extends AppCompatActivity
 		updateDashboardScaling();
 		// limit selected PIDs to selection
 		MainActivity.setFixedPids(pidNumbers);
+		startWatchingTheAnswers();
 	}
+
+	/** how often the dashboard looks at whether the answers are still coming */
+	private static final long STALL_CHECK_MS = 1000L;
+
+	private final Runnable stallCheck = new Runnable()
+	{
+		@Override
+		public void run()
+		{
+			showReconnecting(TripService.isLiveDataStalled());
+			mHandler.postDelayed(this, STALL_CHECK_MS);
+		}
+	};
+
+	private void startWatchingTheAnswers()
+	{
+		mHandler.removeCallbacks(stallCheck);
+		mHandler.post(stallCheck);
+	}
+
+	/**
+	 * While the link is up but its answers have stopped, the gauges show nothing: the
+	 * last numbers are from before the silence and would look live. The title says
+	 * what is happening instead.
+	 */
+	private void showReconnecting(boolean reconnecting)
+	{
+		if (reconnecting == shownReconnecting)
+		{
+			return;
+		}
+		shownReconnecting = reconnecting;
+		if (reconnecting)
+		{
+			setTitle(R.string.cockpit_reconnecting);
+			for (int i = 0; i < grid.getChildCount(); i++)
+			{
+				RecyclerView.ViewHolder holder = grid.findViewHolderForAdapterPosition(i);
+				if (holder instanceof ObdGaugeAdapter.GaugeViewHolder)
+				{
+					Gauge gauge = ((ObdGaugeAdapter.GaugeViewHolder) holder).gauge;
+					if (gauge != null)
+					{
+						gauge.speedTo(0f);
+					}
+				}
+			}
+		}
+		else
+		{
+			setTitle(R.string.app_name);
+		}
+	}
+
+	private boolean shownReconnecting;
 
 	@Override
 	public void onConfigurationChanged(Configuration newConfig)

@@ -282,10 +282,14 @@ public abstract class CockpitViewBase extends View
 		}
 	}
 
-	/** the reading of a PID, NaN when it is missing or too old to be called live */
+	/**
+	 * The reading of a PID, NaN when it is missing or too old to be called live. While
+	 * the link is up but its answers have stopped, every reading is missing: the last
+	 * number is from before the silence and showing it would look live.
+	 */
 	protected double value(int pid, long now)
 	{
-		return LiveValues.value(pid, now);
+		return reconnecting ? Double.NaN : LiveValues.value(pid, now);
 	}
 
 	/** a readable size, for text that should follow the system font setting */

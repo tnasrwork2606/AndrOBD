@@ -841,9 +841,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 			watchTheAnswers(linkUp, adapterReady, service, now);
 			// the numbers on the page are from before the silence, so they are not
 			// live any more: the screens say so instead of showing them frozen
-			long lastLive = ObdProt.getLastLiveAnswerMs();
-			liveDataStalled = linkUp && adapterReady && service == ObdProt.OBD_SVC_DATA
-				&& lastLive > 0L && now - lastLive > StallWatchdog.SILENCE_MS;
+			liveDataStalled = LiveDataPolicy.isLiveDataStalled(linkUp, adapterReady,
+				false, service, ObdProt.getLastLiveAnswerMs(), now);
 		}
 		else
 		{

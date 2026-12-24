@@ -47,6 +47,32 @@ public final class LiveDataPolicy
 		return service != SERVICE_NONE && service != SERVICE_DATA;
 	}
 
+	/** how long the live answers may be missing before the screens say so */
+	public static final long SILENCE_MS = 5000L;
+
+	/**
+	 * True while the link is up and the live answers have stopped. The numbers on the
+	 * screens are from before the silence then, and showing them would look live.
+	 * <p>
+	 * It is never true in demo mode (the demo plays its own answers), never during the
+	 * adapter setup (nothing is expected yet), and never while another service such as
+	 * the fault codes is reading (live data is not being asked for then).
+	 *
+	 * @param linkUp the adapter is connected, or the demo is playing
+	 * @param adapterReady the setup finished and the ECU was found
+	 * @param demo demo mode is playing the answers
+	 * @param service the service the protocol is running now
+	 * @param lastLiveAnswerMs when the last live answer arrived, 0 when none arrived
+	 * @param now the moment to measure from
+	 * @return true when the live data has stopped
+	 */
+	public static boolean isLiveDataStalled(boolean linkUp, boolean adapterReady, boolean demo,
+	                                        int service, long lastLiveAnswerMs, long now)
+	{
+		return linkUp && adapterReady && !demo && service == SERVICE_DATA
+			&& lastLiveAnswerMs > 0L && now - lastLiveAnswerMs > SILENCE_MS;
+	}
+
 	/**
 	 * Fault codes are requested through the command queue: stored, pending and
 	 * permanent codes, and clearing them.
