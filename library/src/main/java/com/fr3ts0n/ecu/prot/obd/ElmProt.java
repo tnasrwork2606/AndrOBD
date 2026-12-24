@@ -618,6 +618,32 @@ public class ElmProt
 	/** how often a setup command which got no answer at all is asked again */
 	public static final int MAX_SETUP_RETRIES = 2;
 
+	/** how long to wait before the search for the car is asked again */
+	public static final long SEARCH_RETRY_MS = 4000L;
+
+	/** when the search is asked again, 0 when it is not waiting */
+	private long searchRetryAtMs;
+
+	/** the search command which is asked again */
+	private String searchCommand;
+
+	/**
+	 * The car did not answer the search. It is asked again after a pause, not at
+	 * once: an adapter which is asked without a pause answers nothing at all, and
+	 * the setup would never finish when the ignition comes on.
+	 */
+	private void scheduleSearchRetry()
+	{
+		if (lastCommand == null)
+		{
+			return;
+		}
+		searchCommand = new String(lastCommand).trim();
+		searchRetryAtMs = ObdProt.now() + SEARCH_RETRY_MS;
+		log.info("the car did not answer, the search is asked again in "
+			+ (SEARCH_RETRY_MS / 1000) + " s");
+	}
+
 	/** how often each setup command was already asked again on this connection */
 	private final java.util.Map<String, Integer> setupRetries = new java.util.HashMap<String, Integer>();
 
@@ -660,6 +686,19 @@ public class ElmProt
 	 */
 	public synchronized boolean tick(long nowMs)
 	{
+		if (searchRetryAtMs > 0L && nowMs >= searchRetryAtMs && !isLineBusy())
+		{
+			// the car may be answering now: the search goes out again
+			String command = searchCommand;
+			searchRetryAtMs = 0L;
+			searchCommand = null;
+			if (command != null && !command.isEmpty())
+			{
+				pushTelegram(command);
+				sendQueuedTelegram();
+				return true;
+			}
+		}
 		if (discardingStale)
 		{
 			// the answer of a command which was taken as lost may still be on its
@@ -975,9 +1014,13 @@ public class ElmProt
 	private static RSP_ID getResponseId(String response)
 	{
 		RSP_ID result = RSP_ID.UNKNOWN;
+		// adapters write the same answer with and without spaces: a real ELM327
+		// says "BUS INIT: ...ERROR" and "UNABLE TO CONNECT", and the identifiers
+		// are written without the spaces, so they are compared without them
+		String plain = withoutSpaces(response);
 		for (RSP_ID id : RSP_ID.values())
 		{
-			if (response.startsWith(id.toString()))
+			if (plain.startsWith(withoutSpaces(id.toString())))
 			{
 				result = id;
 				break;
@@ -985,6 +1028,16 @@ public class ElmProt
 		}
 		// return ID
 		return (result);
+	}
+
+	/** @param text an answer @return the answer without its spaces */
+	private static String withoutSpaces(String text)
+	{
+		if (text == null || text.indexOf(' ') < 0)
+		{
+			return text == null ? "" : text;
+		}
+		return text.replace(" ", "");
 	}
 	
 	/**
@@ -1010,6 +1063,8 @@ public class ElmProt
 		droppedCommands = 0;
 		doubleSent = 0;
 		setupRetries.clear();
+		searchRetryAtMs = 0L;
+		searchCommand = null;
 		// reset all learned protocol data
 		super.reset();
 		// either RESET or INFO command needs to be enabled
@@ -1293,13 +1348,24 @@ public class ElmProt
 					case BUSINIERR3:
 					case BUSBUSY:
 					case FBERROR:
+						// Initialize adaptive timing
+						mAdaptiveTiming.initialize();
+						if (isSetupPhase())
+						{
+							// the ignition is off, or the car is not answering yet. This is
+							// normal use: the setup is not over, it is still waiting. A
+							// status of disconnected ended it here, so a car which
+							// answered a moment later was never read, and closing the
+							// protocol started the whole search again at once.
+							setStatus(STAT.CONNECTING);
+							scheduleSearchRetry();
+							break;
+						}
 						setStatus(STAT.DISCONNECTED);
 						// re-queue last command
 						pushTelegram(String.valueOf(lastCommand));
 						// queue setting to preferred protocol
 						pushCommand(CMD.SETPROT, preferredProtocol.ordinal());
-						// Initialize adaptive timing
-						mAdaptiveTiming.initialize();
 						// immediately close current protocol
 						sendCommand(CMD.PROTOCLOSE, 0);
 						break;
@@ -1321,6 +1387,13 @@ public class ElmProt
 						break;
 
 					case NODATA:
+						if (isSetupPhase())
+						{
+							// no car answered the search: the same waiting as above
+							setStatus(STAT.CONNECTING);
+							scheduleSearchRetry();
+							break;
+						}
 						setStatus(STAT.NODATA);
 						// re-queue next data item
 						if (service != OBD_SVC_NONE)
@@ -1403,6 +1476,9 @@ public class ElmProt
 			
 			// handle data response
 			default:
+				// the car answered: nothing is waiting for a retry any more
+				searchRetryAtMs = 0L;
+				searchCommand = null;
 				if (!runDemo && commandSession != ObdProt.currentSession())
 				{
 					// the connection the request went out in has ended while this

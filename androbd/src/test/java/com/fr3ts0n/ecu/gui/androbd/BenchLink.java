@@ -178,6 +178,22 @@ final class BenchLink implements TelegramWriter
 		}
 	}
 
+	/**
+	 * The car is not answering the search yet, as it is before the ignition is on:
+	 * the search is answered with this text until that moment.
+	 *
+	 * @param text what the adapter answers, such as UNABLE TO CONNECT
+	 * @param untilMs the bench moment from which the car answers normally
+	 */
+	void carOff(String text, long untilMs)
+	{
+		carOffText = text;
+		carOffUntilMs = untilMs;
+	}
+
+	private String carOffText;
+	private long carOffUntilMs;
+
 	/** the adapter answers nothing at all: the line is silent */
 	void silent(boolean silent)
 	{
@@ -329,8 +345,15 @@ final class BenchLink implements TelegramWriter
 	}
 
 	/** @return what this adapter answers to a command */
-	private static String replyTo(String command)
+	private String replyTo(String command)
 	{
+		if (carOffText != null && carOffUntilMs > 0L && clock.now() < carOffUntilMs
+			&& ("0100".equals(command) || "0120".equals(command) || command.startsWith("01")))
+		{
+			// the car is off: the search for it fails, as it does before the
+			// ignition is on
+			return carOffText;
+		}
 		String upper = command.toUpperCase(Locale.US);
 		if ("ATZ".equals(upper) || "ATI".equals(upper))
 		{
