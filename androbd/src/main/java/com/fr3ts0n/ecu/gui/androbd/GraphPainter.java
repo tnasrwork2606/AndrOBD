@@ -290,6 +290,7 @@ public final class GraphPainter
 		// the words sit in a band of their own, and the plot starts below it with
 		// room for the marks: no dot and no line may reach the name or the legend
 		boolean legend = hasLegend(request, strip);
+		boolean secondLine = legendOnSecondLine(request, strip, density);
 		float header = headerOf(request, strip, density);
 		float drawTop = top + header + MARK_DP * density;
 		float bottom = top + height - PAD_DP * density - MARK_DP * density;
@@ -300,11 +301,7 @@ public final class GraphPainter
 		shapes.add(Primitive.rect(plot.left, top, plot.width(), height, COLOR_STRIP));
 
 		// the name and the unit on their own line, above the curve
-		String label = strip.label == null ? "" : strip.label;
-		if (strip.units != null && strip.units.length() > 0)
-		{
-			label = label + "  " + strip.units;
-		}
+		String label = labelOf(strip);
 		shapes.add(Primitive.text(plot.left + 2f * density, top + 2f * density, label,
 			COLOR_TEXT, 10f * density));
 
@@ -317,13 +314,15 @@ public final class GraphPainter
 		}
 		if (legend)
 		{
-			// what the hollow dots are, on the line below the name, so neither the
-			// name nor this line is ever under the curve
+			// what the hollow dots are: at the other end of the name's line, or on a
+			// second line inside the band when the two do not fit side by side
 			float size = 9f * density;
 			float width = GraphText.widthOf(request.estimatedText, size);
+			float y = secondLine ? top + HEADER_DP * density + 1f * density
+				: top + 2f * density;
 			shapes.add(Primitive.text(Math.max(plot.left + 2f * density,
-				plot.right - width - 2f * density), top + HEADER_DP * density
-				+ 1f * density, request.estimatedText, COLOR_DIM, size));
+				plot.right - width - 2f * density), y, request.estimatedText, COLOR_DIM,
+				size));
 		}
 		double min = Double.MAX_VALUE;
 		double max = -Double.MAX_VALUE;
@@ -461,10 +460,40 @@ public final class GraphPainter
 			&& strip.variable != null && hasEstimated(strip.variable, request);
 	}
 
-	/** the height of the words at the top of a strip, above its plot */
+	/**
+	 * The height of the band of words at the top of a strip, above its plot. The
+	 * band holds the name, and the legend goes at the other end of that same line;
+	 * only when the two do not fit side by side does the legend take a second line
+	 * inside the band.
+	 */
 	static float headerOf(Request request, Strip strip, float density)
 	{
-		return HEADER_DP * density + (hasLegend(request, strip) ? LEGEND_DP * density : 0f);
+		return HEADER_DP * density
+			+ (legendOnSecondLine(request, strip, density) ? LEGEND_DP * density : 0f);
+	}
+
+	/** the words of a strip's name, with its unit */
+	static String labelOf(Strip strip)
+	{
+		String label = strip.label == null ? "" : strip.label;
+		if (strip.units != null && strip.units.length() > 0)
+		{
+			label = label + "  " + strip.units;
+		}
+		return label;
+	}
+
+	/** true when the name and the legend are too wide to share the strip's top line */
+	static boolean legendOnSecondLine(Request request, Strip strip, float density)
+	{
+		if (!hasLegend(request, strip))
+		{
+			return false;
+		}
+		float plotWidth = request.width - (PAD_DP + SCALE_DP) * density;
+		float titleWidth = GraphText.widthOf(labelOf(strip), 10f * density);
+		float legendWidth = GraphText.widthOf(request.estimatedText, 9f * density);
+		return titleWidth + legendWidth + 6f * density > plotWidth;
 	}
 
 	/** true when this variable has an estimate inside the window */

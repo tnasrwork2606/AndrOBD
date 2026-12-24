@@ -343,4 +343,96 @@ public class EstimatedDotsTest
 	{
 		nothingTouchesTheWords("car", sixStrips(1.5f, 1024, 600));
 	}
+
+	@Test
+	public void theLegendSharesTheNameLineWhenThereIsRoom()
+	{
+		GraphPainter.Request request = request(throttle(true));
+		assertFalse("the two fit on one line",
+			GraphPainter.legendOnSecondLine(request, request.strips.get(0), 1f));
+
+		float titleY = 0f;
+		float legendY = 0f;
+		for (GraphPainter.Primitive shape : GraphPainter.paint(request))
+		{
+			if (shape.kind != GraphPainter.TEXT)
+			{
+				continue;
+			}
+			if (shape.text.equals(request.estimatedText))
+			{
+				legendY = shape.y1;
+			}
+			else if (shape.text.startsWith("ΔTP"))
+			{
+				titleY = shape.y1;
+			}
+		}
+		assertEquals("the legend is on the name's own line", titleY, legendY, 0.01f);
+	}
+
+	@Test
+	public void theLegendTakesASecondLineWhenTheStripIsNarrow()
+	{
+		GraphPainter.Request request = request(throttle(true));
+		// a narrow page, and a name long enough that the legend cannot sit beside it
+		request.width = 220;
+		request.strips.clear();
+		request.strips.add(new GraphPainter.Strip(throttle(true),
+			"فرق حساسات الخانق بين الحساسين الأول والثاني", "V", 0));
+		assertTrue("the two do not fit on one line",
+			GraphPainter.legendOnSecondLine(request, request.strips.get(0), 1f));
+
+		float titleY = 0f;
+		float legendY = 0f;
+		for (GraphPainter.Primitive shape : GraphPainter.paint(request))
+		{
+			if (shape.kind != GraphPainter.TEXT)
+			{
+				continue;
+			}
+			if (shape.text.equals(request.estimatedText))
+			{
+				legendY = shape.y1;
+			}
+			else if (shape.text.startsWith("فرق حساسات"))
+			{
+				titleY = shape.y1;
+			}
+		}
+		assertTrue("the legend goes on the line under the name", legendY > titleY);
+		float band = GraphPainter.headerOf(request, request.strips.get(0), 1f);
+		float top = GraphPainter.AXIS_DP;
+		assertTrue("the legend ends inside the band", legendY + 9f <= top + band + 0.01f);
+	}
+
+	@Test
+	public void anEstimateOutsideTheScaleIsDrawnAtTheEdgeOfThePlot()
+	{
+		List<TripSeries.Point> points = new ArrayList<TripSeries.Point>();
+		for (int i = 0; i < 20; i++)
+		{
+			// the readings stay low, and one estimate is far above them all
+			points.add(new TripSeries.Point(START + i * STEP, i == 10 ? 5.0 : 0.85,
+				i == 10));
+		}
+		GraphPainter.Request request = request(TripSeries.variable(
+			ThrottleSensorDifference.SYNTHETIC_PID, 0, "ΔTP", "V", points));
+
+		List<GraphPainter.Primitive> dots = new ArrayList<GraphPainter.Primitive>();
+		for (GraphPainter.Primitive shape : GraphPainter.paint(request))
+		{
+			if (shape.kind == GraphPainter.DOT)
+			{
+				dots.add(shape);
+			}
+		}
+		assertEquals(1, dots.size());
+		float top = GraphPainter.AXIS_DP;
+		float band = GraphPainter.headerOf(request, request.strips.get(0), 1f);
+		float drawTop = top + band + GraphPainter.MARK_DP;
+		assertEquals("the dot sits on the edge of the plot", drawTop, dots.get(0).y1, 0.01f);
+		assertTrue("and never in the band of words",
+			dots.get(0).y1 - dots.get(0).width >= top + band - 0.01f);
+	}
 }
