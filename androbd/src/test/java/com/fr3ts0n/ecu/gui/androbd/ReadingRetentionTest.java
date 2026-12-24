@@ -1,5 +1,6 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -39,6 +40,21 @@ public class ReadingRetentionTest
 		assertTrue(ReadingRetention.keepRaw(now - 1000L, cutoff, new long[0]));
 		assertFalse("nothing near a mark keeps an old reading",
 			ReadingRetention.keepRaw(cutoff - 1000L, cutoff, new long[0]));
+	}
+
+	@Test
+	public void theCleanupLimitIsAWholeMinute()
+	{
+		long now = START + 200L * DAY + 10_000L;
+		long cutoff = ReadingRetention.cutoffMs(now);
+		assertEquals("the limit is a whole minute", 0L,
+			cutoff % ReadingRetention.CUTOFF_STEP_MS);
+		assertEquals("two runs in the same minute use the same limit", cutoff,
+			ReadingRetention.cutoffMs(now + 20_000L));
+		assertTrue("a reading just after the limit is kept",
+			ReadingRetention.keepRaw(cutoff + 1L, cutoff, new long[0]));
+		assertFalse("a reading just before it is rolled up",
+			ReadingRetention.keepRaw(cutoff - 1L, cutoff, new long[0]));
 	}
 
 	@Test

@@ -27,6 +27,19 @@ public final class ReadingRetention
 	 * @param marks the times of the marks of that trip
 	 * @return true when the reading is close enough to a mark to be kept raw
 	 */
+	/** the cleanup limit is a whole minute, so the same readings fall on the same side */
+	public static final long CUTOFF_STEP_MS = 60L * 1000L;
+
+	/**
+	 * @param nowMs the moment the cleanup runs
+	 * @return the oldest reading which is still kept, aligned to a full minute so the
+	 *         same reading is not kept by one run and rolled up by the next
+	 */
+	public static long cutoffMs(long nowMs)
+	{
+		return (nowMs - YarisSchema.RAW_RETENTION_MS) / CUTOFF_STEP_MS * CUTOFF_STEP_MS;
+	}
+
 	public static boolean nearMark(long tsMs, long[] marks)
 	{
 		if (marks == null)

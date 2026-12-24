@@ -684,7 +684,9 @@ public class TripStore
 	 */
 	public synchronized void rollUpAndPrune()
 	{
-		long threshold = System.currentTimeMillis() - YarisSchema.RAW_RETENTION_MS;
+		// the limit is a whole minute, not the moment the cleanup happens to run:
+		// the same readings fall on the same side of it however often it runs
+		long threshold = ReadingRetention.cutoffMs(System.currentTimeMillis());
 		SQLiteDatabase database = db();
 		database.beginTransaction();
 		try
