@@ -1189,9 +1189,33 @@ public class ElmProt
 				// test case for issue AndrOBD/#60
 				handleTelegram("18DAF110064100BE3EB811".toCharArray());
 				setStatus(STAT.ECU_DETECTED);
-				
+
+				/* Yaris Monitor: which service this loop has already answered for,
+				   and whether the supported PIDs were reported for it */
+				int servedService = OBD_SVC_NONE;
+				boolean supportedReported = false;
+
 				while (runDemo)
 				{
+					if (service != servedService)
+					{
+						servedService = service;
+						supportedReported = false;
+					}
+					/* The app asks the car which PIDs it supports only when the service
+					   changes, and a service which is already 01 is not changed again.
+					   The demo therefore reports its own list every time it enters live
+					   data, and once when live data starts, so the list the app keeps is
+					   the list the demo can answer. */
+					if (service == OBD_SVC_DATA && !supportedReported)
+					{
+						supportedReported = true;
+						for (String answer : DemoSupportedPids.responses(OBD_SVC_DATA))
+						{
+							handleTelegram(answer.toCharArray());
+						}
+					}
+
 					switch (service)
 					{
 						// read any kinds of trouble codes
