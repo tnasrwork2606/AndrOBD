@@ -249,9 +249,11 @@ public final class GraphPainter
 			}
 		}
 
-		// the axis first: its numbers share the row above the strips, so the finger's
-		// time must be drawn after them or a tick label is written over it
-		paintAxis(shapes, request, plot, density);
+		// the axis shares the row above the strips with the finger's time: a label
+		// which the time would cover is not drawn at all, so no half word is left
+		// sticking out on either side of it
+		float[] timeBox = timeBoxOf(request, plot, density);
+		paintAxis(shapes, request, plot, density, timeBox);
 
 		// the moment the finger is on, and its time, exactly. A moment which is not
 		// in the window has no line and no time: it is not on this drawing
@@ -267,17 +269,14 @@ public final class GraphPainter
 			}
 			String time = GraphText.timeOfDay(request.touchMs);
 			float size = 11f * density;
-			float textWidth = GraphText.widthOf(time, size);
-			float textX = Math.max(plot.left, Math.min(plot.right - textWidth,
-				x + 4f * density));
 			// the time goes in the axis row above the strips, never in a strip's band
 			// of words: it used to be drawn inside the first strip and covered its name
-			shapes.add(Primitive.rect(textX - 2f * density, plot.axis - size - 3f * density,
-				textWidth + 4f * density, size + 3f * density, COLOR_BACKGROUND));
+			shapes.add(Primitive.rect(timeBox[0], timeBox[1], timeBox[2] - timeBox[0],
+				timeBox[3] - timeBox[1], COLOR_BACKGROUND));
 			// the time is written inside its own box, above the axis: the box is the
 			// place of the words, and the text used to be drawn below the axis instead
-			shapes.add(Primitive.text(textX, plot.axis - size - 1.5f * density, time,
-				COLOR_TOUCH, size));
+			shapes.add(Primitive.text(timeBox[0] + 2f * density,
+				plot.axis - size - 1.5f * density, time, COLOR_TOUCH, size));
 		}
 
 		return shapes;
@@ -611,8 +610,42 @@ public final class GraphPainter
 		}
 	}
 
+	/**
+	 * The box of the finger's time in the axis row: left, top, right, bottom, or
+	 * null when no time is drawn. The axis keeps its labels out of it.
+	 *
+	 * @param request what to draw
+	 * @param plot    the place of the readings
+	 * @param density the screen density
+	 * @return the box, or null
+	 */
+	private static float[] timeBoxOf(Request request, Plot plot, float density)
+	{
+		if (!request.hasTouch || request.touchMs < request.fromMs
+			|| request.touchMs > request.toMs)
+		{
+			return null;
+		}
+		float size = 11f * density;
+		String time = GraphText.timeOfDay(request.touchMs);
+		float textWidth = GraphText.widthOf(time, size);
+		float x = xOf(request.touchMs, request, plot);
+		// the whole box stays on the plot, so it never reaches into the scale column
+		float pad = 2f * density;
+		float textX = Math.max(plot.left + pad, Math.min(plot.right - textWidth - pad,
+			x + 4f * density));
+		return new float[]{textX - pad, plot.axis - size - 3f * density,
+			textX + textWidth + pad, plot.axis};
+	}
+
 	private static void paintAxis(List<Primitive> shapes, Request request, Plot plot,
 	                              float density)
+	{
+		paintAxis(shapes, request, plot, density, null);
+	}
+
+	private static void paintAxis(List<Primitive> shapes, Request request, Plot plot,
+	                              float density, float[] keepClear)
 	{
 		shapes.add(Primitive.line(plot.left, plot.axis, plot.right, plot.axis, COLOR_GRID,
 			density));
@@ -649,6 +682,15 @@ public final class GraphPainter
 			String label = GraphText.offsetOf(ts - origin);
 			float width = GraphText.widthOf(label, size);
 			if (x - width / 2f < plot.left || x + width / 2f > plot.right)
+			{
+				continue;
+			}
+			// the label goes only where the finger's time is not: a label half
+			// covered by it left its grey ends showing around the yellow digits
+			boolean covered = keepClear != null
+				&& x - width / 2f - 2f * density < keepClear[2]
+				&& x + width / 2f + 2f * density > keepClear[0];
+			if (covered)
 			{
 				continue;
 			}

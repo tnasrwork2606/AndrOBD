@@ -162,4 +162,68 @@ public class GraphTextPlacementTest
 			request.width - GraphPainter.SCALE_DP * DENSITY, plot[2], 0.01f);
 		assertEquals("down to the bottom of the drawing", request.height, plot[3], 0.01f);
 	}
+
+	@Test
+	public void theFingersTimeNeverCoversATickLabel()
+	{
+		// the four sizes he reads the graph at, with the finger at the start, in the
+		// middle and at the end of the trip
+		int[][] sizes = {{1080, 2340}, {2340, 1080}, {1024, 600}, {1280, 720}};
+		float[] densities = {2.75f, 2.75f, 1.5f, 1.5f};
+		for (int s = 0; s < sizes.length; s++)
+		{
+			for (int position = 0; position < 3; position++)
+			{
+				GraphPainter.Request request = request("السرعة", 60);
+				request.width = sizes[s][0];
+				request.height = sizes[s][1];
+				request.density = densities[s];
+				request.hasTouch = true;
+				request.touchMs = position == 0 ? request.fromMs + 1000L
+					: position == 1 ? (request.fromMs + request.toMs) / 2L
+					: request.toMs - 1000L;
+				List<GraphPainter.Primitive> shapes = GraphPainter.paint(request);
+				List<GraphPainter.Primitive> times =
+					of(shapes, GraphPainter.TEXT, GraphPainter.COLOR_TOUCH);
+				assertEquals("the time is drawn at " + sizes[s][0] + "x" + sizes[s][1],
+					1, times.size());
+				GraphPainter.Primitive time = times.get(0);
+				float axis = GraphPainter.AXIS_DP * densities[s];
+				// the box the time is written in: its right and left edges are what a
+				// tick label may not reach
+				GraphPainter.Primitive box = null;
+				for (GraphPainter.Primitive shape : of(shapes, GraphPainter.RECT,
+					GraphPainter.COLOR_BACKGROUND))
+				{
+					if (shape.y2 <= axis + 0.01f && shape.y1 <= time.y1
+						&& shape.x1 <= time.x1 && shape.x2 >= time.x1)
+					{
+						box = shape;
+					}
+				}
+				assertNotNull("the time has its box", box);
+				assertTrue("the box stays on the plot: " + box.x1 + ".." + box.x2,
+					box.x1 >= GraphPainter.PAD_DP * densities[s] - 0.01f
+						&& box.x2 <= sizes[s][0] - GraphPainter.SCALE_DP * densities[s]
+							+ 0.01f);
+				for (GraphPainter.Primitive shape : of(shapes, GraphPainter.TEXT,
+					GraphPainter.COLOR_DIM))
+				{
+					float labelTop = axis - 13f * densities[s];
+					if (Math.abs(shape.y1 - labelTop) > 0.5f)
+					{
+						continue;
+					}
+					float margin = 2f * densities[s];
+					boolean overlapsX = shape.x1 < box.x2 + margin
+						&& shape.x1 + GraphText.widthOf(shape.text, shape.size)
+							> box.x1 - margin;
+					assertTrue("the tick label " + shape.text + " is not drawn where the"
+							+ " finger's time is (" + sizes[s][0] + "x" + sizes[s][1]
+							+ ", finger " + position + ")",
+						!overlapsX);
+				}
+			}
+		}
+	}
 }
