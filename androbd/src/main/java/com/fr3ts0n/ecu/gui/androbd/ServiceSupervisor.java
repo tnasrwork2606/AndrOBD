@@ -47,17 +47,17 @@ public final class ServiceSupervisor
 	 * Forget the adapter setup, for a disconnect or a new connection. The status
 	 * of the protocol is momentary, so the setup is remembered until here.
 	 */
-	public void resetAdapter()
+	public void resetAdapter(long now)
 	{
 		adapterSetUp = false;
 		adapterSetUpAtMs = 0L;
-		// a live answer from the connection before this one is no proof that the
-		// adapter is set up now: the setup which is starting has to finish first
-		awaitingSetup = true;
+		// a live answer from before this moment is no proof that the adapter is set
+		// up now: the setup which starts here has to finish first
+		resetAtMs = now;
 	}
 
-	/** true from an adapter reset until a setup has finished again */
-	private volatile boolean awaitingSetup;
+	/** when the adapter was last set up again, so an older live answer cannot count */
+	private volatile long resetAtMs;
 
 	/**
 	 * The protocol reported that the setup finished and the ECU was found. It is
@@ -66,7 +66,6 @@ public final class ServiceSupervisor
 	 */
 	public void noteAdapterSetUp()
 	{
-		awaitingSetup = false;
 		adapterSetUp = true;
 	}
 
@@ -107,7 +106,7 @@ public final class ServiceSupervisor
 	 * @return what to do now
 	 */
 	public Step update(int currentService, boolean queueEmpty, boolean answerComplete,
-	                   boolean adapterReady, boolean liveDataSeen, boolean linkUp,
+	                   boolean adapterReady, long lastLiveAnswerMs, boolean linkUp,
 	                   boolean tripOpen, long now)
 	{
 		if (!linkUp)
@@ -116,7 +115,7 @@ public final class ServiceSupervisor
 			adapterSetUp = false;
 			adapterSetUpAtMs = 0L;
 		}
-		else if (adapterReady || (liveDataSeen && !awaitingSetup))
+		else if (adapterReady || lastLiveAnswerMs > resetAtMs)
 		{
 			// the status event, the momentary status, or a live answer: any of them
 			// proves the adapter is set up and reading. The moment is kept, because
@@ -127,11 +126,6 @@ public final class ServiceSupervisor
 				adapterSetUpAtMs = now;
 			}
 			adapterSetUp = true;
-			if (adapterReady)
-			{
-				// a setup which finished is what the reset was waiting for
-				awaitingSetup = false;
-			}
 		}
 		if (currentService != service)
 		{

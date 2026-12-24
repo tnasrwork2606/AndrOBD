@@ -454,7 +454,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		demoMode = false;
 		connectedSinceMs = -1L;
 		// a new connection sets the adapter up again
-		supervisor.resetAdapter();
+		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
 		setupRestart.reset();
 		lastRequest = new Intent(intent);
@@ -541,7 +541,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		demoMode = true;
 		demoPidsLoaded = false;
 		// demo data is played by the protocol itself, so the setup is done here
-		supervisor.resetAdapter();
+		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
 		setupRestart.reset();
 		// nothing of the previous link may be reused by a later reconnect
@@ -625,7 +625,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private void stopConnection()
 	{
 		// the adapter setup belongs to the connection which just ended
-		supervisor.resetAdapter();
+		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
 		setupRestart.reset();
 		if (comm != null)
@@ -848,7 +848,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			Log.i(TAG, "the adapter is not set up " + (SetupRestart.GIVE_UP_MS / 1000)
 				+ " s after the connection, setting it up again");
 			setupRestart.onRestart(now);
-			supervisor.resetAdapter();
+			supervisor.resetAdapter(System.currentTimeMillis());
 			protocolQuery.reset();
 			connectedSinceMs = now;
 			CommService.elm.reset();
@@ -867,7 +867,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 		ServiceSupervisor.Step step = supervisor.update(service,
 			!ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			adapterReady, ObdProt.isLiveDataSeen(), linkUp, recorder.isRecording(), now);
+			adapterReady, ObdProt.getLastLiveAnswerMs(), linkUp, recorder.isRecording(), now);
 
 		// a different service is a pause, not the end of the trip
 		recorder.setPaused(step.pause, now);
@@ -939,7 +939,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 					+ now + ", last answer " + ObdProt.getLastLiveAnswerMs());
 				// the setup which starts now is not finished: the answers from before
 				// it must not let the live data start in the middle of it
-				supervisor.resetAdapter();
+				supervisor.resetAdapter(System.currentTimeMillis());
 				protocolQuery.reset();
 				CommService.elm.reset();
 				break;

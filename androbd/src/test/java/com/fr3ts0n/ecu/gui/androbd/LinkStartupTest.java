@@ -99,7 +99,7 @@ public class LinkStartupTest
 				|| prot.getStatus() == ElmProt.STAT.ECU_DETECTED;
 			ServiceSupervisor.Step step = supervisor.update(prot.getService(),
 				!ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-				adapterReady, ObdProt.isLiveDataSeen(),
+				adapterReady, ObdProt.getLastLiveAnswerMs(),
 				true, true, now);
 			assertFalse("the trip is never held back by the setup",
 				step.pause && !step.startLiveData);

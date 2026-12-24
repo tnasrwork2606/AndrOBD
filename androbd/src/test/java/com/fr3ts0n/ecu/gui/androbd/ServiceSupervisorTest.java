@@ -28,7 +28,7 @@ public class ServiceSupervisorTest
 	private ServiceSupervisor.Step step(int service, boolean queueEmpty, boolean answerComplete,
 	                                    boolean adapterReady, boolean linkUp, boolean tripOpen)
 	{
-		return supervisor.update(service, queueEmpty, answerComplete, adapterReady, false,
+		return supervisor.update(service, queueEmpty, answerComplete, adapterReady, 0L,
 			linkUp, tripOpen, now);
 	}
 
@@ -181,7 +181,7 @@ public class ServiceSupervisorTest
 	{
 		step(LiveDataPolicy.SERVICE_DATA, true, true, true, true, true);
 		now += 1000L;
-		supervisor.resetAdapter();
+		supervisor.resetAdapter(now);
 		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_NONE, true, true, false, true, true);
 		assertFalse(step.startLiveData);
 	}
@@ -200,12 +200,12 @@ public class ServiceSupervisorTest
 	{
 		// the screen started live data before the first tick and answers arrived
 		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_DATA, true, true,
-			false, true, true, true, now);
+			false, 1L, true, true, now);
 		assertFalse(step.startLiveData);
 
 		// the codes are read: the setup must still be known
 		now += 1000L;
-		step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, true, true, false, false,
+		step = supervisor.update(LiveDataPolicy.SERVICE_READ_CODES, true, true, false, 0L,
 			true, true, now);
 		assertTrue("live data comes back", step.startLiveData);
 	}

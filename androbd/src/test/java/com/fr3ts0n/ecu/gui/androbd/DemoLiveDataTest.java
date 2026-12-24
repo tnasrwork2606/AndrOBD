@@ -128,7 +128,7 @@ public class DemoLiveDataTest
 		supervisor.setServiceLimitMs(DEMO_SERVICE_LIMIT_MS);
 		ServiceSupervisor.Step step = supervisor.update(prot.getService(),
 			!ObdProt.isBusy(), ObdProt.isAnswerComplete(), true,
-			ObdProt.isLiveDataSeen(), true, logic.isRecording(), now);
+			ObdProt.getLastLiveAnswerMs(), true, logic.isRecording(), now);
 		logic.setPaused(step.pause, now);
 		if (step.startLiveData)
 		{

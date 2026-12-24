@@ -63,7 +63,7 @@ public class FaultCodeReadTest
 	private ServiceSupervisor.Step step(boolean tripOpen)
 	{
 		return supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			prot.getStatus() == ElmProt.STAT.ECU_DETECTED, ObdProt.isLiveDataSeen(), true,
+			prot.getStatus() == ElmProt.STAT.ECU_DETECTED, ObdProt.getLastLiveAnswerMs(), true,
 			tripOpen, now);
 	}
 

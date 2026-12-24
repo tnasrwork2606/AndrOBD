@@ -119,7 +119,7 @@ public class LiveDataPathTest
 	private ServiceSupervisor.Step step(boolean tripOpen)
 	{
 		return supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			prot.getStatus() == ElmProt.STAT.ECU_DETECTED, ObdProt.isLiveDataSeen(), true,
+			prot.getStatus() == ElmProt.STAT.ECU_DETECTED, ObdProt.getLastLiveAnswerMs(), true,
 			tripOpen, now);
 	}
 
@@ -320,12 +320,12 @@ public class LiveDataPathTest
 		// and the message must still be able to appear
 		ServiceSupervisor supervisor = new ServiceSupervisor();
 		ServiceSupervisor.Step step = supervisor.update(ObdProt.OBD_SVC_DATA, true, true,
-			true, false, true, true, 1_000_000L);
+			true, 0L, true, true, 1_000_000L);
 		assertTrue("the setup is remembered", supervisor.isAdapterSetUp());
 		assertEquals("with its moment", 1_000_000L, supervisor.adapterSetUpAtMs());
 
 		// the next ticks no longer say the adapter is ready, as the status has moved on
-		step = supervisor.update(ObdProt.OBD_SVC_DATA, true, true, false, false, true, true,
+		step = supervisor.update(ObdProt.OBD_SVC_DATA, true, true, false, 0L, true, true,
 			1_006_000L);
 		assertTrue("and it stays remembered", supervisor.isAdapterSetUp());
 		assertEquals("with the same moment", 1_000_000L, supervisor.adapterSetUpAtMs());
@@ -334,7 +334,7 @@ public class LiveDataPathTest
 				ObdProt.OBD_SVC_DATA, 0L, supervisor.adapterSetUpAtMs(), 1_006_000L));
 
 		// a lost link forgets it: the next connection sets up again
-		supervisor.update(ObdProt.OBD_SVC_DATA, true, true, false, false, false, true,
+		supervisor.update(ObdProt.OBD_SVC_DATA, true, true, false, 0L, false, true,
 			1_007_000L);
 		assertFalse("a lost link forgets the setup", supervisor.isAdapterSetUp());
 		assertEquals("and its moment", 0L, supervisor.adapterSetUpAtMs());
@@ -427,16 +427,16 @@ public class LiveDataPathTest
 		// the link drops and the next connection resets the protocol
 		now += 1000L;
 		prot.reset();
-		supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, false, false, true, now);
+		supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, 0L, false, true, now);
 
 		// it is back but the adapter is still setting itself up
 		now += 1000L;
-		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, false, true, true, now);
+		ServiceSupervisor.Step step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, false, 0L, true, true, now);
 		assertFalse("no live data before the setup", step.startLiveData);
 
 		// the setup finished and found the ECU
 		now += 1000L;
-		step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, true, false, true, true, now);
+		step = supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, true, 0L, true, true, now);
 		assertTrue("then it comes back", step.startLiveData);
 	}
 

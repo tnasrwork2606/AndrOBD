@@ -952,8 +952,13 @@ public class ElmProt
 		log.fine(this.toString() + " TX:'" + String.valueOf(buffer) + "'");
 		lastCommand = buffer;
 		// this command has no answer yet: the flag of the one before it must not
-		// let a prompt of its own open the gate for this one
-		answerMatched = false;
+		// let a prompt of its own open the gate for this one. The demo plays its
+		// answers from its own thread and is not an adapter on the line, so it
+		// keeps the flag it always had.
+		if (!runDemo)
+		{
+			answerMatched = false;
+		}
 		// the connection this command belongs to, so that its answer is not taken
 		// by the connection which follows this one
 		commandSession = ObdProt.currentSession();
@@ -1402,14 +1407,14 @@ public class ElmProt
 			
 			// handle data response
 			default:
-				if (commandSession != ObdProt.currentSession())
+				if (!runDemo && commandSession != ObdProt.currentSession())
 				{
 					// the connection the request went out in has ended while this
 					// answer was on its way: it belongs to no request of this one
 					log.info("answer of an earlier connection ignored: '" + bufferStr + "'");
 					return result;
 				}
-				if (lastCommand != null && new String(lastCommand).trim()
+				if (!runDemo && lastCommand != null && new String(lastCommand).trim()
 					.toUpperCase(java.util.Locale.US).startsWith(CMD.CMD_HEADER))
 				{
 					// the adapter's own answer, whatever it says: it is not a reading,

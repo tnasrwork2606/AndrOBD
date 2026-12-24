@@ -64,7 +64,7 @@ public class ServiceSwitchTest
 	{
 		now += 1000L;
 		supervisor.update(prot.getService(), !ObdProt.isBusy(), ObdProt.isAnswerComplete(),
-			true, ObdProt.isLiveDataSeen(), true, true, now);
+			true, ObdProt.getLastLiveAnswerMs(), true, true, now);
 	}
 
 	/** a live request on the line, unanswered, at the moment the switch happens */

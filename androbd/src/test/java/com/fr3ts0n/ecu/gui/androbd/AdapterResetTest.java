@@ -26,25 +26,25 @@ public class AdapterResetTest
 	}
 
 	/** a supervisor input with the live answer of the connection before the reset */
-	private ServiceSupervisor.Step step(boolean adapterReady, boolean liveDataSeen, long now)
+	private ServiceSupervisor.Step step(boolean adapterReady, long lastLiveAnswerMs, long now)
 	{
 		// nothing is reading, so the step says directly whether live data may start
 		return supervisor.update(LiveDataPolicy.SERVICE_NONE, true, true, adapterReady,
-			liveDataSeen, true, true, now);
+			lastLiveAnswerMs, true, true, now);
 	}
 
 	@Test
 	public void liveDataDoesNotStartDuringTheNewSetup()
 	{
 		// a connection which was reading, then the adapter is set up again
-		step(true, true, 1000L);
+		step(true, 1000L, 1000L);
 		assertTrue("the first connection is set up", supervisor.isAdapterSetUp());
 
-		supervisor.resetAdapter();
+		supervisor.resetAdapter(1500L);
 		assertFalse("the reset forgets the setup", supervisor.isAdapterSetUp());
 
 		// the live answers of the connection before the reset are still remembered
-		ServiceSupervisor.Step duringSetup = step(false, true, 2000L);
+		ServiceSupervisor.Step duringSetup = step(false, 1000L, 2000L);
 		assertFalse("the old live answer does not start live data again",
 			duringSetup.startLiveData);
 		assertFalse("and the setup does not count as finished", supervisor.isAdapterSetUp());
@@ -55,11 +55,11 @@ public class AdapterResetTest
 	@Test
 	public void theNewSetupStartsLiveDataAgain()
 	{
-		step(true, true, 1000L);
-		supervisor.resetAdapter();
-		step(false, true, 2000L);
+		step(true, 1000L, 1000L);
+		supervisor.resetAdapter(1500L);
+		step(false, 1000L, 2000L);
 		// the new setup finishes and the ECU is found
-		ServiceSupervisor.Step afterSetup = step(true, false, 3000L);
+		ServiceSupervisor.Step afterSetup = step(true, 0L, 3000L);
 		assertTrue("the finished setup counts", supervisor.isAdapterSetUp());
 		assertTrue("and live data starts", afterSetup.startLiveData);
 		assertTrue("the moment is the new one", supervisor.adapterSetUpAtMs() == 3000L);
@@ -69,11 +69,11 @@ public class AdapterResetTest
 	@Test
 	public void aFinishedSetupIsTheOneTheResetWaitedFor()
 	{
-		step(true, true, 1000L);
-		supervisor.resetAdapter();
+		step(true, 1000L, 1000L);
+		supervisor.resetAdapter(1500L);
 		supervisor.noteAdapterSetUp();
 		assertTrue("the event says the setup finished", supervisor.isAdapterSetUp());
-		ServiceSupervisor.Step after = step(false, true, 2000L);
+		ServiceSupervisor.Step after = step(false, 1000L, 2000L);
 		assertTrue("and live data may start", after.startLiveData);
 	}
 }
