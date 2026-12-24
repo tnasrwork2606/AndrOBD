@@ -48,6 +48,9 @@ public final class GraphPainter
 	 * height of the words themselves, their descent, and the room the marks need
 	 */
 	public static final float HEADER_DP = 20f;
+	/** where the name of a strip starts, from the top of its band, in dp */
+	public static final float NAME_DP = 7f;
+
 	/** the line below the name which carries the legend of the estimated dots, in dp */
 	public static final float LEGEND_DP = 14f;
 	/**
@@ -328,8 +331,8 @@ public final class GraphPainter
 		String label = labelOf(strip);
 		// the baseline sits one line height below the top of the strip, so the whole
 		// word is inside the band instead of reaching up into the axis row
-		shapes.add(Primitive.text(plot.left + 2f * density, top + 7f * density, label,
-			COLOR_TEXT, 10f * density));
+		shapes.add(Primitive.text(plot.left + 2f * density, top + NAME_DP * density,
+			label, COLOR_TEXT, 10f * density));
 
 		TripSeries.Variable variable = strip.variable;
 		if (variable == null || variable.points.isEmpty())
@@ -347,7 +350,7 @@ public final class GraphPainter
 			// the second line stays inside the band its own height reserves: it used to
 			// be placed 9 dp below the first line's row and reach into the curve's plot
 			float y = secondLine ? top + HEADER_DP * density + 1f * density
-				: top + 10f * density;
+				: top + NAME_DP * density;
 			shapes.add(Primitive.text(Math.max(plot.left + 2f * density,
 				plot.right - width - 2f * density), y, request.estimatedText, COLOR_DIM,
 				size));
