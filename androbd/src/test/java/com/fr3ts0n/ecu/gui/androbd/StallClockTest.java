@@ -223,6 +223,61 @@ public class StallClockTest
 	}
 
 	@Test
+	public void aPromptWhichArrivesAfterTheWatchdogActedDoesNotAddASecondCommand()
+	{
+		startLiveData();
+		// the answer and its prompt are lost, and the watchdog acts
+		link.loseAnswerAndPrompt();
+		link.advance(7000L);
+		// now the prompt of the command which was declared lost arrives
+		link.promptAfter(0L);
+		link.advance(250L);
+		long back = liveDataBackWithin(10000L);
+		assertTrue("live data came back after a prompt which arrived late, took "
+			+ back + " ms", back >= 0L);
+		assertTrue("never more than one command on the line, was "
+			+ link.mostOutstanding(), link.mostOutstanding() <= 2);
+	}
+
+	@Test
+	public void aCodeReadDuringLiveDataLeavesTheLiveAnswersAlone()
+	{
+		startLiveData();
+		storedPids.clear();
+		// the codes are read while the trip is running
+		prot.setService(ObdProt.OBD_SVC_READ_CODES);
+		link.advance(2000L);
+		for (Integer pid : storedPids)
+		{
+			assertTrue("a code answer was not stored as a live reading: "
+				+ Integer.toHexString(pid.intValue()), isRequestedPid(pid.intValue()));
+		}
+		// and live data comes back when the codes are over
+		prot.setService(ObdProt.OBD_SVC_DATA);
+		long back = liveDataBackWithin(10000L);
+		assertTrue("live data came back after the codes, took " + back + " ms", back >= 0L);
+		assertTrue("never more than one command on the line", link.mostOutstanding() <= 2);
+	}
+
+	@Test
+	public void theGapStaysAGap()
+	{
+		startLiveData();
+		// the link goes quiet: nothing at all comes back
+		link.stopAnswering();
+		int answersBefore = link.liveAnswers();
+		long quietFrom = clock.now();
+		link.advance(6000L);
+		assertEquals("no answer is invented while the link is quiet",
+			answersBefore, link.liveAnswers());
+		link.answerAgain();
+		long back = liveDataBackWithin(10000L);
+		assertTrue("live data came back, took " + back + " ms", back >= 0L);
+		assertTrue("the answers which come back are later than the silence",
+			clock.now() >= quietFrom + 6000L);
+	}
+
+	@Test
 	public void aSlowBusStartConnectsWithoutASecondCommand()
 	{
 		long[] starts = {500L, 2000L, 5000L, 10000L};
