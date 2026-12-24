@@ -1145,6 +1145,10 @@ public class ObdProt extends ProtoHeader
         lastLiveAnswerMs = 0L;
         lastRxMs = 0L;
         answerArrived = false;
+        // the answer of the connection before this one is not this connection's
+        // answer: a NO DATA left there made the first prompt of a new setup look
+        // like a car that is not answering, and the setup then waited for ever
+        lastRxMsg = "";
         // a demo answer is not proof that a car was set up: the next connection has
         // to see its own live data before it may start reading
         liveDataSeen = false;
