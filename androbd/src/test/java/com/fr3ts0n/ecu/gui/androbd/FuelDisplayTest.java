@@ -95,6 +95,16 @@ public class FuelDisplayTest
 	}
 
 	@Test
+	public void aFuelCutWithNothingFreshIsMissing()
+	{
+		FuelDisplay.Meter meter = meter();
+		// a connection that dropped during a cut must not keep showing 0.0
+		assertTrue(Double.isNaN(meter.current(START, true).value));
+		feed(meter, START, 9.0, 60.0);
+		assertTrue(Double.isNaN(meter.current(START + 10000L, true).value));
+	}
+
+	@Test
 	public void withNoReadingAtAllTheValueIsMissing()
 	{
 		FuelDisplay.Meter meter = meter();

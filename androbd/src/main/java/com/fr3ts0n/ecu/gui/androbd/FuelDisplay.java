@@ -106,13 +106,15 @@ public final class FuelDisplay
 			double meanSpeed = mean(speeds);
 			boolean standing = Double.isNaN(meanSpeed) || meanSpeed < STATIONARY_KMH;
 			String unit = standing ? UNIT_PER_HOUR : UNIT_PER_100KM;
-			if (fuelCut)
-			{
-				return new Reading(0.0, unit, standing);
-			}
+			// with nothing fresh there is nothing to say, not even a cut: a
+			// connection that dropped during a cut must not keep showing 0.0
 			if (count == 0)
 			{
 				return new Reading(Double.NaN, unit, standing);
+			}
+			if (fuelCut)
+			{
+				return new Reading(0.0, unit, standing);
 			}
 			double meanLitres = mean(litres);
 			if (Double.isNaN(meanLitres))

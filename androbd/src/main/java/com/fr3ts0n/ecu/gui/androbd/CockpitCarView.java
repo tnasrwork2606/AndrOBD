@@ -129,7 +129,8 @@ public final class CockpitCarView extends CockpitViewBase
 	@Override
 	protected void buildLayout(float w, float h)
 	{
-		geometry = CockpitGeometry.car(w, h, labels, textMeasure);
+		geometry = CockpitGeometry.car(w, h, labels, textMeasure,
+			getResources().getDisplayMetrics().density);
 		float r = geometry.dialRadius;
 		speedFace = new RadialGradient(geometry.speedCx, geometry.speedCy, r,
 			FACE_MIDDLE, FACE_EDGE, Shader.TileMode.CLAMP);
@@ -198,19 +199,32 @@ public final class CockpitCarView extends CockpitViewBase
 			changed = true;
 		}
 
-		// the consumption is the current burn, smoothed, not the trip average
-		fuelMeter.add(now, Double.isNaN(maf) ? Double.NaN : FuelCalc.litresPerHour(maf), speed);
-		FuelDisplay.Reading reading = fuelMeter.current(now, trip.fuelCut);
-		if (consumptionText.set(reading.value, 1))
+		// the consumption is the current burn, smoothed, not the trip average;
+		// with no connection nothing is known, so it is missing at once
+		if (disconnected)
 		{
-			consumptionCell = consumptionText.text;
-			changed = true;
+			fuelMeter.reset();
+			if (consumptionText.set(Double.NaN, 1))
+			{
+				consumptionCell = consumptionText.text;
+				changed = true;
+			}
 		}
-		String label = reading.perHour ? labels.perHour : labels.per100km;
-		if (!label.equals(consumptionLabel))
+		else
 		{
-			consumptionLabel = label;
-			changed = true;
+			fuelMeter.add(now, Double.isNaN(maf) ? Double.NaN : FuelCalc.litresPerHour(maf), speed);
+			FuelDisplay.Reading reading = fuelMeter.current(now, trip.fuelCut);
+			if (consumptionText.set(reading.value, 1))
+			{
+				consumptionCell = consumptionText.text;
+				changed = true;
+			}
+			String label = reading.perHour ? labels.perHour : labels.per100km;
+			if (!label.equals(consumptionLabel))
+			{
+				consumptionLabel = label;
+				changed = true;
+			}
 		}
 
 		// a new reading moves the needle; the move never lasts longer than a

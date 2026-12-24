@@ -123,7 +123,8 @@ public final class CockpitAircraftView extends CockpitViewBase
 	@Override
 	protected void buildLayout(float w, float h)
 	{
-		geometry = CockpitGeometry.aircraft(w, h, labels, textMeasure);
+		geometry = CockpitGeometry.aircraft(w, h, labels, textMeasure,
+			getResources().getDisplayMetrics().density);
 		speedLabels.geometry = -1f;
 		rpmLabels.geometry = -1f;
 	}
@@ -180,18 +181,31 @@ public final class CockpitAircraftView extends CockpitViewBase
 			fuelCell = withUnit(fuelText.text, labels.litre);
 			changed = true;
 		}
-		fuelMeter.add(now, Double.isNaN(maf) ? Double.NaN : FuelCalc.litresPerHour(maf), speedNow);
-		FuelDisplay.Reading reading = fuelMeter.current(now, trip.fuelCut);
-		if (consumptionText.set(reading.value, 1))
+		if (disconnected)
 		{
-			consumptionCell = consumptionText.text;
-			changed = true;
+			fuelMeter.reset();
+			if (consumptionText.set(Double.NaN, 1))
+			{
+				consumptionCell = consumptionText.text;
+				changed = true;
+			}
 		}
-		String label = reading.perHour ? labels.perHour : labels.per100km;
-		if (!label.equals(consumptionLabel))
+		else
 		{
-			consumptionLabel = label;
-			changed = true;
+			fuelMeter.add(now, Double.isNaN(maf) ? Double.NaN : FuelCalc.litresPerHour(maf),
+				speedNow);
+			FuelDisplay.Reading reading = fuelMeter.current(now, trip.fuelCut);
+			if (consumptionText.set(reading.value, 1))
+			{
+				consumptionCell = consumptionText.text;
+				changed = true;
+			}
+			String label = reading.perHour ? labels.perHour : labels.per100km;
+			if (!label.equals(consumptionLabel))
+			{
+				consumptionLabel = label;
+				changed = true;
+			}
 		}
 		// a first measurement also has to put the tape numbers in place
 		if (geometry != null && speedLabels.geometry != geometry.speedPixelsPerLabel)

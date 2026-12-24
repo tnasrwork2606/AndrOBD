@@ -55,8 +55,8 @@ public class CockpitGeometryTest
 	{
 		CockpitLabels labels = labels();
 		CockpitGeometry geometry = page == CockpitGeometry.PAGE_CAR
-			? CockpitGeometry.car(w, h, labels, MEASURE)
-			: CockpitGeometry.aircraft(w, h, labels, MEASURE);
+			? CockpitGeometry.car(w, h, labels, MEASURE, 1.0f)
+			: CockpitGeometry.aircraft(w, h, labels, MEASURE, 1.0f);
 		List<String> problems = geometry.problems(labels, MEASURE);
 		assertEquals((int) w + "x" + (int) h + " page " + page + ": " + problems,
 			0, problems.size());
@@ -94,7 +94,7 @@ public class CockpitGeometryTest
 	public void theSizesFollowTheDialRadiusAndTheHeight()
 	{
 		CockpitLabels labels = labels();
-		CockpitGeometry car = CockpitGeometry.car(1024f, 600f, labels, MEASURE);
+		CockpitGeometry car = CockpitGeometry.car(1024f, 600f, labels, MEASURE, 1.0f);
 		assertEquals(car.dialRadius * 0.46f, car.speedValueSize, 0.01f);
 		assertEquals(car.dialRadius * 0.31f, car.rpmValueSize, 0.01f);
 		assertEquals(car.dialRadius * 0.09f, car.dialUnitSize, 0.01f);
@@ -104,7 +104,7 @@ public class CockpitGeometryTest
 		// the dial is limited by the height and by the width
 		assertTrue(car.dialRadius <= 600f * 0.36f + 0.01f);
 		assertTrue(car.speedCx + car.dialRadius < car.barX - car.barWidth);
-		CockpitGeometry aircraft = CockpitGeometry.aircraft(1024f, 600f, labels, MEASURE);
+		CockpitGeometry aircraft = CockpitGeometry.aircraft(1024f, 600f, labels, MEASURE, 1.0f);
 		// the tape values follow the height but never outgrow their box
 		// the tape values follow the height and are shrunk only if they would not fit
 		assertTrue(aircraft.speedTapeValueSize <= 600f * 0.17f + 0.5f);
@@ -119,7 +119,7 @@ public class CockpitGeometryTest
 	public void theTwoArcGaugesKeepAClearSpaceBetweenThem()
 	{
 		CockpitLabels labels = labels();
-		CockpitGeometry aircraft = CockpitGeometry.aircraft(1024f, 600f, labels, MEASURE);
+		CockpitGeometry aircraft = CockpitGeometry.aircraft(1024f, 600f, labels, MEASURE, 1.0f);
 		float gap = (aircraft.gaugeRightCx - aircraft.gaugeRadius)
 			- (aircraft.gaugeLeftCx + aircraft.gaugeRadius);
 		assertTrue("gap " + gap, gap > aircraft.gaugeRadius * 0.25f);
@@ -129,7 +129,7 @@ public class CockpitGeometryTest
 	public void pageCHasFiveCellsInTwoRowsInPortrait()
 	{
 		CockpitLabels labels = labels();
-		CockpitGeometry car = CockpitGeometry.car(1080f, 2340f, labels, MEASURE);
+		CockpitGeometry car = CockpitGeometry.car(1080f, 2340f, labels, MEASURE, 2.75f);
 		assertEquals(5, car.cellCount);
 		// three in the first row, two in the second
 		assertEquals(car.cellValueY[0], car.cellValueY[1], 0.01f);
@@ -139,10 +139,35 @@ public class CockpitGeometryTest
 	}
 
 	@Test
+	public void theMenuButtonIsAtLeast48dpAndClearOfEveryLabel()
+	{
+		// the sizes a cockpit screen really has
+		float[][] screens = {{1024f, 600f, 1.0f}, {1024f, 600f, 1.5f}, {1280f, 720f, 1.5f},
+			{1536f, 900f, 1.5f}, {1080f, 2340f, 2.75f}};
+		for (float[] screen : screens)
+		{
+			float w = screen[0];
+			float h = screen[1];
+			float density = screen[2];
+			CockpitLabels labels = labels();
+			CockpitGeometry car = CockpitGeometry.car(w, h, labels, MEASURE, density);
+			CockpitGeometry aircraft = CockpitGeometry.aircraft(w, h, labels, MEASURE, density);
+			assertTrue("car button at " + w + "x" + h + " density " + density,
+				car.menuRadius * 2f >= 48f * density - 0.5f);
+			assertTrue("aircraft button at " + w + "x" + h + " density " + density,
+				aircraft.menuRadius * 2f >= 48f * density - 0.5f);
+			assertEquals((int) w + "x" + (int) h + " C: " + car.problems(labels, MEASURE),
+				0, car.problems(labels, MEASURE).size());
+			assertEquals((int) w + "x" + (int) h + " D: " + aircraft.problems(labels, MEASURE),
+				0, aircraft.problems(labels, MEASURE).size());
+		}
+	}
+
+	@Test
 	public void pageDHasOneRowOfThreeInPortrait()
 	{
 		CockpitLabels labels = labels();
-		CockpitGeometry aircraft = CockpitGeometry.aircraft(1080f, 2340f, labels, MEASURE);
+		CockpitGeometry aircraft = CockpitGeometry.aircraft(1080f, 2340f, labels, MEASURE, 2.75f);
 		assertEquals(3, aircraft.cellCount);
 		assertTrue(aircraft.recordingY > aircraft.cellValueY[0]);
 	}

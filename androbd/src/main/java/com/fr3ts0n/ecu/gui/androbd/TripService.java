@@ -799,14 +799,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	/**
 	 * Below nine answers per second the adapter is on a slow protocol: the medium
-	 * group drops to twenty seconds and the slow group to thirty. Speed, RPM, MAF,
+	 * group drops to five seconds and the slow group to thirty. Speed, RPM, MAF,
 	 * TP and TP_B stay in the fast group and are never removed.
 	 * <p>
-	 * The medium group used to drop to five seconds, which at three answers per
-	 * second left the fast readings more than three seconds apart and made them
-	 * blink to "--" on the cockpit pages. Twenty seconds keeps the fast readings
-	 * inside their own limit at that rate; the readings the pages always show are
-	 * held at ten seconds by the planner, so nothing a page shows is left behind.
+	 * Speed, rpm, air flow and both throttle sensors stay in the fast group and
+	 * are never removed. A fast reading that has waited 2.5 seconds is served
+	 * before anything else, and the readings the pages always show are held at
+	 * ten seconds by the planner, so nothing a page shows is left behind even at
+	 * three answers per second.
 	 */
 	private void applyPollMode(long now)
 	{
@@ -821,7 +821,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		boolean slow = slowModePolicy.update(recorder.getMeter().perSecond(now));
 		if (slow)
 		{
-			PollPlanner.setGroupPeriods(0L, 20000L, 30000L);
+			PollPlanner.setGroupPeriods(0L, 5000L, 30000L);
 		}
 		else
 		{

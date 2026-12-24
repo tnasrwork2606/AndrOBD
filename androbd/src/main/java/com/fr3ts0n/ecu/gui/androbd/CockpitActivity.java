@@ -81,6 +81,17 @@ public class CockpitActivity extends Activity
 			}
 		});
 
+		findViewById(android.R.id.content).addOnLayoutChangeListener(
+			new View.OnLayoutChangeListener()
+			{
+				@Override
+				public void onLayoutChange(View view, int left, int top, int right, int bottom,
+				                           int oldLeft, int oldTop, int oldRight, int oldBottom)
+				{
+					placeMenuButton();
+				}
+			});
+
 		ImageButton menu = (ImageButton) findViewById(R.id.cockpit_menu);
 		menu.setOnClickListener(new View.OnClickListener()
 		{
@@ -134,16 +145,25 @@ public class CockpitActivity extends Activity
 		prefs.edit().putInt(PREF_PAGE, page).apply();
 	}
 
-	/** the menu button sits under the throttle bar on page C and at the bottom left on page D */
+	/**
+	 * The menu button is placed by the page layout, so it always sits in the
+	 * space the page leaves free and never on a label, at 48dp across at least.
+	 */
 	private void placeMenuButton()
 	{
 		ImageButton menu = (ImageButton) findViewById(R.id.cockpit_menu);
+		CockpitGeometry layout = (page == PAGE_CAR) ? carView.geometry() : aircraftView.geometry();
+		if (layout == null)
+		{
+			return;
+		}
 		FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) menu.getLayoutParams();
-		int edge = Math.round(dp(12f));
-		boolean aircraft = page == PAGE_AIRCRAFT;
-		params.gravity = aircraft ? (Gravity.BOTTOM | Gravity.LEFT)
-			: (Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-		params.setMargins(edge, edge, edge, aircraft ? edge : Math.round(dp(84f)));
+		int size = Math.round(layout.menuRadius * 2f);
+		params.width = size;
+		params.height = size;
+		params.gravity = Gravity.TOP | Gravity.LEFT;
+		params.setMargins(Math.round(layout.menuCx - layout.menuRadius),
+			Math.round(layout.menuCy - layout.menuRadius), 0, 0);
 		menu.setLayoutParams(params);
 	}
 

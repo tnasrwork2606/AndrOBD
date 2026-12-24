@@ -121,6 +121,11 @@ public final class CockpitGeometry
 	public float cellValueSize;
 	public float cellLabelSize;
 
+	// the menu button
+	public float menuCx;
+	public float menuCy;
+	public float menuRadius;
+
 	// the recording mark
 	public int recordingStyle;
 	public float recordingX;
@@ -129,6 +134,7 @@ public final class CockpitGeometry
 	public float recordingTextSize;
 
 	private TextMeasure measure;
+	private float density = 1f;
 
 	private CockpitGeometry(int page, float w, float h)
 	{
@@ -145,10 +151,11 @@ public final class CockpitGeometry
 	 * @return the layout of page C
 	 */
 	public static CockpitGeometry car(float w, float h, CockpitLabels labels,
-	                                  TextMeasure measure)
+	                                  TextMeasure measure, float density)
 	{
 		CockpitGeometry g = new CockpitGeometry(PAGE_CAR, w, h);
 		g.measure = measure;
+		g.density = density;
 		g.buildCar(labels);
 		return g;
 	}
@@ -160,10 +167,11 @@ public final class CockpitGeometry
 	 * @return the layout of page D
 	 */
 	public static CockpitGeometry aircraft(float w, float h, CockpitLabels labels,
-	                                       TextMeasure measure)
+	                                       TextMeasure measure, float density)
 	{
 		CockpitGeometry g = new CockpitGeometry(PAGE_AIRCRAFT, w, h);
 		g.measure = measure;
+		g.density = density;
 		g.buildAircraft(labels);
 		return g;
 	}
@@ -262,6 +270,23 @@ public final class CockpitGeometry
 				cellValueY[i] = secondValueY;
 				cellLabelY[i] = secondValueY - cellValueSize * 0.95f - cellLabelSize * 0.35f;
 			}
+		}
+		// the menu button: under the throttle bar in landscape, top right in
+		// portrait, never less than 48dp across
+		menuRadius = Math.max(h * 0.045f, 24f * density);
+		if (landscape)
+		{
+			// the free band between the throttle label and the bottom row
+			float bandTop = throttleLabelY + throttleLabelSize * 0.4f;
+			float bandBottom = cellLabelY[0] - cellLabelSize * 0.8f;
+			menuCx = w * 0.5f;
+			menuCy = (bandTop + bandBottom) / 2f;
+		}
+		else
+		{
+			// under the throttle label, right of the dials and above the rows
+			menuCx = w * 0.88f;
+			menuCy = h * 0.71f;
 		}
 		innerRadius = dialRadius * 0.45f;
 		rimWidth = dialRadius * 0.03f;
@@ -391,6 +416,18 @@ public final class CockpitGeometry
 		cellLabel[2] = labels.per100km;
 		cellValue[2] = WIDEST_CONSUMPTION;
 		recordingDotRadius = recordingTextSize * 0.45f;
+		// the menu button at the bottom left, clear of the cells and the mark
+		menuRadius = Math.max(h * 0.045f, 24f * density);
+		if (landscape)
+		{
+			menuCx = w * 0.06f + menuRadius * 0.5f;
+			menuCy = h * 0.945f - menuRadius * 0.2f;
+		}
+		else
+		{
+			menuCx = w * 0.10f;
+			menuCy = h * 0.945f;
+		}
 	}
 
 	/** @return the x of the centre of a tape */
@@ -462,6 +499,7 @@ public final class CockpitGeometry
 				}
 			}
 		}
+		menuProblems(labels, measure, out);
 		if (page == PAGE_CAR)
 		{
 			carProblems(labels, measure, out);
@@ -471,6 +509,93 @@ public final class CockpitGeometry
 			aircraftProblems(labels, measure, out);
 		}
 		return out;
+	}
+
+	/** the menu button must stay on the page and clear of every piece of text */
+	private void menuProblems(CockpitLabels labels, TextMeasure measure, List<String> out)
+	{
+		if (menuRadius * 2f < 48f * density)
+		{
+			out.add("the menu button is smaller than 48dp");
+		}
+		if (menuCx - menuRadius < 0f || menuCx + menuRadius > w
+			|| menuCy - menuRadius < 0f || menuCy + menuRadius > h)
+		{
+			out.add("the menu button runs off the page");
+		}
+		float gap = menuRadius * 0.15f;
+		for (int i = 0; i < cellCount; i++)
+		{
+			float labelW = measure.width(cellLabel[i], cellLabelSize, false);
+			float valueW = measure.width(cellValue[i], cellValueSize, true);
+			float half = Math.max(labelW, valueW) / 2f + gap;
+			if (touches(menuCx, menuCy, menuRadius, cellCx[i], cellLabelY[i],
+				cellLabelSize, half))
+			{
+				out.add("the menu button touches cell " + i + " label");
+			}
+			if (touches(menuCx, menuCy, menuRadius, cellCx[i], cellValueY[i],
+				cellValueSize, half))
+			{
+				out.add("the menu button touches cell " + i + " value");
+			}
+		}
+		if (page == PAGE_CAR)
+		{
+			float percentW = measure.width(WIDEST_PERCENT, throttleTextSize, true) / 2f + gap;
+			if (touches(menuCx, menuCy, menuRadius, barX, throttlePercentY, throttleTextSize,
+				percentW))
+			{
+				out.add("the menu button touches the throttle percent");
+			}
+			float labelW = measure.width(labels.throttle, throttleLabelSize, false) / 2f + gap;
+			if (touches(menuCx, menuCy, menuRadius, barX, throttleLabelY, throttleLabelSize,
+				labelW))
+			{
+				out.add("the menu button touches the throttle label");
+			}
+			if (circleTouchesCircle(menuCx, menuCy, menuRadius, speedCx, speedCy, dialRadius)
+				|| circleTouchesCircle(menuCx, menuCy, menuRadius, rpmCx, rpmCy, dialRadius))
+			{
+				out.add("the menu button touches a dial");
+			}
+		}
+		else
+		{
+			if (circleTouchesCircle(menuCx, menuCy, menuRadius, gaugeLeftCx, gaugeCy,
+				gaugeRadius) || circleTouchesCircle(menuCx, menuCy, menuRadius, gaugeRightCx,
+				gaugeCy, gaugeRadius))
+			{
+				out.add("the menu button touches a gauge");
+			}
+			if (touches(menuCx, menuCy, menuRadius, recordingX, recordingY, recordingTextSize,
+				measure.width(labels.recording, recordingTextSize, true) / 2f + gap))
+			{
+				out.add("the menu button touches the recording mark");
+			}
+		}
+	}
+
+	/** a circle against a centred line of text */
+	private boolean touches(float cx, float cy, float radius, float textCx, float baseline,
+	                        float textSize, float halfWidth)
+	{
+		float nearestX = Math.max(textCx - halfWidth, Math.min(cx, textCx + halfWidth));
+		float top = baseline - textSize * 0.8f;
+		float bottom = baseline + textSize * 0.25f;
+		float nearestY = Math.max(top, Math.min(cy, bottom));
+		float dx = cx - nearestX;
+		float dy = cy - nearestY;
+		return dx * dx + dy * dy < radius * radius;
+	}
+
+	/** two circles against each other */
+	private boolean circleTouchesCircle(float ax, float ay, float ar, float bx, float by, float br)
+	{
+		float dx = ax - bx;
+		float dy = ay - by;
+		float sum = ar + br;
+		return dx * dx + dy * dy < sum * sum;
 	}
 
 	private void carProblems(CockpitLabels labels, TextMeasure measure, List<String> out)

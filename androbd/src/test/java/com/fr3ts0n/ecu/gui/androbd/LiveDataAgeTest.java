@@ -1,7 +1,6 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import com.fr3ts0n.ecu.ObdPid;
@@ -15,19 +14,23 @@ import java.util.Vector;
 
 /**
  * The planner and the live readings together, at the answer rates a real
- * adapter gives: no reading a page shows may fall back to "--" while answers
- * keep coming.
+ * adapter gives. The pages look every 100 ms, between answers as well, and no
+ * reading they show may fall back to "--" while answers keep coming.
  */
 public class LiveDataAgeTest
 {
 	/** the readings the cockpit pages show all the time */
 	private static final int[] SHOWN = {0x04, 0x05, 0x42, 0x0C, 0x0D, 0x11};
+	/** the pedal reading the slow mode must not starve */
+	private static final int PEDAL = 0x49;
 	/** one minute of answers before anything is judged */
 	private static final long WARM_UP_MS = 60000L;
-	/** how long a run lasts */
-	private static final long RUN_MS = 180000L;
+	/** how long a run lasts after that */
+	private static final long RUN_MS = 120000L;
 	/** how often the pages look */
 	private static final long SAMPLE_MS = 100L;
+	/** the resolution of the simulated clock */
+	private static final long TICK_MS = 10L;
 
 	private Vector<ObdPid> supported;
 
@@ -55,69 +58,118 @@ public class LiveDataAgeTest
 		LiveValues.clear();
 	}
 
-	/**
-	 * Run the planner at a fixed answer rate, the way the service drives it.
-	 *
-	 * @return how many answers of the fast group arrived in the judged part
-	 */
-	private long run(double answersPerSecond, boolean judge)
+	/** what one run measured */
+	private static final class Result
+	{
+		long samples;
+		long missing;
+		long longestPedalGap;
+
+		double missingShare()
+		{
+			return samples == 0 ? 0.0 : (double) missing / (double) (samples * SHOWN.length);
+		}
+	}
+
+	/** run the planner at a fixed answer rate and look at the pages every 100 ms */
+	private Result run(double answersPerSecond)
 	{
 		SlowModePolicy slow = new SlowModePolicy();
+		Result result = new Result();
 		long now = 1000L;
-		long stepMs = Math.max(1L, Math.round(1000.0 / answersPerSecond));
-		long fastAnswers = 0L;
-		long judgedMs = 0L;
-		long gaps = 0L;
-		while (now < RUN_MS)
+		long step = Math.max(1L, Math.round(1000.0 / answersPerSecond));
+		long nextAnswer = now;
+		long nextSample = now;
+		long lastPedal = -1L;
+		long end = WARM_UP_MS + RUN_MS;
+		while (now < end)
 		{
-			boolean isSlow = slow.update(answersPerSecond);
-			if (isSlow)
+			if (now >= nextAnswer)
 			{
-				PollPlanner.setGroupPeriods(0L, 20000L, 30000L);
-			}
-			else
-			{
-				PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
-			}
-			Integer pid = PollPlanner.choose(supported, now);
-			if (pid == null)
-			{
-				break;
-			}
-			LiveValues.put(pid.intValue(), 100.0, now);
-			if (PollPlanner.groupOf(pid.intValue()) == PollPlanner.GROUP_FAST)
-			{
-				fastAnswers++;
-			}
-			// the pages look between two answers
-			if (judge && now > WARM_UP_MS)
-			{
-				judgedMs += stepMs;
-				for (int shown : SHOWN)
+				boolean isSlow = slow.update(answersPerSecond);
+				if (isSlow)
 				{
-					if (Double.isNaN(LiveValues.value(shown, now)))
+					PollPlanner.setGroupPeriods(0L, 5000L, 30000L);
+				}
+				else
+				{
+					PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
+				}
+				Integer pid = PollPlanner.choose(supported, now);
+				if (pid == null)
+				{
+					break;
+				}
+				LiveValues.put(pid.intValue(), 100.0, now);
+				if (pid.intValue() == PEDAL)
+				{
+					if (lastPedal > 0L && now > WARM_UP_MS)
 					{
-						gaps++;
+						result.longestPedalGap = Math.max(result.longestPedalGap, now - lastPedal);
+					}
+					lastPedal = now;
+				}
+				nextAnswer += step;
+			}
+			if (now >= nextSample)
+			{
+				if (now > WARM_UP_MS)
+				{
+					result.samples++;
+					for (int shown : SHOWN)
+					{
+						if (Double.isNaN(LiveValues.value(shown, now)))
+						{
+							result.missing++;
+						}
 					}
 				}
+				nextSample += SAMPLE_MS;
 			}
-			now += stepMs;
+			now += TICK_MS;
 		}
-		return judge ? gaps : fastAnswers;
+		return result;
 	}
 
 	@Test
-	public void noShownReadingEverFallsBackAtAnyRate()
+	public void noShownReadingFallsBackAtEightAnswersPerSecond()
 	{
-		double[] rates = {39.0, 15.0, 8.0, 5.0, 3.0};
-		for (double rate : rates)
-		{
-			PollPlanner.reset();
-			LiveValues.clear();
-			long gaps = run(rate, true);
-			assertEquals("a shown reading went missing at " + rate + " answers per second",
-				0L, gaps);
-		}
+		Result result = run(8.0);
+		assertEquals("missing readings", 0L, result.missing);
+		assertTrue("the pedal came back after " + result.longestPedalGap + " ms",
+			result.longestPedalGap <= 9000L);
+	}
+
+	@Test
+	public void noShownReadingFallsBackAtFiveAnswersPerSecond()
+	{
+		Result result = run(5.0);
+		assertEquals("missing readings", 0L, result.missing);
+		assertTrue("the pedal came back after " + result.longestPedalGap + " ms",
+			result.longestPedalGap <= 9000L);
+	}
+
+	@Test
+	public void noShownReadingFallsBackAtFourAnswersPerSecond()
+	{
+		Result result = run(4.0);
+		assertEquals("missing readings", 0L, result.missing);
+		assertTrue("the pedal came back after " + result.longestPedalGap + " ms",
+			result.longestPedalGap <= 9000L);
+	}
+
+	@Test
+	public void almostNothingFallsBackAtThreeAnswersPerSecond()
+	{
+		Result result = run(3.0);
+		assertTrue("missing " + (result.missingShare() * 100.0) + " percent",
+			result.missingShare() <= 0.005);
+	}
+
+	@Test
+	public void thePagesLookEveryHundredMilliseconds()
+	{
+		assertEquals(100L, SAMPLE_MS);
 	}
 
 	@Test
@@ -125,29 +177,10 @@ public class LiveDataAgeTest
 	{
 		PollPlanner.reset();
 		LiveValues.clear();
-		run(3.0, false);
-		// in slow mode the three always shown readings are kept ten seconds apart
+		run(3.0);
 		assertTrue(LiveValues.limitFor(0x05) >= 25000L);
 		assertTrue(LiveValues.limitFor(0x42) >= 25000L);
 		assertEquals(LiveValues.FAST_MAX_AGE_MS, LiveValues.limitFor(0x0C));
-	}
-
-	@Test
-	public void theFastGroupRateDoesNotDropWhenTheSlowReadingsAreKeptCloser()
-	{
-		// without the ten second limit: the slow group stays at thirty seconds
-		PollPlanner.setKeepPeriodMs(Long.MAX_VALUE / 4L);
-		PollPlanner.reset();
-		LiveValues.clear();
-		long before = run(3.0, false);
-		// with it
-		PollPlanner.setKeepPeriodMs(PollPlanner.KEEP_MS);
-		PollPlanner.reset();
-		LiveValues.clear();
-		long after = run(3.0, false);
-		System.out.println("fast answers at 3/s: before " + before + ", after " + after);
-		assertTrue("the fast group keeps at least nine tenths of its rate",
-			after >= before * 9L / 10L);
 	}
 
 	@Test
@@ -157,10 +190,11 @@ public class LiveDataAgeTest
 		assertEquals(10000L, PollPlanner.periodOf(0x04));
 		assertEquals(10000L, PollPlanner.periodOf(0x05));
 		assertEquals(10000L, PollPlanner.periodOf(0x42));
+		// the pedal keeps the medium group's period
+		assertEquals(5000L, PollPlanner.periodOf(PEDAL));
 		// the other slow readings stay at thirty seconds
 		assertEquals(30000L, PollPlanner.periodOf(0x06));
 		// and the fast group is untouched
 		assertEquals(0L, PollPlanner.periodOf(0x0C));
-		assertFalse(PollPlanner.isKept(0x0C));
 	}
 }

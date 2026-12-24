@@ -208,6 +208,12 @@ public abstract class CockpitViewBase extends View
 		return false;
 	}
 
+	/** @return the layout of this page, or null before it has been measured */
+	public CockpitGeometry geometry()
+	{
+		return geometry;
+	}
+
 	/** look at the values now, for a fresh page */
 	public void refreshNow()
 	{
