@@ -74,8 +74,13 @@ public final class YarisSchema
 	 */
 	private static String sameGroup(String alias)
 	{
+		// a range on the reading's own time, never an expression around it: the index
+		// (trip_id, pid, ts_ms) can only be used when the column stands alone. The
+		// arithmetic form scanned the whole table once for every minute and every
+		// column of the update, which took seconds on a long history.
 		return " AND " + alias + ".trip_id = " + T_READING_MINUTE + ".trip_id"
-			+ " AND (" + alias + ".ts_ms / 60000) * 60000 = " + T_READING_MINUTE + ".minute_ms"
+			+ " AND " + alias + ".ts_ms >= " + T_READING_MINUTE + ".minute_ms"
+			+ " AND " + alias + ".ts_ms < " + T_READING_MINUTE + ".minute_ms + 60000"
 			+ " AND " + alias + ".pid = " + T_READING_MINUTE + ".pid"
 			+ " AND " + alias + ".ofs = " + T_READING_MINUTE + ".ofs";
 	}
