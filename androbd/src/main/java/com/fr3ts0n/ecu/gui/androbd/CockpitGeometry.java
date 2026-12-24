@@ -126,6 +126,12 @@ public final class CockpitGeometry
 	public float menuCy;
 	public float menuRadius;
 
+	// the mark button, which is at least 48dp in both directions
+	public float markCx;
+	public float markCy;
+	public float markW;
+	public float markH;
+
 	// the recording mark
 	public int recordingStyle;
 	public float recordingX;
@@ -297,6 +303,7 @@ public final class CockpitGeometry
 			menuCx = w * 0.88f;
 			menuCy = h * 0.71f;
 		}
+		placeMarkButton(false, true);
 		innerRadius = dialRadius * 0.45f;
 		rimWidth = dialRadius * 0.03f;
 		speedValueSize = dialRadius * 0.46f;
@@ -314,6 +321,66 @@ public final class CockpitGeometry
 		cellValue[3] = WIDEST_CONSUMPTION;
 		cellLabel[4] = labels.coolant;
 		cellValue[4] = WIDEST_COOLANT;
+	}
+
+	/**
+	 * The mark button sits in the same free band as the menu button, on the other
+	 * side of it, so it never lands on a label: the band is the space the page
+	 * leaves free. It is at least 48dp in both directions, and it is as wide as
+	 * its word needs.
+	 */
+	private void placeMarkButton(boolean aboveTheMenu)
+	{
+		placeMarkButton(landscape ? aboveTheMenu : !aboveTheMenu, aboveTheMenu);
+	}
+
+	private void placeMarkButton(boolean aboveInLandscape, boolean aboveInPortrait)
+	{
+		boolean aboveTheMenu = landscape ? aboveInLandscape : aboveInPortrait;
+		markH = Math.max(48f * density, menuRadius * 1.6f);
+		markW = Math.max(48f * density, markH * 2.6f);
+		markCy = menuCy;
+		if (aboveTheMenu)
+		{
+			// above the menu, in the same free column
+			markCx = menuCx;
+			markCy = menuCy - menuRadius - 12f * density - markH / 2f;
+			markW = Math.max(48f * density, menuRadius * 2f);
+		}
+		else if (landscape)
+		{
+			// beside the menu, inside the band, on the side with the room
+			float room = Math.max(menuCx - menuRadius, w - menuCx - menuRadius);
+			float side = (menuCx - menuRadius >= w - menuCx - menuRadius) ? -1f : 1f;
+			markCx = menuCx + side * (menuRadius + 12f * density + markW / 2f);
+			if (room < markW + 12f * density)
+			{
+				markW = Math.max(48f * density, room - 12f * density);
+				markCx = menuCx + side * (menuRadius + 12f * density + markW / 2f);
+			}
+		}
+		else
+		{
+			// beside the menu, on the side the page leaves free
+			markW = Math.max(48f * density, menuRadius * 2f);
+			markCx = menuCx + menuRadius + 12f * density + markW / 2f;
+		}
+		if (markCx - markW / 2f < 4f * density)
+		{
+			markCx = 4f * density + markW / 2f;
+		}
+		if (markCx + markW / 2f > w - 4f * density)
+		{
+			markCx = w - 4f * density - markW / 2f;
+		}
+		if (markCy - markH / 2f < 4f * density)
+		{
+			markCy = 4f * density + markH / 2f;
+		}
+		if (markCy + markH / 2f > h - 4f * density)
+		{
+			markCy = h - 4f * density - markH / 2f;
+		}
 	}
 
 	private void buildAircraft(CockpitLabels labels)
@@ -437,6 +504,7 @@ public final class CockpitGeometry
 			menuCx = w * 0.10f;
 			menuCy = h * 0.945f;
 		}
+		placeMarkButton(true, false);
 	}
 
 	/** @return the x of the centre of a tape */
@@ -509,6 +577,7 @@ public final class CockpitGeometry
 			}
 		}
 		menuProblems(labels, measure, out);
+		markProblems(labels, measure, out);
 		if (page == PAGE_CAR)
 		{
 			carProblems(labels, measure, out);
@@ -518,6 +587,53 @@ public final class CockpitGeometry
 			aircraftProblems(labels, measure, out);
 		}
 		return out;
+	}
+
+	/** the mark button must be large enough, on the page, and clear of every label */
+	private void markProblems(CockpitLabels labels, TextMeasure measure, List<String> out)
+	{
+		if (markW < 48f * density || markH < 48f * density)
+		{
+			out.add("the mark button is smaller than 48dp");
+		}
+		if (markCx - markW / 2f < 0f || markCx + markW / 2f > w
+			|| markCy - markH / 2f < 0f || markCy + markH / 2f > h)
+		{
+			out.add("the mark button runs off the page");
+		}
+		float halfW = markW / 2f;
+		float halfH = markH / 2f;
+		for (int i = 0; i < cellCount; i++)
+		{
+			if (touchesRect(cellCx[i], cellLabelY[i], cellLabelSize,
+				measure.width(cellLabel[i], cellLabelSize, false)))
+			{
+				out.add("the mark button touches cell " + i + " label");
+			}
+			if (touchesRect(cellCx[i], cellValueY[i], cellValueSize,
+				measure.width(cellValue[i], cellValueSize, true)))
+			{
+				out.add("the mark button touches cell " + i + " value");
+			}
+		}
+		// it never sits on the menu button either
+		float dx = Math.abs(markCx - menuCx);
+		float dy = Math.abs(markCy - menuCy);
+		if (dx < halfW + menuRadius && dy < halfH + menuRadius)
+		{
+			out.add("the mark button touches the menu button");
+		}
+	}
+
+	/** @return true when the rectangle of the mark button covers that text */
+	private boolean touchesRect(float cx, float baseline, float size, float halfTextW)
+	{
+		float top = baseline - size;
+		float bottom = baseline + size * 0.25f;
+		float left = cx - halfTextW;
+		float right = cx + halfTextW;
+		return markCx - markW / 2f < right && markCx + markW / 2f > left
+			&& markCy - markH / 2f < bottom && markCy + markH / 2f > top;
 	}
 
 	/** the menu button must stay on the page and clear of every piece of text */

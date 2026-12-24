@@ -51,10 +51,7 @@ public class DemoLiveDataTest
 	@Before
 	public void setUp()
 	{
-		DemoRunner.stop();
-		PollPlanner.reset();
-		ObdProt.setPidDataListener(null);
-		ObdProt.resetFixedPid();
+		resetStatics();
 		prot = new ElmProt();
 		prot.reset();
 		supervisor = new ServiceSupervisor();
@@ -103,10 +100,18 @@ public class DemoLiveDataTest
 	@After
 	public void tearDown()
 	{
+		resetStatics();
+	}
+
+	/** every static the demo touches, put back before and after each test */
+	private static void resetStatics()
+	{
 		DemoRunner.stop();
 		ObdProt.setPidDataListener(null);
 		ObdProt.resetFixedPid();
+		PollPlanner.setEnabled(false);
 		PollPlanner.reset();
+		LiveValues.clear();
 	}
 
 	/**

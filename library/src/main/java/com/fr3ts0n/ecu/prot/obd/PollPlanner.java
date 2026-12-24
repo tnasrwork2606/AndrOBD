@@ -41,7 +41,15 @@ public final class PollPlanner
 
 	private static final int[] FAST_PIDS = {0x0C, 0x0D, 0x10, PID_TP, PID_TP_B};
 	private static final int[] MEDIUM_PIDS = {0x4C, 0x49, 0x4A};
-	private static final int[] SLOW_PIDS = {0x04, 0x05, 0x06, 0x07, 0x0E, 0x0F,
+	/**
+	 * PID 01 is the lamp and the number of stored codes. It is read in the slow
+	 * group, so watching for a fault moment never takes a turn away from the
+	 * fast readings: the engine speed, the speed, the air flow and both throttle
+	 * sensors keep their rate whatever PID 01 does.
+	 */
+	public static final int PID_LAMP = 0x01;
+
+	private static final int[] SLOW_PIDS = {PID_LAMP, 0x04, 0x05, 0x06, 0x07, 0x0E, 0x0F,
 			0x14, 0x15, 0x42, 0x44, 0x45};
 
 	/**
@@ -53,7 +61,13 @@ public final class PollPlanner
 	public static final long KEEP_MS = 10000L;
 
 	/** slow readings that are always kept at most KEEP_MS apart */
-	private static final int[] KEEP_PIDS = {0x04, 0x05, 0x42};
+	/**
+	 * The lamp and the code count are kept too: in slow mode the slow group is
+	 * thirty seconds, and a fault mark that arrives half a minute late is not the
+	 * moment he wants to go back to. Ten seconds is the same limit the readings
+	 * the cockpit always shows are held to.
+	 */
+	private static final int[] KEEP_PIDS = {PID_LAMP, 0x04, 0x05, 0x42};
 
 	/** the period those readings are held to, settable so a test can compare */
 	private static volatile long keepPeriodMs = KEEP_MS;

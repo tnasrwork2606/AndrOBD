@@ -428,6 +428,144 @@ public class TripStore
 	}
 
 	/**
+	 * Save a mark at once. A mark is the moment itself, so it is never held in
+	 * the reading buffer: the app may be killed a second later.
+	 *
+	 * @param mark the moment to save
+	 * @return the id of the saved row
+	 */
+	public synchronized long addMark(TripMark mark)
+	{
+		ContentValues values = new ContentValues();
+		values.put("ts_ms", Long.valueOf(mark.tsMs));
+		values.put("kind", mark.kind);
+		values.put("detail", mark.toDetail());
+		long id = db().insert(YarisSchema.T_APP_EVENT, null, values);
+		Log.i(TAG, "mark saved: " + mark.kind + " at " + mark.tsMs);
+		return id;
+	}
+
+	/**
+	 * @param fromMs start of the trip
+	 * @param toMs end of the trip
+	 * @return the marks of that trip, oldest first
+	 */
+	public synchronized List<TripMark> listMarks(long fromMs, long toMs)
+	{
+		List<TripMark> marks = new ArrayList<TripMark>();
+		Cursor cursor = db().rawQuery(
+			"SELECT ts_ms, kind, detail FROM " + YarisSchema.T_APP_EVENT
+				+ " WHERE ts_ms >= ? AND ts_ms <= ? AND kind IN (?, ?, ?)"
+				+ " ORDER BY ts_ms",
+			new String[]{String.valueOf(fromMs), String.valueOf(toMs),
+				TripMark.KIND_FAULT, TripMark.KIND_LAMP_AT_START, TripMark.KIND_MANUAL});
+		try
+		{
+			while (cursor.moveToNext())
+			{
+				marks.add(TripMark.fromDetail(cursor.getLong(0), cursor.getString(1),
+					cursor.getString(2)));
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return marks;
+	}
+
+	/**
+	 * @param fromMs start of the trip
+	 * @param toMs end of the trip
+	 * @return the times of the marks of that trip, for the cleanup
+	 */
+	public synchronized long[] markTimes(long fromMs, long toMs)
+	{
+		List<TripMark> marks = listMarks(fromMs, toMs);
+		long[] times = new long[marks.size()];
+		for (int i = 0; i < marks.size(); i++)
+		{
+			times[i] = marks.get(i).tsMs;
+		}
+		return times;
+	}
+
+	/**
+	 * The raw readings of a trip, oldest first. The graph loads this off the
+	 * screen's thread, so a two hour trip never freezes a page.
+	 *
+	 * @param tripId the trip
+	 * @return every stored reading of that trip
+	 */
+	public synchronized List<TripSeries.Sample> listReadings(long tripId)
+	{
+		List<TripSeries.Sample> samples = new ArrayList<TripSeries.Sample>();
+		Cursor cursor = db().rawQuery(
+			"SELECT ts_ms, pid, ofs, value FROM " + YarisSchema.T_READING
+				+ " WHERE trip_id = ? ORDER BY ts_ms",
+			new String[]{String.valueOf(tripId)});
+		try
+		{
+			while (cursor.moveToNext())
+			{
+				samples.add(new TripSeries.Sample(cursor.getLong(0), cursor.getInt(1),
+					cursor.getInt(2), cursor.getDouble(3)));
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return samples;
+	}
+
+	/** one rolled up minute of one variable */
+	public static final class MinuteRow
+	{
+		public long minuteMs;
+		public int pid;
+		public int ofs;
+		public double min;
+		public double avg;
+		public double max;
+		public int count;
+	}
+
+	/**
+	 * @param tripId the trip
+	 * @return the per minute rows of a trip which is older than the raw data,
+	 *         oldest first
+	 */
+	public synchronized List<MinuteRow> listMinutes(long tripId)
+	{
+		List<MinuteRow> rows = new ArrayList<MinuteRow>();
+		Cursor cursor = db().rawQuery(
+			"SELECT minute_ms, pid, ofs, vmin, vavg, vmax, n FROM "
+				+ YarisSchema.T_READING_MINUTE + " WHERE trip_id = ? ORDER BY minute_ms",
+			new String[]{String.valueOf(tripId)});
+		try
+		{
+			while (cursor.moveToNext())
+			{
+				MinuteRow row = new MinuteRow();
+				row.minuteMs = cursor.getLong(0);
+				row.pid = cursor.getInt(1);
+				row.ofs = cursor.getInt(2);
+				row.min = cursor.getDouble(3);
+				row.avg = cursor.getDouble(4);
+				row.max = cursor.getDouble(5);
+				row.count = cursor.getInt(6);
+				rows.add(row);
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return rows;
+	}
+
+	/**
 	 * close every trip which was never closed, using its last saved reading
 	 */
 	public synchronized int closeInterruptedTrips()
@@ -493,8 +631,16 @@ public class TripStore
 				+ " FROM " + YarisSchema.T_READING + " WHERE ts_ms < ?"
 				+ " GROUP BY trip_id, (ts_ms / 60000) * 60000, pid, ofs",
 				new Object[]{Long.valueOf(threshold)});
-			database.delete(YarisSchema.T_READING, "ts_ms < ?",
-				new String[]{String.valueOf(threshold)});
+			// the raw readings around a mark are the ones he goes back to: two
+			// minutes before a mark and two minutes after it are never rolled up
+			database.execSQL("DELETE FROM " + YarisSchema.T_READING
+					+ " WHERE ts_ms < ? AND NOT EXISTS (SELECT 1 FROM "
+					+ YarisSchema.T_APP_EVENT + " WHERE kind IN (?, ?, ?) AND ABS("
+					+ YarisSchema.T_APP_EVENT + ".ts_ms - " + YarisSchema.T_READING
+					+ ".ts_ms) <= ?)",
+				new Object[]{Long.valueOf(threshold), TripMark.KIND_FAULT,
+					TripMark.KIND_LAMP_AT_START, TripMark.KIND_MANUAL,
+					Long.valueOf(ReadingRetention.MARK_WINDOW_MS)});
 			database.setTransactionSuccessful();
 		}
 		finally

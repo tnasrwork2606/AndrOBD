@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#FF0E1116">
+
+    <com.fr3ts0n.ecu.gui.androbd.TripGraphView
+        android:id="@+id/trip_graph"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="4dp">
+
+        <Button
+            android:id="@+id/graph_all_values"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:minWidth="48dp"
+            android:layout_marginEnd="4dp"
+            android:text="@string/graph_all_values" />
+
+        <Button
+            android:id="@+id/graph_whole_trip"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:minWidth="48dp"
+            android:layout_marginEnd="4dp"
+            android:text="@string/graph_whole_trip" />
+
+        <Button
+            android:id="@+id/graph_variables"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:minWidth="48dp"
+            android:layout_marginEnd="4dp"
+            android:text="@string/graph_variables" />
+
+        <Button
+            android:id="@+id/graph_save_csv"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:minWidth="48dp"
+            android:text="@string/graph_save_csv" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/graph_marks_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:text="@string/graph_marks"
+        android:textColor="#FFE6E6E6"
+        android:textSize="14sp" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="120dp">
+
+        <LinearLayout
+            android:id="@+id/graph_marks"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+</LinearLayout>

@@ -50,6 +50,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 	public static final String ACTION_DEMO = "com.fr3ts0n.ecu.gui.androbd.yaris.DEMO";
 	public static final String ACTION_DISCONNECT = "com.fr3ts0n.ecu.gui.androbd.yaris.DISCONNECT";
 	public static final String ACTION_STOP_RECORDING = "com.fr3ts0n.ecu.gui.androbd.yaris.STOP_RECORDING";
+	/** mark the moment now, from the notification or from a cockpit page */
+	public static final String ACTION_MARK_NOW = "com.fr3ts0n.ecu.gui.androbd.yaris.MARK_NOW";
 
 	public static final String EXTRA_MEDIUM = "medium";
 	public static final String EXTRA_ADDRESS = "address";
@@ -237,6 +239,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 		{
 			stopRecordingByUser();
 		}
+		else if (ACTION_MARK_NOW.equals(action))
+		{
+			markNow();
+		}
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -261,6 +267,37 @@ public class TripService extends Service implements TripRecorder.EndListener
 	public static boolean isRunning()
 	{
 		return instance != null;
+	}
+
+	/**
+	 * Mark the moment now. A screen or the notification calls this; the mark is
+	 * written on the service thread, at once and never with the reading buffer.
+	 *
+	 * @param context a context
+	 * @return true when a trip is recording and the moment was marked
+	 */
+	public static boolean requestMark(Context context)
+	{
+		if (instance == null || instance.recorder == null || !instance.recorder.isRecording())
+		{
+			return false;
+		}
+		Intent intent = new Intent(context, TripService.class);
+		intent.setAction(ACTION_MARK_NOW);
+		context.startService(intent);
+		return true;
+	}
+
+	/** mark the moment on the service thread */
+	private void markNow()
+	{
+		if (recorder == null || !recorder.isRecording())
+		{
+			return;
+		}
+		recorder.addManualMark(System.currentTimeMillis());
+		// a short confirmation in the notification, and nothing else changes
+		updateNotification(getString(R.string.graph_mark_now));
 	}
 
 	public static boolean isRecording()
@@ -1026,6 +1063,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 		PendingIntent stopPending = PendingIntent.getService(this, 1, stopIntent,
 			pendingIntentFlags());
 
+		Intent markIntent = new Intent(this, TripService.class);
+		markIntent.setAction(ACTION_MARK_NOW);
+		PendingIntent markPending = PendingIntent.getService(this, 2, markIntent,
+			pendingIntentFlags());
+
 		return new NotificationCompat.Builder(this, CHANNEL_ID)
 			.setSmallIcon(R.drawable.ic_stat_yaris)
 			.setContentTitle(getString(R.string.yaris_notif_title))
@@ -1033,6 +1075,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			.setOngoing(true)
 			.setOnlyAlertOnce(true)
 			.setContentIntent(contentIntent)
+			.addAction(0, getString(R.string.graph_mark_now), markPending)
 			.addAction(0, getString(R.string.yaris_notif_stop), stopPending)
 			.setPriority(NotificationCompat.PRIORITY_LOW)
 			.build();

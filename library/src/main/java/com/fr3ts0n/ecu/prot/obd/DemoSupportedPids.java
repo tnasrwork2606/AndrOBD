@@ -24,12 +24,13 @@ import java.util.List;
 public final class DemoSupportedPids
 {
 	/**
-	 * Every PID the demo drive answers: load 04, coolant 05, fuel trims 06 and
+	 * Every PID the demo drive answers: lamp and code count 01, load 04, coolant 05,
+	 * fuel trims 06 and
 	 * 07, rpm 0C, speed 0D, timing 0E, intake air 0F, mass air flow 10, throttle
 	 * 11, O2 14 and 15, voltage 42, relative throttle 45, throttle B 47, pedal 49
 	 * and 4A, commanded throttle 4C.
 	 */
-	public static final int[] PIDS = {0x04, 0x05, 0x06, 0x07, 0x0C, 0x0D, 0x0E, 0x0F,
+	public static final int[] PIDS = {0x01, 0x04, 0x05, 0x06, 0x07, 0x0C, 0x0D, 0x0E, 0x0F,
 		0x10, 0x11, 0x14, 0x15, 0x42, 0x45, 0x47, 0x49, 0x4A, 0x4C};
 
 	private DemoSupportedPids()

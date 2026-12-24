@@ -17,14 +17,14 @@ package com.fr3ts0n.ecu.gui.androbd;
 public final class TripPids
 {
 	/**
-	 * Every reading the trip needs: coolant 05, load 04, fuel trims 06 and 07,
+	 * Every reading the trip needs: the fault lamp and code count 01, coolant 05, load 04, fuel trims 06 and 07,
 	 * rpm 0C, speed 0D, timing 0E, intake air 0F, mass air flow 10, throttle A 11,
 	 * O2 14 and 15, voltage 42, relative throttle 45, throttle B 47, pedal 49 and
 	 * 4A, commanded throttle 4C. The protocol only requests the ones the car says
 	 * it supports.
 	 */
-	public static final int[] REQUIRED = {0x04, 0x05, 0x06, 0x07, 0x0C, 0x0D, 0x0E, 0x0F,
-		0x10, 0x11, 0x14, 0x15, 0x42, 0x45, 0x47, 0x49, 0x4A, 0x4C};
+	public static final int[] REQUIRED = {0x01, 0x04, 0x05, 0x06, 0x07, 0x0C, 0x0D, 0x0E,
+		0x0F, 0x10, 0x11, 0x14, 0x15, 0x42, 0x45, 0x47, 0x49, 0x4A, 0x4C};
 
 	private TripPids()
 	{

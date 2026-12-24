@@ -20,8 +20,10 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.PopupMenu;
+import android.widget.Toast;
 
 /**
  * One screen, two pages: the luxury car and the aircraft. It only shows values
@@ -101,6 +103,20 @@ public class CockpitActivity extends Activity
 				showMenu(view);
 			}
 		});
+
+		// the mark button: one tap marks the moment, with a short confirmation
+		Button mark = (Button) findViewById(R.id.cockpit_mark);
+		mark.setOnClickListener(new View.OnClickListener()
+		{
+			@Override
+			public void onClick(View view)
+			{
+				boolean marked = TripService.requestMark(CockpitActivity.this);
+				Toast.makeText(CockpitActivity.this,
+					marked ? R.string.graph_mark_now : R.string.graph_mark_no_trip,
+					Toast.LENGTH_SHORT).show();
+			}
+		});
 	}
 
 	private void requestFullScreen()
@@ -165,6 +181,7 @@ public class CockpitActivity extends Activity
 		{
 			return;
 		}
+		placeMarkButton(layout);
 		int size = Math.round(layout.menuRadius * 2f);
 		int x = Math.round(layout.menuCx - layout.menuRadius);
 		int y = Math.round(layout.menuCy - layout.menuRadius);
@@ -182,6 +199,40 @@ public class CockpitActivity extends Activity
 		placedY = y;
 		menu.setLayoutParams(params);
 	}
+
+	/** the mark button is placed by the page layout, like the menu button */
+	private void placeMarkButton(CockpitGeometry layout)
+	{
+		Button mark = (Button) findViewById(R.id.cockpit_mark);
+		if (mark == null)
+		{
+			return;
+		}
+		int width = Math.round(layout.markW);
+		int height = Math.round(layout.markH);
+		int x = Math.round(layout.markCx - layout.markW / 2f);
+		int y = Math.round(layout.markCy - layout.markH / 2f);
+		if (width == placedMarkWidth && height == placedMarkHeight
+			&& x == placedMarkX && y == placedMarkY)
+		{
+			return;
+		}
+		FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mark.getLayoutParams();
+		params.width = width;
+		params.height = height;
+		params.gravity = Gravity.TOP | Gravity.LEFT;
+		params.setMargins(x, y, 0, 0);
+		placedMarkWidth = width;
+		placedMarkHeight = height;
+		placedMarkX = x;
+		placedMarkY = y;
+		mark.setLayoutParams(params);
+	}
+
+	private int placedMarkWidth = -1;
+	private int placedMarkHeight = -1;
+	private int placedMarkX = Integer.MIN_VALUE;
+	private int placedMarkY = Integer.MIN_VALUE;
 
 	private void showMenu(View anchor)
 	{

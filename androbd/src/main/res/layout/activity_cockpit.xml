@@ -15,6 +15,16 @@
         android:layout_height="match_parent"
         android:visibility="gone" />
 
+    <!-- mark the moment: placed by the page layout, 48dp tall at least -->
+    <Button
+        android:id="@+id/cockpit_mark"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:background="@drawable/cockpit_menu_button"
+        android:minWidth="48dp"
+        android:text="@string/graph_mark_now"
+        android:textAllCaps="false" />
+
     <!-- the menu button, at least 48dp, in the corner the pages leave free -->
     <ImageButton
         android:id="@+id/cockpit_menu"

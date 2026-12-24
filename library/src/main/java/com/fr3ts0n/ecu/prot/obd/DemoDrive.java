@@ -41,6 +41,21 @@ public final class DemoDrive
 	/** closed throttle position, percent */
 	public static final double CLOSED_THROTTLE_PCT = 17.5;
 
+	/**
+	 * The moment of the loop where the car misbehaves, so the graph and the fault
+	 * marks can be tried without a real fault: eight seconds with the pedal
+	 * pressed, the throttle near closed, the speed falling, the two throttle
+	 * sensors 0.80 V apart, and the fault lamp on with one code.
+	 */
+	public static final long FAULT_START_MS = 125000L;
+	public static final long FAULT_END_MS = 133000L;
+	/** the difference of the two throttle sensors during that moment, V */
+	public static final double FAULT_VOLTS = 0.80;
+	/** the pedal during that moment, percent */
+	public static final double FAULT_PEDAL_PCT = 40.0;
+	/** how many codes the lamp reports during that moment */
+	public static final int FAULT_CODES = 1;
+
 	/** one moment of the drive, in physical units */
 	public static final class Sample
 	{
@@ -59,10 +74,27 @@ public final class DemoDrive
 		public double longTrimPct = 3.0;
 		public double o2Mv = 450.0;
 		public double o2TrimPct = 0.0;
+		/** the fault lamp of PID 01 */
+		public boolean lampOn;
+		/** the number of codes of PID 01 */
+		public int numCodes;
+		/** the difference of the two throttle sensors when the car misbehaves */
+		public double sensorVolts = Double.NaN;
+
+		/** @return true during the eight seconds the car misbehaves */
+		public boolean isFault()
+		{
+			return lampOn;
+		}
 
 		/** @return the second throttle sensor, as the car reports it */
 		public double throttleBPct()
 		{
+			if (!Double.isNaN(sensorVolts))
+			{
+				// the sensor the graph shows as a difference: (TP_B*0.8 - TP)*0.05
+				return (sensorVolts / 0.05 + throttlePct) / 0.8;
+			}
 			// (TP_B * 0.8 - TP) * 0.05 is the sensor voltage the car shows
 			return (throttlePct + 21.7) / 0.8;
 		}
@@ -127,6 +159,16 @@ public final class DemoDrive
 		double charging = Math.max(0.0, Math.min(1.0, (d.rpm - 750.0) / 2250.0));
 		d.batteryV = BATTERY_IDLE_V + (BATTERY_RUNNING_V - BATTERY_IDLE_V) * charging;
 		d.timingDeg = 12.0 + 8.0 * d.loadPct / 100.0;
+		if (t >= FAULT_START_MS && t < FAULT_END_MS)
+		{
+			// the pedal is pressed while the throttle stays near closed
+			d.pedalPct = FAULT_PEDAL_PCT;
+			d.relativeThrottlePct = FAULT_PEDAL_PCT * 0.5;
+			d.throttlePct = CLOSED_THROTTLE_PCT;
+			d.sensorVolts = FAULT_VOLTS;
+			d.lampOn = true;
+			d.numCodes = FAULT_CODES;
+		}
 		return d;
 	}
 
@@ -146,6 +188,10 @@ public final class DemoDrive
 		int[] b = new int[4];
 		switch (pid)
 		{
+			case 0x01:
+				// the lamp in the highest bit, the number of codes in the rest
+				b[0] = (d.lampOn ? 0x80 : 0x00) | (d.numCodes & 0x7F);
+				break;
 			case 0x04:
 				b[0] = percent(d.loadPct);
 				break;

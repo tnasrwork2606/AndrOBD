@@ -164,6 +164,38 @@ public class CockpitGeometryTest
 	}
 
 	@Test
+	public void theMarkButtonIsAtLeast48dpAndOnThePage()
+	{
+		float[][] screens = {{1024f, 600f, 1.0f}, {1024f, 600f, 1.5f}, {1280f, 720f, 1.5f},
+			{1536f, 900f, 1.5f}, {1080f, 2340f, 2.75f}};
+		for (float[] screen : screens)
+		{
+			float w = screen[0];
+			float h = screen[1];
+			float density = screen[2];
+			CockpitLabels labels = labels();
+			for (int page = 0; page < 2; page++)
+			{
+				CockpitGeometry geometry = page == CockpitGeometry.PAGE_CAR
+					? CockpitGeometry.car(w, h, labels, MEASURE, density)
+					: CockpitGeometry.aircraft(w, h, labels, MEASURE, density);
+				String where = (int) w + "x" + (int) h + " page " + page;
+				assertTrue(where + ": the mark button is at least 48dp wide",
+					geometry.markW >= 48f * density - 0.5f);
+				assertTrue(where + ": the mark button is at least 48dp tall",
+					geometry.markH >= 48f * density - 0.5f);
+				assertTrue(where + ": the mark button is on the page",
+					geometry.markCx - geometry.markW / 2f >= 0f
+						&& geometry.markCx + geometry.markW / 2f <= w
+						&& geometry.markCy - geometry.markH / 2f >= 0f
+						&& geometry.markCy + geometry.markH / 2f <= h);
+				assertEquals(where + ": " + geometry.problems(labels, MEASURE),
+					0, geometry.problems(labels, MEASURE).size());
+			}
+		}
+	}
+
+	@Test
 	public void pageDHasOneRowOfThreeInPortrait()
 	{
 		CockpitLabels labels = labels();

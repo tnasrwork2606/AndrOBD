@@ -40,9 +40,7 @@ public class DemoModeTest
 	@Before
 	public void setUp()
 	{
-		PollPlanner.setEnabled(false);
-		ObdProt.setPidDataListener(null);
-		ObdProt.resetFixedPid();
+		resetStatics();
 		prot = new ElmProt();
 		prot.reset();
 		adapter = new FakeAdapter(prot);
@@ -65,10 +63,22 @@ public class DemoModeTest
 	@After
 	public void tearDown()
 	{
+		resetStatics();
+	}
+
+	/**
+	 * Every static the demo touches is put back, before and after each test: the
+	 * demo thread, the protocol's PID lists, the poll plan and the values the
+	 * pages read. A test which leaves one of them behind changes the next one.
+	 */
+	private static void resetStatics()
+	{
 		DemoRunner.stop();
 		ObdProt.setPidDataListener(null);
 		ObdProt.resetFixedPid();
 		PollPlanner.setEnabled(false);
+		PollPlanner.reset();
+		LiveValues.clear();
 	}
 
 	private void waitFor(int millis)
@@ -148,13 +158,15 @@ public class DemoModeTest
 		assertTrue(waitForSupported(5000));
 		prot.setService(ObdProt.OBD_SVC_DATA, true);
 
+		// the list is filled when the demo reports its PIDs, and the first answer
+		// follows a moment later: wait for the answer itself, with a time limit
 		long deadline = System.currentTimeMillis() + 20000L;
-		while (System.currentTimeMillis() < deadline && ObdProt.PidPvs.size() == 0)
+		while (System.currentTimeMillis() < deadline && answers.get() == 0)
 		{
-			waitFor(100);
+			waitFor(20);
 		}
-		assertTrue("the OBD data list is filled", ObdProt.PidPvs.size() > 0);
 		assertTrue("the demo keeps answering", answers.get() > 0);
+		assertTrue("the OBD data list is filled", ObdProt.PidPvs.size() > 0);
 	}
 
 	@Test

@@ -110,6 +110,11 @@
             android:exported="false"
             android:label="@string/yaris_fuel" />
         <activity
+            android:name=".TripGraphActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:exported="false"
+            android:label="@string/trip_graph_title" />
+        <activity
             android:name=".CockpitActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
             android:exported="false"

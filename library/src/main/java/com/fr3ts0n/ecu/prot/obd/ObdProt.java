@@ -529,6 +529,35 @@ public class ObdProt extends ProtoHeader
     /** Holds value of property numCodes. */
     private int numCodes;
 
+    /** the fault lamp of the last PID 01 answer */
+    private volatile boolean lampOn;
+    /** the number of stored codes of the last PID 01 answer */
+    private volatile int lampCodes;
+
+    /**
+     * Yaris Monitor: remember the lamp and the code count of a PID 01 answer.
+     *
+     * @param on the lamp bit of the answer
+     * @param codes the number of codes the answer carries
+     */
+    private void noteLamp(boolean on, int codes)
+    {
+        lampOn = on;
+        lampCodes = codes;
+    }
+
+    /** @return true when the last PID 01 answer said the lamp is on */
+    public boolean isLampOn()
+    {
+        return lampOn;
+    }
+
+    /** @return the number of codes the last PID 01 answer carried */
+    public int getLampCodes()
+    {
+        return lampCodes;
+    }
+
     /**
      * One lock for the supported list, the wanted codes and everyone who reads
      * either of them. The protocol thread and the screens take the same lock, so
@@ -808,6 +837,15 @@ public class ObdProt extends ProtoHeader
 
                             // OBD number of fault codes
                             case 1:
+                                /* Yaris Monitor: the first data byte carries the lamp in
+                                   its highest bit and the number of codes in the rest, so
+                                   both are read from the answer itself */
+                                char[] lampBytes = hexToBytes(String.valueOf(getPayLoad(buffer)));
+                                if (lampBytes != null && lampBytes.length > 0)
+                                {
+                                    int firstByte = lampBytes[0] & 0xFF;
+                                    noteLamp((firstByte & 0x80) != 0, firstByte & 0x7F);
+                                }
                                 msgPayload = ((Integer) getParamValue(ID_NUM_CODES,
                                                                       NUMCODE_PARAMETERS,
                                                                       buffer)).longValue();

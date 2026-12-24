@@ -12,6 +12,7 @@ import android.util.Log;
 import com.fr3ts0n.ecu.EcuDataItem;
 
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -60,6 +61,10 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	private final TripLogic logic = new TripLogic();
 	private final SampleMeter meter = new SampleMeter();
 	private final ConcurrentLinkedQueue<Sample> samples = new ConcurrentLinkedQueue<Sample>();
+	/** moments to save, filled from the protocol thread and written on this one */
+	private final ConcurrentLinkedQueue<TripMark> marks = new ConcurrentLinkedQueue<TripMark>();
+	/** watches PID 01: the lamp and the number of codes */
+	private final FaultMomentDetector faultDetector = new FaultMomentDetector();
 	private final ConcurrentLinkedQueue<PidItem> newItems = new ConcurrentLinkedQueue<PidItem>();
 	private final Set<Long> knownItems = new HashSet<Long>();
 
@@ -203,6 +208,16 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 			return;
 		}
 		meter.add(timestampMs);
+		if (pid == PollPlanner.PID_LAMP)
+		{
+			// the lamp and the number of codes, read out of the answer itself
+			TripMark mark = faultDetector.onReading(timestampMs,
+				CommService.elm.isLampOn(), CommService.elm.getLampCodes());
+			if (mark != null)
+			{
+				marks.add(mark);
+			}
+		}
 		for (ReadingExtractor.Reading reading : ReadingExtractor.extract(service, pid, imperialUnits))
 		{
 			// the cockpit screens read from here; nothing is sent or requested.
@@ -230,6 +245,24 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	}
 
 	/**
+	 * Mark the moment now. The button and the notification call this from the
+	 * screen thread; the row is written on the service thread at the next tick,
+	 * which is at most a second away and never waits for the reading buffer.
+	 *
+	 * @param now the moment the driver tapped
+	 */
+	public void addManualMark(long now)
+	{
+		marks.add(TripMark.manual(now));
+	}
+
+	/** @return how many marks are waiting to be written */
+	public int pendingMarks()
+	{
+		return marks.size();
+	}
+
+	/**
 	 * called about once per second on the service thread
 	 *
 	 * @param now current time
@@ -237,6 +270,7 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	public void tick(long now)
 	{
 		imperialUnits = EcuDataItem.cnvSystem == EcuDataItem.SYSTEM_IMPERIAL;
+		writeMarks();
 		writeNewPidItems();
 		drainSamples();
 		logic.tick(now);
@@ -247,6 +281,17 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 			lastFlushMs = now;
 		}
 		publish(now);
+	}
+
+	/** write the moments which are waiting, on the service thread */
+	private void writeMarks()
+	{
+		TripMark mark = marks.poll();
+		while (mark != null)
+		{
+			store.addMark(mark);
+			mark = marks.poll();
+		}
 	}
 
 	private void writeNewPidItems()
@@ -306,6 +351,8 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	@Override
 	public void onTripStarted(long timestampMs)
 	{
+		// a new trip starts with an empty lamp history
+		faultDetector.reset();
 		store.startTrip(timestampMs, protocolName, adapterName);
 		Log.i(TAG, "trip started at " + timestampMs);
 		publish(timestampMs);

@@ -112,6 +112,11 @@ public class DemoDriveTest
 		double highest = 0.0;
 		for (long t = 0; t < TEN_MINUTES_MS; t += STEP_MS)
 		{
+			if (isFaultMoment(t))
+			{
+				// the eight seconds where the car misbehaves have their own test
+				continue;
+			}
 			double throttle = percent(DemoDrive.payload(0x11, t));
 			double throttleB = percent(DemoDrive.payload(0x47, t));
 			double volts = (throttleB * 0.8 - throttle) * 0.05;
@@ -132,6 +137,11 @@ public class DemoDriveTest
 		boolean found = false;
 		for (long t = 125000L; t < 145000L; t += STEP_MS)
 		{
+			if (isFaultMoment(t))
+			{
+				// the pedal is pressed on purpose there, so it is not a fuel cut
+				continue;
+			}
 			double speed = speed(t);
 			double rpm = rpm(t);
 			double throttle = percent(DemoDrive.payload(0x11, t));
@@ -148,6 +158,51 @@ public class DemoDriveTest
 			}
 		}
 		assertTrue("the slowing down phase shows a fuel cut", found);
+	}
+
+	/** @return true inside the eight seconds where the car misbehaves on purpose */
+	private static boolean isFaultMoment(long t)
+	{
+		long moment = t % DemoDrive.CYCLE_MS;
+		return moment >= DemoDrive.FAULT_START_MS && moment < DemoDrive.FAULT_END_MS;
+	}
+
+	@Test
+	public void theFaultMomentOfTheLoopLooksLikeAFault()
+	{
+		// the pedal pressed, the throttle near closed, the speed falling, the two
+		// throttle sensors 0.80 V apart, and the lamp on with one code
+		long start = DemoDrive.FAULT_START_MS;
+		long before = start - 500L;
+		double speedBefore = speed(before);
+		boolean sawFalling = false;
+		for (long t = start; t < DemoDrive.FAULT_END_MS; t += STEP_MS)
+		{
+			double pedal = percent(DemoDrive.payload(0x49, t));
+			double throttle = percent(DemoDrive.payload(0x11, t));
+			double throttleB = percent(DemoDrive.payload(0x47, t));
+			double volts = (throttleB * 0.8 - throttle) * 0.05;
+			int[] lamp = DemoDrive.payload(0x01, t);
+
+			assertTrue("the pedal is pressed at " + t + "ms, was " + pedal, pedal > 30.0);
+			assertTrue("the throttle stays near closed at " + t + "ms, was " + throttle,
+				throttle <= DemoDrive.CLOSED_THROTTLE_PCT + 1.0);
+			assertTrue("the sensors are 0.80 V apart at " + t + "ms, was " + volts,
+				Math.abs(volts - DemoDrive.FAULT_VOLTS) < 0.01);
+			assertTrue("the lamp is on at " + t + "ms", (lamp[0] & 0x80) != 0);
+			assertEquals("one code at " + t + "ms", DemoDrive.FAULT_CODES, lamp[0] & 0x7F);
+			assertTrue("the speed is falling at " + t + "ms", speed(t) <= speedBefore);
+		}
+		// and it goes back to normal at the next loop
+		long after = DemoDrive.FAULT_END_MS + 500L;
+		int[] quiet = DemoDrive.payload(0x01, after);
+		assertEquals("the lamp is off again", 0, quiet[0] & 0x80);
+		assertEquals("no codes again", 0, quiet[0] & 0x7F);
+		double throttle = percent(DemoDrive.payload(0x11, after));
+		double throttleB = percent(DemoDrive.payload(0x47, after));
+		double volts = (throttleB * 0.8 - throttle) * 0.05;
+		assertTrue("the sensors are back to normal, was " + volts,
+			volts >= 1.05 && volts <= 1.12);
 	}
 
 	private static double speed(long t)

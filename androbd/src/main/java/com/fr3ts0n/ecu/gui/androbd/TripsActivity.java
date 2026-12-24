@@ -8,6 +8,7 @@ package com.fr3ts0n.ecu.gui.androbd;
 import android.app.Activity;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.AdapterView;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -37,6 +38,23 @@ public class TripsActivity extends Activity
 		adapter = new TripListAdapter(this);
 		list.setAdapter(adapter);
 		list.setEmptyView(emptyView);
+		// a trip opens its graph: the readings, the moments and the values
+		list.setOnItemClickListener(new AdapterView.OnItemClickListener()
+		{
+			@Override
+			public void onItemClick(AdapterView<?> parent, View view, int position, long id)
+			{
+				TripStore.TripRow row = (TripStore.TripRow) adapter.getItem(position);
+				if (row == null)
+				{
+					return;
+				}
+				long end = (row.recording || row.endedMs <= 0L)
+					? System.currentTimeMillis() : row.endedMs;
+				startActivity(TripGraphActivity.intentOf(TripsActivity.this, row.id,
+					row.startedMs, end, demo));
+			}
+		});
 
 		// demo and real trips live in two databases: never show one in the other
 		demo = StoreChoice.useDemoStore(TripService.isRunning(),
