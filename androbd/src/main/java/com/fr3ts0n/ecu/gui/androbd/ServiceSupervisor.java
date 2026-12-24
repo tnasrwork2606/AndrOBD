@@ -50,7 +50,14 @@ public final class ServiceSupervisor
 	public void resetAdapter()
 	{
 		adapterSetUp = false;
+		adapterSetUpAtMs = 0L;
+		// a live answer from the connection before this one is no proof that the
+		// adapter is set up now: the setup which is starting has to finish first
+		awaitingSetup = true;
 	}
+
+	/** true from an adapter reset until a setup has finished again */
+	private volatile boolean awaitingSetup;
 
 	/**
 	 * The protocol reported that the setup finished and the ECU was found. It is
@@ -59,6 +66,7 @@ public final class ServiceSupervisor
 	 */
 	public void noteAdapterSetUp()
 	{
+		awaitingSetup = false;
 		adapterSetUp = true;
 	}
 
@@ -108,7 +116,7 @@ public final class ServiceSupervisor
 			adapterSetUp = false;
 			adapterSetUpAtMs = 0L;
 		}
-		else if (adapterReady || liveDataSeen)
+		else if (adapterReady || (liveDataSeen && !awaitingSetup))
 		{
 			// the status event, the momentary status, or a live answer: any of them
 			// proves the adapter is set up and reading. The moment is kept, because
@@ -119,6 +127,11 @@ public final class ServiceSupervisor
 				adapterSetUpAtMs = now;
 			}
 			adapterSetUp = true;
+			if (adapterReady)
+			{
+				// a setup which finished is what the reset was waiting for
+				awaitingSetup = false;
+			}
 		}
 		if (currentService != service)
 		{

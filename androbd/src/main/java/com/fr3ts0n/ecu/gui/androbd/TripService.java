@@ -937,6 +937,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 			case RESET_ADAPTER:
 				Log.i(TAG, "live data did not come back, setting the adapter up again at "
 					+ now + ", last answer " + ObdProt.getLastLiveAnswerMs());
+				// the setup which starts now is not finished: the answers from before
+				// it must not let the live data start in the middle of it
+				supervisor.resetAdapter();
+				protocolQuery.reset();
 				CommService.elm.reset();
 				break;
 			default:
