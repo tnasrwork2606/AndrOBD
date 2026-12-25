@@ -72,7 +72,7 @@ final class StallLog
 		StringBuilder text = new StringBuilder();
 		text.append(kind);
 		text.append("; command ").append(emptyToDash(lastCommand));
-		text.append("; answer ").append(emptyToDash(lastAnswer));
+		text.append("; answer ").append(emptyToDash(withoutVehicleId(lastCommand, lastAnswer)));
 		text.append("; setup ").append(setupDone ? "finished" : "not finished");
 		if (attempt > 0)
 		{
@@ -83,6 +83,28 @@ final class StallLog
 			text.append("; ").append(how);
 		}
 		return text.toString();
+	}
+
+	/**
+	 * An answer to service 09 can hold the VIN, which identifies the car. It must
+	 * never be written to a log, in this app or anywhere else it could be copied.
+	 *
+	 * @param lastCommand the command which was on the line
+	 * @param lastAnswer its answer
+	 * @return the answer, or a dash when it answers service 09
+	 */
+	static String withoutVehicleId(String lastCommand, String lastAnswer)
+	{
+		if (lastCommand != null)
+		{
+			String command = lastCommand.trim().toUpperCase(Locale.US);
+			if (command.startsWith("09") || command.startsWith("AT")
+				&& command.contains("09"))
+			{
+				return "-";
+			}
+		}
+		return lastAnswer;
 	}
 
 	private static String emptyToDash(String value)

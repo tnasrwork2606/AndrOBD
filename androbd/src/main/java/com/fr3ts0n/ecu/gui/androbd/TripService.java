@@ -877,6 +877,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	/** watches the answers themselves, for a link which goes quiet */
 	private final StallWatchdog watchdog = new StallWatchdog();
 
+	/** the numbers of the stall which is being logged */
+	private final StallFacts stallFacts = new StallFacts();
+
 	/** true while the link is up but the live answers have stopped */
 	private static volatile boolean liveDataStalled;
 
@@ -1101,21 +1104,27 @@ public class TripService extends Service implements TripRecorder.EndListener
 			if (liveDataStalled)
 			{
 				recovery.onTrouble(ObdProt.getLastLiveAnswerMs());
+				if (!wasStalled)
+				{
+					// the silence is measured from the last answer of the car, or from
+					// the end of the setup when a reset has taken the last answer away
+					long silence = stallFacts.onStall(now, ObdProt.getLastLiveAnswerMs(),
+						supervisor.adapterSetUpAtMs());
+					logStall(StallLog.KIND_STALL, watchdog.getAttempts(),
+						"no live answer for " + silence + " ms");
+				}
 			}
 			else
 			{
 				recovery.onLiveAnswer(ObdProt.getLastLiveAnswerMs());
-			}
-			if (liveDataStalled && !wasStalled)
-			{
-				logStall(StallLog.KIND_STALL, watchdog.getAttempts(),
-					"no live answer for " + (now - ObdProt.getLastLiveAnswerMs()) + " ms");
-			}
-			else if (!liveDataStalled && wasStalled)
-			{
-				logStall(StallLog.KIND_RECOVERED, watchdog.getAttempts(),
-					"live data back after "
-						+ (now - ObdProt.getLastLiveAnswerMs()) + " ms of silence");
+				// "recovered" only when a new answer really arrived, and with the length
+				// of the silence which has just ended
+				long silence = stallFacts.onAnswer(ObdProt.getLastLiveAnswerMs());
+				if (silence != StallFacts.NONE)
+				{
+					logStall(StallLog.KIND_RECOVERED, watchdog.getAttempts(),
+						"live data back after " + silence + " ms of silence");
+				}
 			}
 			// A car which is switched off answers nothing for as long as it is off, and
 			// the search is asked again every four seconds: one line for each of those
