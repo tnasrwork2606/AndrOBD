@@ -71,7 +71,7 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 			{
 				// the page starts again from here: every gauge waits for its own
 				// answer instead of showing the one it had before the silence
-				freshSinceMs = System.currentTimeMillis();
+				freshSinceMs = LiveValues.now();
 			}
 			notifyDataSetChanged();
 		}
@@ -88,7 +88,7 @@ class ObdGaugeAdapter extends RecyclerView.Adapter<ObdGaugeAdapter.GaugeViewHold
 		{
 			return -1L;
 		}
-		return LiveValues.timestamp(((Number) pid).intValue(), System.currentTimeMillis());
+		return LiveValues.answerAt(((Number) pid).intValue());
 	}
 
 	/** @return true while the gauges show nothing */

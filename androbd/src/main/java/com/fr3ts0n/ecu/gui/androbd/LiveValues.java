@@ -45,6 +45,51 @@ public final class LiveValues
 	private static final ConcurrentHashMap<Integer, Sample> VALUES =
 		new ConcurrentHashMap<Integer, Sample>();
 
+	/**
+	 * The one clock of the readings, for every screen: the elapsed clock, the same
+	 * one the recorder stamps them with. A screen which used the wall clock read
+	 * every reading as years old, so the OBD Data list was always grey and the
+	 * gauges stayed empty after the first silence. It can be replaced for a test.
+	 */
+	private static volatile com.fr3ts0n.ecu.prot.obd.ObdProt.Clock clock;
+
+	/**
+	 * @param source the clock the screens use, or null for the elapsed clock
+	 */
+	public static void setClock(com.fr3ts0n.ecu.prot.obd.ObdProt.Clock source)
+	{
+		clock = source;
+	}
+
+	/**
+	 * @return now, on the one clock every reading is stamped with
+	 */
+	public static long now()
+	{
+		com.fr3ts0n.ecu.prot.obd.ObdProt.Clock source = clock;
+		return source == null ? android.os.SystemClock.elapsedRealtime() : source.now();
+	}
+
+	/**
+	 * @param pid the PID
+	 * @return true when that reading is fresh enough to be shown as live
+	 */
+	public static boolean isLive(int pid)
+	{
+		long now = now();
+		long at = timestamp(pid, now);
+		return at >= 0L && now - at >= 0L && now - at <= limitFor(pid);
+	}
+
+	/**
+	 * @param pid the PID
+	 * @return when it last answered on the clock of the readings, -1 when it never did
+	 */
+	public static long answerAt(int pid)
+	{
+		return timestamp(pid, now());
+	}
+
 	private LiveValues()
 	{
 		// static use only

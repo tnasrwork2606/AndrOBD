@@ -188,7 +188,7 @@ class ObdItemAdapter extends ArrayAdapter<Object>
     @Override
     public View getView(int position, View convertView, ViewGroup parent)
     {
-        long now = System.currentTimeMillis();
+        long now = LiveValues.now();
         ViewHolder holder;
         
         // get data PV
