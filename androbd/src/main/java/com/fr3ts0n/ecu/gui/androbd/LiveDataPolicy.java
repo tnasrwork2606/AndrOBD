@@ -97,6 +97,87 @@ public final class LiveDataPolicy
 		return isReadingStale(stalled, answeredAtMs, ageLimitMs, now);
 	}
 
+	/** nothing is shown: the data is live */
+	public static final int MESSAGE_NONE = 0;
+	/** the answers have stopped: reconnecting */
+	public static final int MESSAGE_RECONNECTING = 1;
+	/** the adapter is being set up again, or the data is not back yet */
+	public static final int MESSAGE_CONNECTING = 2;
+
+	/**
+	 * Which message explains the page, if any.
+	 * <p>
+	 * After a reset the stalled flag goes off at once and the setup notice only
+	 * comes ten seconds later, so the page was empty in between and nothing
+	 * explained it. One of the two messages stays on from the moment the answers
+	 * stop, or the adapter is set up again, until a new live answer has arrived.
+	 *
+	 * @param stalled true while the answers have stopped
+	 * @param setupSlow true when the setup has taken longer than the notice
+	 * @param recovering true when the data was lost and has not come back yet
+	 * @return one of the MESSAGE_ constants
+	 */
+	public static int message(boolean stalled, boolean setupSlow, boolean recovering)
+	{
+		if (stalled)
+		{
+			return MESSAGE_RECONNECTING;
+		}
+		if (setupSlow || recovering)
+		{
+			return MESSAGE_CONNECTING;
+		}
+		return MESSAGE_NONE;
+	}
+
+	/**
+	 * The state behind the message: from the moment the data is lost, or the
+	 * adapter is set up again, until a new live answer has arrived.
+	 */
+	public static final class Recovery
+	{
+		private boolean shown;
+		private long fromMs = -1L;
+
+		/**
+		 * @param liveAnswerMs the last live answer at the moment it went wrong
+		 */
+		public void onTrouble(long liveAnswerMs)
+		{
+			shown = true;
+			if (fromMs < 0L)
+			{
+				fromMs = liveAnswerMs;
+			}
+		}
+
+		/**
+		 * @param liveAnswerMs the last live answer now
+		 */
+		public void onLiveAnswer(long liveAnswerMs)
+		{
+			if (shown && liveAnswerMs > fromMs)
+			{
+				// a new answer: the data is back and the page can explain itself again
+				shown = false;
+				fromMs = -1L;
+			}
+		}
+
+		/** @return true while the data has not come back */
+		public boolean isShown()
+		{
+			return shown;
+		}
+
+		/** forget it: a new connection starts from nothing */
+		public void reset()
+		{
+			shown = false;
+			fromMs = -1L;
+		}
+	}
+
 	/** how long a connection may take to set the adapter up before the screens say so */
 	public static final long SETUP_NOTICE_MS = 10_000L;
 

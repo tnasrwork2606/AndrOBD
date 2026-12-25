@@ -1823,8 +1823,12 @@ public class MainActivity extends PluginManager
             return;
         }
         boolean stalled = TripService.isLiveDataStalled();
-        boolean connecting = !stalled && TripService.isSetupSlow();
-        if (stalled)
+        // after a reset the stalled flag goes off at once and the setup notice comes
+        // ten seconds later: the recovering state keeps one message on in between
+        int message = LiveDataPolicy.message(stalled, TripService.isSetupSlow(),
+            TripService.isRecovering());
+        boolean connecting = message == LiveDataPolicy.MESSAGE_CONNECTING;
+        if (message == LiveDataPolicy.MESSAGE_RECONNECTING)
         {
             obdMessage.setText(R.string.cockpit_reconnecting);
             obdMessage.setVisibility(View.VISIBLE);

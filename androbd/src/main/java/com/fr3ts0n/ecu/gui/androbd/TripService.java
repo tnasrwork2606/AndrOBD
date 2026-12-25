@@ -832,6 +832,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 			watchdog.getAttempts(), why);
 		setupRestart.onRestart(now);
 		adapterSetup.onRestart(now);
+		// the page must keep saying that the data is not there: the stalled flag goes
+		// off the moment the reset starts, and the setup notice comes ten seconds later
+		recovery.onTrouble(ObdProt.getLastLiveAnswerMs());
 		// the setup which starts now is not finished: the answers from before it must
 		// not let the live data start in the middle of it
 		supervisor.resetAdapter(System.currentTimeMillis());
@@ -876,6 +879,20 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	/** true while the link is up but the live answers have stopped */
 	private static volatile boolean liveDataStalled;
+
+	/**
+	 * The data was lost or the adapter is being set up again: the page keeps one
+	 * message until a new live answer has arrived.
+	 */
+	private static final LiveDataPolicy.Recovery recovery = new LiveDataPolicy.Recovery();
+
+	/**
+	 * @return true while the data has not come back after a stall or a reset
+	 */
+	public static boolean isRecovering()
+	{
+		return recovery.isShown();
+	}
 
 	/** true while the link is up and the adapter has not finished its setup */
 	private static volatile boolean setupSlow;
@@ -1081,6 +1098,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 			liveDataStalled = LiveDataPolicy.isLiveDataStalled(linkUp, adapterReady,
 				false, service, ObdProt.getLastLiveAnswerMs(), supervisor.adapterSetUpAtMs(),
 				now);
+			if (liveDataStalled)
+			{
+				recovery.onTrouble(ObdProt.getLastLiveAnswerMs());
+			}
+			else
+			{
+				recovery.onLiveAnswer(ObdProt.getLastLiveAnswerMs());
+			}
 			if (liveDataStalled && !wasStalled)
 			{
 				logStall(StallLog.KIND_STALL, watchdog.getAttempts(),
