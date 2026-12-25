@@ -95,6 +95,16 @@ final class StallLog
 	 */
 	static String withoutVehicleId(String lastCommand, String lastAnswer)
 	{
+		if (lastAnswer != null)
+		{
+			// the command on the line may already be the next one: the answer itself
+			// says which service it belongs to, and a 49 answer is a 09 answer
+			String answer = lastAnswer.trim().toUpperCase(Locale.US);
+			if (answer.startsWith("49") || answer.startsWith("014") && answer.contains("49"))
+			{
+				return "-";
+			}
+		}
 		if (lastCommand != null)
 		{
 			String command = lastCommand.trim().toUpperCase(Locale.US);

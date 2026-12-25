@@ -57,6 +57,11 @@ public class StallLogLinesTest
 			StallLog.withoutVehicleId("0904", "4904414243"));
 		assertEquals("an ordinary answer is kept", "4100BE3FA813",
 			StallLog.withoutVehicleId("0100", "4100BE3FA813"));
+		assertEquals("the command may already be the next one: the answer says it "
+			+ "is a 09 answer by itself", "-",
+			StallLog.withoutVehicleId("0100", "490201314A4C54313233343536373839"));
+		assertEquals("and an ordinary answer is still kept", "4100BE3FA813",
+			StallLog.withoutVehicleId("0100", "4100BE3FA813"));
 		String detail = StallLog.detail(StallLog.KIND_STALL, "0902",
 			"490201314A4C54313233343536373839", true, 1, "no live answer");
 		assertFalse("the line itself holds no vehicle id: " + detail,

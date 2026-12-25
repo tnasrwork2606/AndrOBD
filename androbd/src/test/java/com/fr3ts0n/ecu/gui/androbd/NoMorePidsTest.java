@@ -44,6 +44,8 @@ public class NoMorePidsTest
 		BenchLink link = new BenchLink(prot, clock);
 		link.driveWith(supervisor);
 		out[0] = link;
+		// the car answers NO DATA to 0120 from the first connection, as he asked
+		link.noDataFor("0120", "0140");
 		prot.reset();
 		link.advance(20000L);
 		return prot;
@@ -55,7 +57,6 @@ public class NoMorePidsTest
 		ServiceSupervisor supervisor = new ServiceSupervisor();
 		BenchLink[] link = new BenchLink[1];
 		ElmProt prot = setup(supervisor, link);
-		link[0].noDataFor("0120", "0140");
 		link[0].advance(20000L);
 		assertTrue("the setup finished although the car has no PIDs above 0x20, status "
 			+ prot.getStatus(), prot.getStatus() == ElmProt.STAT.ECU_DETECTED

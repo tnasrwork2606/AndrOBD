@@ -1682,7 +1682,11 @@ public class ElmProt
 						// adapter is set up and answering, so the status stays where it
 						// is. One unsupported PID used to turn the whole page to "No
 						// data" while the other readings were still coming.
-						if (status != STAT.CONNECTED && status != STAT.ECU_DETECTED)
+						// inside the setup the status stays where it is: a car which
+						// has no PIDs above 0x20 answers NO DATA to 0120, and turning
+						// the step into NODATA there lost the ECU detection for ever
+						if (!isSetupPhase() && status != STAT.CONNECTED
+							&& status != STAT.ECU_DETECTED)
 						{
 							setStatus(STAT.NODATA);
 						}
