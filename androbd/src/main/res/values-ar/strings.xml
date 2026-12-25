@@ -296,4 +296,10 @@
     <string name="graph_note_hint">اكتب ملاحظة</string>
     <string name="graph_note_saved">الملاحظة اتحفظت</string>
     <string name="graph_mark_saved">اتعلّمت اللحظة %1$s</string>
+
+    <!-- سجل التعطّل: اللي حصل لما الرابط بطّل يجاوب -->
+    <string name="stall_log_title">سجل التعطّل</string>
+    <string name="stall_log_summary">آخر ٢٠ مرة الرابط فيها اتعلّق أو رجع أو ضاعت منه بحثة أو الأدابتر اتعمله إعادة ضبط</string>
+    <string name="stall_log_empty">مفيش حاجة متسجّلة لسه.</string>
+    <string name="copy">انسخ</string>
 </resources>
