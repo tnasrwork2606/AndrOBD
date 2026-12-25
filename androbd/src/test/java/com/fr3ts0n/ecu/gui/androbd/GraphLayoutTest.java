@@ -110,14 +110,29 @@ public class GraphLayoutTest
 	@Test
 	public void theCockpitCarriesTheMarkButtonAt48dp() throws IOException
 	{
+		// G2 made it a round ImageButton with a flag icon and no text, so the button
+		// to look for is the ImageButton; the 48dp rule and the rule that there is
+		// exactly one mark button are unchanged
 		String xml = read(COCKPIT);
-		List<String> buttons = elements(xml, "Button");
-		assertTrue("the cockpit has the mark button", buttons.size() >= 1);
+		List<String> buttons = elements(xml, "ImageButton");
+		int marks = 0;
 		for (String button : buttons)
 		{
 			String id = attribute(button, "id");
+			if (id == null || !id.contains("mark"))
+			{
+				continue;
+			}
+			marks++;
 			assertTrue(id + " is 48dp tall, was " + attribute(button, "layout_height"),
 				dp(attribute(button, "layout_height")) >= 48f);
+			assertTrue(id + " is 48dp wide, was " + attribute(button, "layout_width"),
+				dp(attribute(button, "layout_width")) >= 48f);
+			assertTrue(id + " shows a flag icon, not text",
+				attribute(button, "text").isEmpty() && !attribute(button, "src").isEmpty());
+			assertTrue(id + " has a content description",
+				!attribute(button, "contentDescription").isEmpty());
 		}
+		assertTrue("the cockpit has exactly one mark button", marks == 1);
 	}
 }

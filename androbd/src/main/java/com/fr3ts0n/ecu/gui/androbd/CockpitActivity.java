@@ -105,7 +105,7 @@ public class CockpitActivity extends Activity
 		});
 
 		// the mark button: one tap marks the moment, with a short confirmation
-		Button mark = (Button) findViewById(R.id.cockpit_mark);
+		ImageButton mark = (ImageButton) findViewById(R.id.cockpit_mark);
 		mark.setOnClickListener(new View.OnClickListener()
 		{
 			@Override
@@ -206,7 +206,7 @@ public class CockpitActivity extends Activity
 	/** the mark button is placed by the page layout, like the menu button */
 	private void placeMarkButton(CockpitGeometry layout)
 	{
-		Button mark = (Button) findViewById(R.id.cockpit_mark);
+		ImageButton mark = (ImageButton) findViewById(R.id.cockpit_mark);
 		if (mark == null)
 		{
 			return;

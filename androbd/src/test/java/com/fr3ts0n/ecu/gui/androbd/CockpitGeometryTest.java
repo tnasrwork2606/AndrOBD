@@ -84,6 +84,16 @@ public class CockpitGeometryTest
 	}
 
 	@Test
+	public void bothPagesFitAtHisPhoneSize()
+	{
+		// the sizes he named for the pictures
+		checkPage(CockpitGeometry.PAGE_CAR, 1080f, 2316f);
+		checkPage(CockpitGeometry.PAGE_AIRCRAFT, 1080f, 2316f);
+		checkPage(CockpitGeometry.PAGE_CAR, 2316f, 1080f);
+		checkPage(CockpitGeometry.PAGE_AIRCRAFT, 2316f, 1080f);
+	}
+
+	@Test
 	public void bothPagesFitAt1536x900()
 	{
 		checkPage(CockpitGeometry.PAGE_CAR, 1536f, 900f);
@@ -143,7 +153,8 @@ public class CockpitGeometryTest
 	{
 		// the sizes a cockpit screen really has
 		float[][] screens = {{1024f, 600f, 1.0f}, {1024f, 600f, 1.5f}, {1280f, 720f, 1.5f},
-			{1536f, 900f, 1.5f}, {1080f, 2340f, 2.75f}};
+			{1536f, 900f, 1.5f}, {1080f, 2340f, 2.75f}, {1080f, 2316f, 2.75f},
+			{2316f, 1080f, 2.75f}};
 		for (float[] screen : screens)
 		{
 			float w = screen[0];
@@ -167,7 +178,8 @@ public class CockpitGeometryTest
 	public void theMarkButtonIsAtLeast48dpAndOnThePage()
 	{
 		float[][] screens = {{1024f, 600f, 1.0f}, {1024f, 600f, 1.5f}, {1280f, 720f, 1.5f},
-			{1536f, 900f, 1.5f}, {1080f, 2340f, 2.75f}};
+			{1536f, 900f, 1.5f}, {1080f, 2340f, 2.75f}, {1080f, 2316f, 2.75f},
+			{2316f, 1080f, 2.75f}};
 		for (float[] screen : screens)
 		{
 			float w = screen[0];

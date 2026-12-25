@@ -130,6 +130,8 @@ public final class CockpitGeometry
 	public float markCx;
 	public float markCy;
 	public float markW;
+	/** the mark button is round, the same size as the menu button */
+	public float markRadius;
 	public float markH;
 
 	// the recording mark
@@ -336,51 +338,119 @@ public final class CockpitGeometry
 
 	private void placeMarkButton(boolean aboveInLandscape, boolean aboveInPortrait)
 	{
-		boolean aboveTheMenu = landscape ? aboveInLandscape : aboveInPortrait;
-		markH = Math.max(48f * density, menuRadius * 1.6f);
-		markW = Math.max(48f * density, markH * 2.6f);
-		markCy = menuCy;
-		if (aboveTheMenu)
+		// a round button the size of the menu one, at least 8dp from it and clear of
+		// every dial, bar, tape, gauge and label: the first place which fits wins
+		markRadius = menuRadius;
+		markW = markRadius * 2f;
+		markH = markRadius * 2f;
+		float gap = 8f * density;
+		float step = menuRadius + gap + markRadius;
+		float edge = 4f * density + markRadius;
+		float[][] places = {
+			{menuCx, menuCy - step},
+			{menuCx - step, menuCy},
+			{menuCx + step, menuCy},
+			{menuCx, menuCy + step},
+			{w * 0.5f, edge},
+			{w * 0.5f, h - edge},
+			{edge, edge},
+			{w - edge, edge},
+			{edge, h - edge},
+			{w - edge, h - edge},
+		};
+		for (float[] place : places)
 		{
-			// above the menu, in the same free column
-			markCx = menuCx;
-			markCy = menuCy - menuRadius - 12f * density - markH / 2f;
-			markW = Math.max(48f * density, menuRadius * 2f);
-		}
-		else if (landscape)
-		{
-			// beside the menu, inside the band, on the side with the room
-			float room = Math.max(menuCx - menuRadius, w - menuCx - menuRadius);
-			float side = (menuCx - menuRadius >= w - menuCx - menuRadius) ? -1f : 1f;
-			markCx = menuCx + side * (menuRadius + 12f * density + markW / 2f);
-			if (room < markW + 12f * density)
+			if (markClearAt(place[0], place[1], gap))
 			{
-				markW = Math.max(48f * density, room - 12f * density);
-				markCx = menuCx + side * (menuRadius + 12f * density + markW / 2f);
+				markCx = place[0];
+				markCy = place[1];
+				return;
+			}
+		}
+		markCx = places[0][0];
+		markCy = places[0][1];
+	}
+
+	/**
+	 * @param cx where the mark button would sit
+	 * @param cy and where
+	 * @param gap how far it has to stay from the menu button
+	 * @return true when nothing else is there
+	 */
+	private boolean markClearAt(float cx, float cy, float gap)
+	{
+		// a margin of its own size around the button, so it never looks wedged against
+		// a tape, a dial or a bar
+		float r = markRadius + 8f * density;
+		if (cx - markRadius < 0f || cx + markRadius > w
+			|| cy - markRadius < 0f || cy + markRadius > h)
+		{
+			return false;
+		}
+		if (circleTouchesCircle(cx, cy, markRadius + gap, menuCx, menuCy, menuRadius))
+		{
+			return false;
+		}
+		for (int i = 0; i < cellCount; i++)
+		{
+			if (touches(cx, cy, r, cellCx[i], cellLabelY[i], cellLabelSize,
+				cellWidth[i] / 2f) || touches(cx, cy, r, cellCx[i], cellValueY[i],
+				cellValueSize, cellWidth[i] / 2f))
+			{
+				return false;
+			}
+		}
+		if (page == PAGE_CAR)
+		{
+			if (circleTouchesCircle(cx, cy, r, speedCx, speedCy, dialRadius)
+				|| circleTouchesCircle(cx, cy, r, rpmCx, rpmCy, dialRadius)
+				|| touchesBar(cx, cy, r))
+			{
+				return false;
+			}
+			if (touches(cx, cy, r, barX, throttlePercentY, throttleTextSize,
+				throttleTextSize) || touches(cx, cy, r, barX, throttleLabelY,
+				throttleLabelSize, throttleLabelSize))
+			{
+				return false;
 			}
 		}
 		else
 		{
-			// beside the menu, on the side the page leaves free
-			markW = Math.max(48f * density, menuRadius * 2f);
-			markCx = menuCx + menuRadius + 12f * density + markW / 2f;
+			if (circleTouchesCircle(cx, cy, r, gaugeLeftCx, gaugeCy, gaugeRadius)
+				|| circleTouchesCircle(cx, cy, r, gaugeRightCx, gaugeCy, gaugeRadius)
+				|| touchesTape(cx, cy, r))
+			{
+				return false;
+			}
+			if (touches(cx, cy, r, recordingX, recordingY, recordingTextSize,
+				recordingTextSize))
+			{
+				return false;
+			}
 		}
-		if (markCx - markW / 2f < 4f * density)
-		{
-			markCx = 4f * density + markW / 2f;
-		}
-		if (markCx + markW / 2f > w - 4f * density)
-		{
-			markCx = w - 4f * density - markW / 2f;
-		}
-		if (markCy - markH / 2f < 4f * density)
-		{
-			markCy = 4f * density + markH / 2f;
-		}
-		if (markCy + markH / 2f > h - 4f * density)
-		{
-			markCy = h - 4f * density - markH / 2f;
-		}
+		return true;
+	}
+
+	/** @return true when that circle touches the throttle bar */
+	private boolean touchesBar(float cx, float cy, float radius)
+	{
+		float halfW = barWidth / 2f;
+		float nearestX = Math.max(barX - halfW, Math.min(cx, barX + halfW));
+		float nearestY = Math.max(barTop, Math.min(cy, barBottom));
+		float dx = cx - nearestX;
+		float dy = cy - nearestY;
+		return dx * dx + dy * dy < radius * radius;
+	}
+
+	/** @return true when that circle touches the speed tape */
+	private boolean touchesTape(float cx, float cy, float radius)
+	{
+		float nearestX = Math.max(speedTapeLeft, Math.min(cx, speedTapeRight));
+		float nearestY = Math.max(tapeTop, Math.min(cy, tapeBottom));
+		float dx = cx - nearestX;
+		float dy = cy - nearestY;
+		return dx * dx + dy * dy < radius * radius;
 	}
 
 	private void buildAircraft(CockpitLabels labels)
@@ -592,36 +662,80 @@ public final class CockpitGeometry
 	/** the mark button must be large enough, on the page, and clear of every label */
 	private void markProblems(CockpitLabels labels, TextMeasure measure, List<String> out)
 	{
-		if (markW < 48f * density || markH < 48f * density)
+		// a placement which predates the round button still gets checked, with the
+		// radius its own box implies
+		float markRadius = this.markRadius > 0f ? this.markRadius
+			: Math.min(markW, markH) / 2f;
+		if (markRadius * 2f < 48f * density)
 		{
 			out.add("the mark button is smaller than 48dp");
 		}
-		if (markCx - markW / 2f < 0f || markCx + markW / 2f > w
-			|| markCy - markH / 2f < 0f || markCy + markH / 2f > h)
+		if (markCx - markRadius < 0f || markCx + markRadius > w
+			|| markCy - markRadius < 0f || markCy + markRadius > h)
 		{
 			out.add("the mark button runs off the page");
 		}
-		float halfW = markW / 2f;
-		float halfH = markH / 2f;
+		// it is a round button next to the menu one, with room between them
+		if (circleTouchesCircle(markCx, markCy, markRadius + 8f * density, menuCx, menuCy,
+			menuRadius))
+		{
+			out.add("the mark button is closer than 8dp to the menu button");
+		}
 		for (int i = 0; i < cellCount; i++)
 		{
-			if (touchesRect(cellCx[i], cellLabelY[i], cellLabelSize,
-				measure.width(cellLabel[i], cellLabelSize, false)))
+			if (touches(markCx, markCy, markRadius, cellCx[i], cellLabelY[i], cellLabelSize,
+				cellWidth[i] / 2f))
 			{
 				out.add("the mark button touches cell " + i + " label");
 			}
-			if (touchesRect(cellCx[i], cellValueY[i], cellValueSize,
-				measure.width(cellValue[i], cellValueSize, true)))
+			if (touches(markCx, markCy, markRadius, cellCx[i], cellValueY[i], cellValueSize,
+				cellWidth[i] / 2f))
 			{
 				out.add("the mark button touches cell " + i + " value");
 			}
 		}
-		// it never sits on the menu button either
-		float dx = Math.abs(markCx - menuCx);
-		float dy = Math.abs(markCy - menuCy);
-		if (dx < halfW + menuRadius && dy < halfH + menuRadius)
+		if (page == PAGE_CAR)
 		{
-			out.add("the mark button touches the menu button");
+			if (circleTouchesCircle(markCx, markCy, markRadius, speedCx, speedCy, dialRadius))
+			{
+				out.add("the mark button touches the speed dial");
+			}
+			if (circleTouchesCircle(markCx, markCy, markRadius, rpmCx, rpmCy, dialRadius))
+			{
+				out.add("the mark button touches the rpm dial");
+			}
+			if (touchesBar(markCx, markCy, markRadius))
+			{
+				out.add("the mark button touches the throttle bar");
+			}
+			if (touches(markCx, markCy, markRadius, barX, throttlePercentY, throttleTextSize,
+				measure.width(WIDEST_PERCENT, throttleTextSize, true) / 2f))
+			{
+				out.add("the mark button touches the throttle percent");
+			}
+			if (touches(markCx, markCy, markRadius, barX, throttleLabelY, throttleLabelSize,
+				measure.width(labels.throttle, throttleLabelSize, false) / 2f))
+			{
+				out.add("the mark button touches the throttle label");
+			}
+		}
+		else
+		{
+			if (circleTouchesCircle(markCx, markCy, markRadius, gaugeLeftCx, gaugeCy,
+				gaugeRadius) || circleTouchesCircle(markCx, markCy, markRadius, gaugeRightCx,
+				gaugeCy, gaugeRadius))
+			{
+				out.add("the mark button touches a gauge");
+			}
+			if (touchesTape(markCx, markCy, markRadius))
+			{
+				out.add("the mark button touches the speed tape");
+			}
+			if (touches(markCx, markCy, markRadius, recordingX, recordingY, recordingTextSize,
+				measure.width(labels.recording, recordingTextSize, true) / 2f))
+			{
+				out.add("the mark button touches the recording mark");
+			}
 		}
 	}
 

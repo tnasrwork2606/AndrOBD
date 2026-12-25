@@ -249,6 +249,7 @@
     <string name="graph_marks">اللحظات</string>
     <string name="graph_no_marks">مفيش لحظات مسجلة</string>
     <string name="graph_mark_now">علّم اللحظة</string>
+    <string name="cockpit_mark_moment">علّم اللحظة</string>
     <string name="graph_lamp_at_start">اللمبة كانت منورة من بداية الرحلة</string>
     <string name="graph_seen_later">العلامة دي وقت ما البرنامج شاف التغيير. العطل نفسه ممكن يكون قبلها بثواني.</string>
     <string name="graph_per_minute">بيانات مختصرة لكل دقيقة</string>

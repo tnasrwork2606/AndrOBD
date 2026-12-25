@@ -466,6 +466,7 @@ period of time while the ECU recalibrates itself.
     <string name="graph_marks">Moments</string>
     <string name="graph_no_marks">No moments saved</string>
     <string name="graph_mark_now">Mark the moment</string>
+    <string name="cockpit_mark_moment">Mark the moment</string>
     <string name="graph_lamp_at_start">The lamp was on from the start of the trip</string>
     <string name="graph_seen_later">The mark is when the app saw the change. The fault itself can be a few seconds earlier.</string>
     <string name="graph_per_minute">Per minute data</string>
