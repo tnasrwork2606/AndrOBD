@@ -72,6 +72,31 @@ public final class LiveDataPolicy
 		return now - answeredAtMs > Math.max(1L, ageLimitMs);
 	}
 
+	/**
+	 * The same rule for a screen which can show more than the live data.
+	 * <p>
+	 * Freeze frame and vehicle information are not in the live readings at all, so
+	 * the rule for a live reading would grey every one of them for ever. Only
+	 * service 1 is live, and only its readings are greyed when they stop arriving.
+	 *
+	 * @param service the service the screen is showing
+	 * @param stalled true while the answers have stopped
+	 * @param answeredAtMs when the reading arrived, -1 when it never did
+	 * @param ageLimitMs how old it may be
+	 * @param now the moment
+	 * @return true when the reading must be shown as not live
+	 */
+	public static boolean isReadingStale(int service, boolean stalled, long answeredAtMs,
+	                                     long ageLimitMs, long now)
+	{
+		if (service != SERVICE_DATA)
+		{
+			// freeze frame, vehicle information and the rest are not live readings
+			return false;
+		}
+		return isReadingStale(stalled, answeredAtMs, ageLimitMs, now);
+	}
+
 	/** how long a connection may take to set the adapter up before the screens say so */
 	public static final long SETUP_NOTICE_MS = 10_000L;
 

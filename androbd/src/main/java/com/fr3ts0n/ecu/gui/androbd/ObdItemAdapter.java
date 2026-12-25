@@ -18,6 +18,8 @@
 
 package com.fr3ts0n.ecu.gui.androbd;
 
+import com.fr3ts0n.ecu.prot.obd.ObdProt;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.PorterDuff;
@@ -256,7 +258,10 @@ class ObdItemAdapter extends ArrayAdapter<Object>
         }
         // a reading which is not live is greyed, and its bar is not drawn: the
         // numbers from before the silence must not look like the car's numbers
-        boolean stale = LiveDataPolicy.isReadingStale(TripService.isLiveDataStalled(),
+        // only the live data is greyed when it stops: the freeze frame and the
+        // vehicle information are not in the live readings at all
+        int service = (CommService.elm == null) ? ObdProt.OBD_SVC_NONE : CommService.elm.getService();
+        boolean stale = LiveDataPolicy.isReadingStale(service, TripService.isLiveDataStalled(),
                 LiveValues.timestamp(pid, now), LiveValues.limitFor(pid), now);
         holder.tvValue.setText(fmtText);
         holder.tvUnits.setText(currPv.getUnits());
