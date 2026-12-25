@@ -259,8 +259,26 @@ public class TripCleanupTest
 		store.recording = true;
 		store.trips.add(Long.valueOf(2000L));
 		store.tables.put(Long.valueOf(2000L), new HashMap<Long, Integer>());
-		assertEquals("the stale cleanup may run during a trip", TripCleanup.STEP_NEXT,
-			new TripCleanup(store).step());
+		int before = countCleans(store);
+		// it may run during a trip, but one step a minute, not one after another
+		assertEquals("the stale cleanup runs during a trip, one step at a time",
+			TripCleanup.STEP_WAIT, new TripCleanup(store).step());
+		assertEquals("and it cleaned one trip", before + 1, countCleans(store));
+	}
+
+	@Test
+	public void aTripWhichComesBackIsNotCleanedTwiceInOneRun()
+	{
+		// the store keeps a trip whose only old readings are the ones near a mark
+		final FakeStore store = new FakeStore(1);
+		store.stepMs = 0L;
+		TripCleanup driver = new TripCleanup(store);
+		assertEquals("the first step cleans it", TripCleanup.STEP_NEXT, driver.step());
+		// the store answers with the same trip again
+		store.trips.add(Long.valueOf(1000L));
+		assertEquals("the second step does not clean it again", TripCleanup.STEP_DONE,
+			driver.step());
+		assertEquals("so it was cleaned once", 1, countCleans(store));
 	}
 
 	@Test

@@ -71,9 +71,18 @@ public final class TripCleanup
 
 	private final Steps steps;
 
+	/** the trips this run has already cleaned, so one run never does one twice */
+	private final java.util.Set<Long> cleaned = new java.util.HashSet<Long>();
+
 	public TripCleanup(Steps steps)
 	{
 		this.steps = steps;
+	}
+
+	/** @param tripId a trip @return true when this run has cleaned it already */
+	boolean wasCleaned(long tripId)
+	{
+		return cleaned.contains(Long.valueOf(tripId));
 	}
 
 	/** @param nowMs a moment @return the start of its day */
@@ -103,12 +112,18 @@ public final class TripCleanup
 		}
 		long threshold = ReadingRetention.cutoffMs(now);
 		long trip = steps.oldestTripToClean(threshold);
-		if (trip == 0L)
+		if (trip == 0L || wasCleaned(trip))
 		{
+			// nothing left, or the same trip again: a trip which only has the kept
+			// readings near a mark is finished, and this run has done its part
 			steps.markDone(today);
 			return STEP_DONE;
 		}
 		steps.cleanOneTrip(trip, threshold);
-		return STEP_NEXT;
+		cleaned.add(Long.valueOf(trip));
+		// while a trip is being recorded and the cleanup is stale, one step a minute:
+		// posting the next step at once ran them one after another and took the whole
+		// cleanup out of the recording
+		return steps.tripRecording() ? STEP_WAIT : STEP_NEXT;
 	}
 }

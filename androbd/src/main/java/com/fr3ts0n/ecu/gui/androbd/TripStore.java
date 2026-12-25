@@ -709,8 +709,13 @@ public class TripStore
 	/** @return the oldest trip which still has raw readings past the cutoff, 0 when none */
 	public synchronized long oldestTripToClean(long threshold)
 	{
+		// a trip whose only old readings are the ones near a mark is finished: without
+		// the same mark windows as the drop, the same trip came back for ever and the
+		// trips behind it were never cleaned
 		Cursor cursor = db().rawQuery(YarisSchema.OLDEST_TRIP_TO_CLEAN_SQL,
-			new String[]{String.valueOf(threshold)});
+			new String[]{String.valueOf(threshold), TripMark.KIND_FAULT,
+				TripMark.KIND_LAMP_AT_START, TripMark.KIND_MANUAL,
+				String.valueOf(ReadingRetention.MARK_WINDOW_MS)});
 		try
 		{
 			return cursor.moveToNext() ? cursor.getLong(0) : 0L;

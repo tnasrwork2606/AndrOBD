@@ -119,7 +119,11 @@ public final class YarisSchema
 
 	/** the oldest trip which still has raw readings past the cutoff, if any */
 	public static final String OLDEST_TRIP_TO_CLEAN_SQL =
-		"SELECT trip_id FROM " + T_READING + " WHERE ts_ms < ? ORDER BY trip_id LIMIT 1";
+		"SELECT trip_id FROM " + T_READING + " WHERE ts_ms < ?"
+			+ " AND NOT EXISTS (SELECT 1 FROM " + T_APP_EVENT
+			+ " WHERE kind IN (?, ?, ?) AND ABS(" + T_APP_EVENT + ".ts_ms - "
+			+ T_READING + ".ts_ms) <= ?)"
+			+ " ORDER BY trip_id LIMIT 1";
 
 	private static String rollupUpdateTripSql()
 	{
