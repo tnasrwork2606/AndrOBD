@@ -877,13 +877,16 @@ public class ElmProt
 				+ quietProbes + ")");
 			return requestOneNow();
 		}
-		if (isCommandOutstanding() && nowMs - lastRxMs < QUIET_MS
+		if (service == OBD_SVC_DATA
+			&& isCommandOutstanding() && nowMs - lastRxMs < QUIET_MS
 			&& ObdProt.getLastLiveAnswerMs() > 0L
 			&& nowMs - ObdProt.getLastLiveAnswerMs() >= LIVE_SILENCE_MS)
 		{
 			// the adapter keeps sending text but no live answer arrives: it is
 			// working on something of its own, and a line which is never quiet is a
-			// line which can never be recovered
+			// line which can never be recovered. Only live data is measured this way:
+			// a freeze frame or a vehicle information read has no live answers by
+			// its nature, and halting the line for it cut the request rate in half
 			haltLine(nowMs, "text keeps arriving without a live answer for "
 				+ (nowMs - ObdProt.getLastLiveAnswerMs()) + " ms");
 			return true;
