@@ -742,13 +742,8 @@ public class TripStore
 		database.beginTransaction();
 		try
 		{
-			Object[] bound = new Object[7];
-			for (int i = 0; i < 6; i++)
-			{
-				bound[i] = Long.valueOf(threshold);
-			}
-			bound[6] = Long.valueOf(tripId);
-			database.execSQL(YarisSchema.ROLLUP_UPDATE_TRIP_SQL, bound);
+			database.execSQL(YarisSchema.ROLLUP_UPDATE_TRIP_SQL,
+				rollupUpdateArgs(threshold, tripId));
 			database.execSQL(YarisSchema.ROLLUP_INSERT_TRIP_SQL,
 				new Object[]{Long.valueOf(threshold), Long.valueOf(tripId)});
 			database.execSQL(YarisSchema.PRUNE_TRIP_SQL,
@@ -762,6 +757,27 @@ public class TripStore
 			database.endTransaction();
 		}
 		return true;
+	}
+
+	/**
+	 * The values for {@link YarisSchema#ROLLUP_UPDATE_TRIP_SQL}, in the order the
+	 * statement asks for them.
+	 * <p>
+	 * The trip id is not the last one: the four sub-selects of the SET clause come
+	 * first, then the WHERE of the row, then the two sub-selects which keep the
+	 * guard. Binding the trip id last made every update touch no row at all, so a
+	 * minute which was already there was never refreshed.
+	 *
+	 * @param threshold readings older than this are rolled up
+	 * @param tripId the trip whose minutes are updated
+	 * @return the seven values, in the order of the statement
+	 */
+	static Object[] rollupUpdateArgs(long threshold, long tripId)
+	{
+		// 0..3 the SET sub-selects, 4 the row's own trip, 5..6 the guard sub-selects
+		return new Object[]{Long.valueOf(threshold), Long.valueOf(threshold),
+			Long.valueOf(threshold), Long.valueOf(threshold), Long.valueOf(tripId),
+			Long.valueOf(threshold), Long.valueOf(threshold)};
 	}
 
 	/** @return true when a full cleanup has finished on that day already */
