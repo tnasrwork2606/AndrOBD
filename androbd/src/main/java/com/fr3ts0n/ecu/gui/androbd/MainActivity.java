@@ -971,6 +971,9 @@ public class MainActivity extends PluginManager
         getMenuInflater().inflate(R.menu.main, menu);
         // Inflate the OBD services submenu for diagnostic functions
         getMenuInflater().inflate(R.menu.obd_services, menu.findItem(R.id.obd_services).getSubMenu());
+        // the plug and unplug icons were almost white on the light bar: they take
+        // the theme's own icon colour, as the three-dot menu does
+        tintConnectionIcons(menu);
         MainActivity.menu = menu;
         // update menu item status for current conversion system
         setConversionSystem(EcuDataItem.cnvSystem);
@@ -979,6 +982,41 @@ public class MainActivity extends PluginManager
         updateMenuVisibility();
         
         return true;
+    }
+
+    /**
+     * @param menu the top bar menu
+     */
+    private void tintConnectionIcons(Menu menu)
+    {
+        int colour = themeIconColour();
+        int[] ids = {R.id.secure_connect_scan, R.id.disconnect};
+        for (int id : ids)
+        {
+            MenuItem item = menu.findItem(id);
+            if (item == null || item.getIcon() == null)
+            {
+                continue;
+            }
+            Drawable icon = item.getIcon().mutate();
+            icon.setTint(colour);
+            item.setIcon(icon);
+        }
+    }
+
+    /** @return the colour the theme gives its icons */
+    private int themeIconColour()
+    {
+        android.util.TypedValue value = new android.util.TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.colorControlNormal, value, true))
+        {
+            if (value.resourceId != 0)
+            {
+                return getResources().getColor(value.resourceId);
+            }
+            return value.data;
+        }
+        return getResources().getColor(android.R.color.white);
     }
 
     /**
