@@ -780,7 +780,11 @@ public class MainActivity extends PluginManager
 
         // stop data display update timer
         updateTimer.cancel();
-        
+
+        // and the message check: it ran for ever, once a second, after the page was
+        // gone, holding the activity through the handler
+        mHandler.removeCallbacks(messageCheck);
+
         // Clean up resources to prevent memory leaks
         ModernUiUtils.optimizeListView(getListView());
     }
@@ -822,6 +826,9 @@ public class MainActivity extends PluginManager
     @Override
     protected void onDestroy()
     {
+        // the message check must not outlive the page
+        mHandler.removeCallbacks(messageCheck);
+
         // Stop toolbar hider thread
         setAutoHider(false);
 
