@@ -54,6 +54,18 @@ final class BenchLink implements TelegramWriter
 	/** the app asked for headers */
 	private boolean headersOn;
 
+	/** commands which are answered with NO DATA, as a car without those PIDs does */
+	private final java.util.Set<String> noData = new java.util.HashSet<String>();
+
+	/** @param commands the commands which answer NO DATA from now on */
+	void noDataFor(String... commands)
+	{
+		for (String command : commands)
+		{
+			noData.add(command.toUpperCase(Locale.US));
+		}
+	}
+
 	/** the adapter keeps saying it is working */
 	private boolean chatter;
 	/** a slow bus start: the first 0100 answer takes this long */
@@ -507,6 +519,10 @@ final class BenchLink implements TelegramWriter
 			return carOffText;
 		}
 		String upper = command.toUpperCase(Locale.US);
+		if (noData.contains(upper))
+		{
+			return "NO DATA";
+		}
 		if ("ATZ".equals(upper) || "ATI".equals(upper))
 		{
 			return "ELM327 v1.5";

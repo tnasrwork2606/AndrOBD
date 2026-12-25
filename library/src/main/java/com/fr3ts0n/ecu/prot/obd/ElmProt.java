@@ -1062,6 +1062,17 @@ public class ElmProt
 	}
 
 	/** @return true while the adapter is being set up, before the ECU was found */
+	/**
+	 * @return true when the search for the car is the command on the line. Only
+	 *         0100 is the search: NO DATA to 0120 or 0140 means that there are no
+	 *         more supported PIDs, which is the normal end of that part of the
+	 *         setup, and asking it again repeated that request for ever.
+	 */
+	private boolean isSearchOnTheLine()
+	{
+		return lastCommand != null && "0100".equals(new String(lastCommand).trim());
+	}
+
 	private boolean isSetupPhase()
 	{
 		return status == STAT.UNDEFINED || status == STAT.INITIALIZING
@@ -1660,7 +1671,7 @@ public class ElmProt
 						break;
 
 					case NODATA:
-						if (isSetupPhase())
+						if (isSetupPhase() && isSearchOnTheLine())
 						{
 							// no car answered the search: the same waiting as above
 							waitingForCar = true;
