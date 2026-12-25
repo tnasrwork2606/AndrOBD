@@ -140,6 +140,23 @@ public final class CockpitGeometry
 	public float recordingY;
 	public float recordingDotRadius;
 	public float recordingTextSize;
+	/** the baseline of the word under the dot, when the mark is drawn above */
+	public float recordingWordBaseline;
+	/** half the width of the recording word */
+	public float recordingHalfW;
+	/** the "Connecting to the car" / "Reconnecting data" line */
+	public float messageSize;
+	public float messageLeftX;
+	public float messageBaseline;
+	public float messageMiddleX;
+	public float messageHalfW;
+	/** true when the message is centred in the free band between the tapes */
+	public boolean messageBetweenTapes;
+	/** the DEMO label, right aligned in the corner */
+	public float demoSize;
+	public float demoRightX;
+	public float demoBaseline;
+	public float demoHalfW;
 
 	private TextMeasure measure;
 	private float density = 1f;
@@ -227,6 +244,12 @@ public final class CockpitGeometry
 			recordingX = w * 0.5f;
 			recordingY = h * 0.030f;
 			recordingTextSize = h * 0.026f;
+			messageSize = cellLabelSize * 1.1f;
+			messageLeftX = 12f * density;
+			messageBaseline = 10f * density + messageSize;
+			demoSize = cellLabelSize * 1.2f;
+			demoRightX = w - 12f * density;
+			demoBaseline = 20f * density;
 			separatorY = 0f;
 			// five cells in one row
 			cellCount = 5;
@@ -255,6 +278,12 @@ public final class CockpitGeometry
 			recordingX = w * 0.5f;
 			recordingY = h * 0.022f;
 			recordingTextSize = h * 0.014f;
+			messageSize = cellLabelSize * 1.1f;
+			messageLeftX = 12f * density;
+			messageBaseline = 10f * density + messageSize;
+			demoSize = cellLabelSize * 1.2f;
+			demoRightX = w - 12f * density;
+			demoBaseline = 20f * density;
 			separatorY = 0f;
 			// three cells in one row and two in the next
 			cellCount = 5;
@@ -305,6 +334,12 @@ public final class CockpitGeometry
 			menuCx = w * 0.88f;
 			menuCy = h * 0.71f;
 		}
+		recordingDotRadius = recordingTextSize * 0.45f;
+		recordingWordBaseline = recordingY + recordingDotRadius + recordingTextSize;
+		measureMessageAndDemo(labels);
+		// the flag goes above the menu, in the same column: the throttle bar gives
+		// way, the dials keep their size
+		makeRoomAboveMenu();
 		placeMarkButton(false, true);
 		innerRadius = dialRadius * 0.45f;
 		rimWidth = dialRadius * 0.03f;
@@ -312,7 +347,6 @@ public final class CockpitGeometry
 		rpmValueSize = dialRadius * 0.31f;
 		dialUnitSize = dialRadius * 0.09f;
 		dialNumberSize = dialRadius * 0.115f;
-		recordingDotRadius = recordingTextSize * 0.45f;
 		cellLabel[0] = labels.battery;
 		cellValue[0] = WIDEST_VOLT;
 		cellLabel[1] = labels.trip;
@@ -344,7 +378,8 @@ public final class CockpitGeometry
 		markW = markRadius * 2f;
 		markH = markRadius * 2f;
 		float gap = 8f * density;
-		float step = menuRadius + gap + markRadius;
+		// half a pixel of slack, so "at least 8dp" is not decided by float rounding
+		float step = menuRadius + gap + markRadius + 0.5f;
 		float edge = 4f * density + markRadius;
 		float[][] places = {
 			{menuCx, menuCy - step},
@@ -377,6 +412,70 @@ public final class CockpitGeometry
 	 * @param gap how far it has to stay from the menu button
 	 * @return true when nothing else is there
 	 */
+	/** @return that size, shrunk until the widest word fits the room */
+	private float fitLabels(float size, float allowed, String... words)
+	{
+		if (measure == null)
+		{
+			return size;
+		}
+		float widest = 0f;
+		for (String word : words)
+		{
+			widest = Math.max(widest, measure.width(word, size, false));
+		}
+		if (widest <= allowed || widest <= 0f)
+		{
+			return size;
+		}
+		return size * allowed / widest;
+	}
+
+	/** measures the words the page writes over the dials, so a button can avoid them */
+	private void measureMessageAndDemo(CockpitLabels labels)
+	{
+		if (measure == null)
+		{
+			messageHalfW = 0f;
+			demoHalfW = 0f;
+			recordingHalfW = 0f;
+			return;
+		}
+		// the wider of the two messages, so the place holds whichever one shows
+		messageHalfW = Math.max(measure.width(labels.connecting, messageSize, true),
+			measure.width(labels.reconnecting, messageSize, true)) / 2f;
+		demoHalfW = measure.width(labels.demo, demoSize, true) / 2f;
+		recordingHalfW = measure.width(labels.recording, recordingTextSize, true) / 2f;
+		if (messageBetweenTapes)
+		{
+			messageMiddleX = (speedTapeRight + rpmTapeLeft) / 2f;
+			messageLeftX = messageMiddleX;
+		}
+		else
+		{
+			messageMiddleX = messageLeftX + messageHalfW;
+		}
+	}
+
+	/**
+	 * The flag sits above the menu button, in its column. The throttle bar and its
+	 * label give way: the bar stops above the label, the label above the flag. The
+	 * dials are not touched.
+	 */
+	private void makeRoomAboveMenu()
+	{
+		float gap = 8f * density;
+		float step = menuRadius + gap + menuRadius + 0.5f;
+		float flagCy = menuCy - step;
+		float labelBaseline = flagCy - menuRadius - gap - throttleLabelSize * 0.3f;
+		float shortened = labelBaseline - throttleLabelSize - gap;
+		if (shortened > barTop + h * 0.05f)
+		{
+			throttleLabelY = labelBaseline;
+			barBottom = shortened;
+		}
+	}
+
 	private boolean markClearAt(float cx, float cy, float gap)
 	{
 		// a margin of its own size around the button, so it never looks wedged against
@@ -399,6 +498,11 @@ public final class CockpitGeometry
 			{
 				return false;
 			}
+		}
+		if (touchesRecording(cx, cy, r) || touchesDemo(cx, cy, r)
+			|| touchesMessage(cx, cy, r))
+		{
+			return false;
 		}
 		if (page == PAGE_CAR)
 		{
@@ -555,6 +659,10 @@ public final class CockpitGeometry
 				cellLabelY[i] = rowValueY - cellValueSize * 0.95f - cellLabelSize * 0.35f;
 			}
 		}
+		// the two words under the gauges have to fit the gauge at every size
+		gaugeLabelSize = fitLabels(gaugeLabelSize, gaugeRadius * 2f, labels.throttleOpen,
+			labels.engineLoad);
+		gaugeLabelY = gaugeCy - gaugeRadius - gaugeLabelSize * 0.6f;
 		cellLabel[0] = labels.trip;
 		cellValue[0] = WIDEST_DISTANCE;
 		cellLabel[1] = labels.fuelUsed;
@@ -562,6 +670,27 @@ public final class CockpitGeometry
 		cellLabel[2] = labels.per100km;
 		cellValue[2] = WIDEST_CONSUMPTION;
 		recordingDotRadius = recordingTextSize * 0.45f;
+		recordingWordBaseline = recordingY;
+		messageSize = cellLabelSize * 1.1f;
+		if (landscape)
+		{
+			// between the tapes, under the battery bar and above the divider
+			messageBetweenTapes = true;
+			messageMiddleX = (speedTapeRight + rpmTapeLeft) / 2f;
+			messageBaseline = batteryBarY + (separatorY - batteryBarY) * 0.55f
+				+ messageSize * 0.35f;
+			messageLeftX = messageMiddleX;
+		}
+		else
+		{
+			messageLeftX = 12f * density;
+			messageBaseline = separatorY - messageSize * 0.6f;
+			messageMiddleX = messageLeftX;
+		}
+		demoSize = cellLabelSize * 1.2f;
+		demoRightX = w - 12f * density;
+		demoBaseline = 20f * density;
+		measureMessageAndDemo(labels);
 		// the menu button at the bottom left, clear of the cells and the mark
 		menuRadius = landscape ? Math.max(h * 0.045f, 24f * density) : 28f * density;
 		if (landscape)
@@ -681,6 +810,18 @@ public final class CockpitGeometry
 		{
 			out.add("the mark button is closer than 8dp to the menu button");
 		}
+		if (touchesRecording(markCx, markCy, markRadius))
+		{
+			out.add("the mark button covers the recording mark");
+		}
+		if (touchesDemo(markCx, markCy, markRadius))
+		{
+			out.add("the mark button covers the DEMO label");
+		}
+		if (touchesMessage(markCx, markCy, markRadius))
+		{
+			out.add("the mark button covers the connecting message");
+		}
 		for (int i = 0; i < cellCount; i++)
 		{
 			if (touches(markCx, markCy, markRadius, cellCx[i], cellLabelY[i], cellLabelSize,
@@ -737,6 +878,46 @@ public final class CockpitGeometry
 				out.add("the mark button touches the recording mark");
 			}
 		}
+	}
+
+	/** @return true when that circle covers the recording dot or its word */
+	private boolean touchesRecording(float cx, float cy, float radius)
+	{
+		if (recordingStyle == RECORDING_ABOVE)
+		{
+			if (touches(cx, cy, radius, recordingX, recordingY, recordingTextSize,
+				recordingTextSize))
+			{
+				return true;
+			}
+			return touches(cx, cy, radius, recordingX,
+				recordingWordBaseline - recordingTextSize * 0.5f, recordingTextSize,
+				recordingHalfW);
+		}
+		return touches(cx, cy, radius, recordingX - recordingDotRadius * 2f, recordingY,
+			recordingTextSize, recordingHalfW + recordingDotRadius * 2f);
+	}
+
+	/** @return true when that circle covers the DEMO label */
+	private boolean touchesDemo(float cx, float cy, float radius)
+	{
+		if (demoHalfW <= 0f)
+		{
+			return false;
+		}
+		return touches(cx, cy, radius, demoRightX - demoHalfW, demoBaseline, demoSize,
+			demoHalfW);
+	}
+
+	/** @return true when that circle covers the connecting or reconnecting message */
+	private boolean touchesMessage(float cx, float cy, float radius)
+	{
+		if (messageHalfW <= 0f)
+		{
+			return false;
+		}
+		return touches(cx, cy, radius, messageMiddleX, messageBaseline, messageSize,
+			messageHalfW);
 	}
 
 	/** @return true when the rectangle of the mark button covers that text */

@@ -63,6 +63,28 @@ public class CockpitGeometryTest
 	}
 
 	@Test
+	public void theOldPlacesAreCaught()
+	{
+		// H1: the top centre of the car page at the car screen size is where the
+		// recording mark is drawn
+		CockpitLabels labels = labels();
+		CockpitGeometry car = CockpitGeometry.car(1024f, 600f, labels, MEASURE, 1f);
+		car.markCx = car.w * 0.5f;
+		car.markCy = 4f + car.markRadius;
+		List<String> recording = car.problems(labels, MEASURE);
+		assertTrue("the recording check must fail at the old car place: " + recording,
+			recording.contains("the mark button covers the recording mark"));
+		// H2: the top left corner of the car page on the phone is where the
+		// connecting message is drawn
+		CockpitGeometry phone = CockpitGeometry.car(1080f, 2316f, labels, MEASURE, 1f);
+		phone.markCx = 4f + phone.markRadius;
+		phone.markCy = 4f + phone.markRadius;
+		List<String> message = phone.problems(labels, MEASURE);
+		assertTrue("the message check must fail at the old phone place: " + message,
+			message.contains("the mark button covers the connecting message"));
+	}
+
+	@Test
 	public void bothPagesFitAt1024x600()
 	{
 		checkPage(CockpitGeometry.PAGE_CAR, 1024f, 600f);
