@@ -112,6 +112,8 @@ public class TripGraphActivity extends AppCompatActivity
 	protected void onCreate(Bundle savedInstanceState)
 	{
 		super.onCreate(savedInstanceState);
+		// the clock and the icons follow the theme, as on the other screens
+		ScreenChrome.applyStatusBar(this);
 		fillLabels();
 		fillNames();
 		setContentView(R.layout.activity_trip_graph);

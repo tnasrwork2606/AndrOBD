@@ -554,6 +554,8 @@ public class MainActivity extends PluginManager
     @Override
     protected void onCreate(Bundle savedInstanceState)
     {
+        // the clock and the icons follow the theme: dark on the light bar
+        ScreenChrome.applyStatusBar(this);
         // instantiate superclass
         super.onCreate(savedInstanceState);
 
