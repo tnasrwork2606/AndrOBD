@@ -454,6 +454,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		stopConnection();
 		// nothing from the previous link may be shown as a live reading
 		LiveValues.clear();
+		recovery.reset();
+		stallFacts.reset();
 		demoMode = false;
 		connectedSinceMs = -1L;
 		// a new connection sets the adapter up again
@@ -541,6 +543,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a real connection must be closed before demo data is recorded
 		stopConnection();
 		LiveValues.clear();
+		recovery.reset();
+		stallFacts.reset();
 		demoMode = true;
 		demoPidsLoaded = false;
 		// demo data is played by the protocol itself, so the setup is done here
@@ -628,7 +632,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private void stopConnection()
 	{
-		// the adapter setup belongs to the connection which just ended
+		// the adapter setup belongs to the connection which just ended, and so does
+		// the message about it: a stale one must not stay on a page for ever
+		recovery.reset();
+		stallFacts.reset();
 		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
 		setupRestart.reset();
@@ -1104,7 +1111,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			if (liveDataStalled)
 			{
 				recovery.onTrouble(ObdProt.getLastLiveAnswerMs());
-				if (!wasStalled)
+				if (!stallFacts.isStalled())
 				{
 					// the silence is measured from the last answer of the car, or from
 					// the end of the setup when a reset has taken the last answer away

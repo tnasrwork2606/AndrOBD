@@ -34,6 +34,12 @@ public final class StallFacts
 	 */
 	public long onStall(long now, long lastLiveAnswerMs, long setupDoneAtMs)
 	{
+		if (fromMs != NONE)
+		{
+			// a stall which goes on through a reset stays one stall: its first start
+			// is what the line says, and no second line is written
+			return Math.max(0L, now - fromMs);
+		}
 		if (lastLiveAnswerMs > 0L)
 		{
 			// from the last answer of the car

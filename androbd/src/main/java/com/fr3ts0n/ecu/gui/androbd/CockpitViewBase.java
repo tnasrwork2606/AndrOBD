@@ -200,7 +200,10 @@ public abstract class CockpitViewBase extends View
 		recording = trip.recording;
 		disconnected = !trip.connected && !trip.demo;
 		reconnecting = trip.liveDataStalled;
-		connecting = !reconnecting && TripService.isSetupSlow();
+		// the same rule as the OBD Data list: after a reset the message stays on until
+		// a new live answer has arrived
+		connecting = LiveDataPolicy.message(reconnecting, TripService.isSetupSlow(),
+			TripService.isRecovering()) == LiveDataPolicy.MESSAGE_CONNECTING;
 		boolean changed = refreshValues(now);
 		if (changed || isEasing(now))
 		{

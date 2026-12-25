@@ -266,7 +266,10 @@ public class DashBoardActivity extends AppCompatActivity
 			boolean reconnecting = TripService.isLiveDataStalled();
 			// a connection which has not set the adapter up says what it is waiting
 			// for, instead of showing an empty page with nothing to explain it
-			boolean connecting = !reconnecting && TripService.isSetupSlow();
+			// the same rule as the OBD Data list and the cockpit pages
+			boolean connecting = LiveDataPolicy.message(reconnecting,
+				TripService.isSetupSlow(), TripService.isRecovering())
+				== LiveDataPolicy.MESSAGE_CONNECTING;
 			showState(reconnecting, connecting);
 			mHandler.postDelayed(this, STALL_CHECK_MS);
 		}

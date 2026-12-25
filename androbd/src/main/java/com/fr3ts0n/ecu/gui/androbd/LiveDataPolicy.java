@@ -136,8 +136,9 @@ public final class LiveDataPolicy
 	 */
 	public static final class Recovery
 	{
-		private boolean shown;
-		private long fromMs = -1L;
+		// written on the service thread and read on the page's thread
+		private volatile boolean shown;
+		private volatile long fromMs = -1L;
 
 		/**
 		 * @param liveAnswerMs the last live answer at the moment it went wrong
