@@ -1770,12 +1770,6 @@ public class ElmProt
 				// the car answered: nothing is waiting for a retry any more
 				searchRetryAtMs = 0L;
 				searchCommand = null;
-				// the answer which is on the line now, not the failed search before it:
-				// the prompt which follows this line is judged by the last answer, and
-				// while it still said "UNABLE TO CONNECT" the prompt of the search
-				// answer asked the search again, so the ECU was found and then the
-				// setup waited for the car once more, for ever
-				lastRxMsg = bufferStr;
 				if (!runDemo && commandSession != ObdProt.currentSession())
 				{
 					// the connection the request went out in has ended while this
@@ -1862,6 +1856,14 @@ public class ElmProt
 							// extract / process payload data
 							bufferStr = bufferStr.substring(adrEnd, dataEnd);
 						}
+						// the answer which is on the line now, not the failed search
+						// before it: the prompt which follows this one line is judged by
+						// the last answer, and while it still said "UNABLE TO CONNECT"
+						// the prompt of the search answer asked the search again, so the
+						// ECU was found and then the setup waited for the car for ever.
+						// It is set here, for this one-line answer only: the multiline
+						// assembly below keeps its own accumulator in the same field.
+						lastRxMsg = bufferStr;
 						return handleDataMessage(bufferStr);
 					}
 				}
