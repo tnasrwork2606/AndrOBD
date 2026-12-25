@@ -118,11 +118,20 @@ public final class YarisSchema
 			+ T_READING + ".ts_ms) <= ?)";
 
 	/** the oldest trip which still has raw readings past the cutoff, if any */
+	/**
+	 * The oldest trip which still has readings the cleanup would drop.
+	 * <p>
+	 * The window is compared with CAST(? AS INTEGER): this statement is run with
+	 * rawQuery, which binds every value as TEXT, and an expression such as ABS()
+	 * has no column affinity to coerce it back. Without the cast a number is
+	 * compared with text, which SQLite always finds true, so every reading looked
+	 * kept and no trip was ever cleaned on a phone.
+	 */
 	public static final String OLDEST_TRIP_TO_CLEAN_SQL =
 		"SELECT trip_id FROM " + T_READING + " WHERE ts_ms < ?"
 			+ " AND NOT EXISTS (SELECT 1 FROM " + T_APP_EVENT
 			+ " WHERE kind IN (?, ?, ?) AND ABS(" + T_APP_EVENT + ".ts_ms - "
-			+ T_READING + ".ts_ms) <= ?)"
+			+ T_READING + ".ts_ms) <= CAST(? AS INTEGER))"
 			+ " ORDER BY trip_id LIMIT 1";
 
 	private static String rollupUpdateTripSql()
