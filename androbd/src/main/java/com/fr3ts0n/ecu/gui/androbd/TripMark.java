@@ -50,6 +50,17 @@ public final class TripMark
 		this.note = (note == null) ? "" : note;
 	}
 
+	/**
+	 * @param tsMs the moment
+	 * @param wasOn true when the lamp was already on before
+	 * @param numCodes how many codes the car reported
+	 * @return a mark for the lamp turning on, or for more codes
+	 */
+	public static TripMark lampOn(long tsMs, boolean wasOn, int numCodes)
+	{
+		return new TripMark(tsMs, KIND_FAULT, true, numCodes, wasOn, numCodes, "");
+	}
+
 	/** @return a driver's mark, which says nothing about the lamp */
 	public static TripMark manual(long tsMs)
 	{

@@ -483,7 +483,10 @@ period of time while the ECU recalibrates itself.
     <string name="graph_save_failed">The file could not be saved</string>
     <string name="graph_lamp_on">Lamp on</string>
     <string name="graph_codes_up">Code count went up</string>
-    <string name="graph_codes">(%1$d codes)</string>
+    <plurals name="graph_codes">
+        <item quantity="one">(%1$d code)</item>
+        <item quantity="other">(%1$d codes)</item>
+    </plurals>
     <string name="graph_unit_pct">%</string>
     <string name="graph_unit_deg">deg</string>
     <string name="graph_unit_gps">g/s</string>

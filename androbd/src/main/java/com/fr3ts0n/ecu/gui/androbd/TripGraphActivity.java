@@ -203,7 +203,16 @@ public class TripGraphActivity extends AppCompatActivity
 		labels.saveFailed = getString(R.string.graph_save_failed);
 		labels.lampOn = getString(R.string.graph_lamp_on);
 		labels.codesUp = getString(R.string.graph_codes_up);
-		labels.codesFormat = getString(R.string.graph_codes);
+		// one code and twelve codes each read correctly, in both languages
+		labels.pluralCodes = new GraphLabels.Codes()
+		{
+			@Override
+			public String forCount(int numCodes)
+			{
+				return getResources().getQuantityString(R.plurals.graph_codes, numCodes,
+					Integer.valueOf(numCodes));
+			}
+		};
 		labels.addNote = getString(R.string.graph_add_note);
 		labels.noteHint = getString(R.string.graph_note_hint);
 		labels.noteSaved = getString(R.string.graph_note_saved);

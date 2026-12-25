@@ -266,7 +266,14 @@
     <string name="graph_save_failed">الملف ما اتحفظش</string>
     <string name="graph_lamp_on">اللمبة نورت</string>
     <string name="graph_codes_up">عدد الأكواد زاد</string>
-    <string name="graph_codes">(%1$d كود)</string>
+    <plurals name="graph_codes">
+        <item quantity="zero">(مفيش أكواد)</item>
+        <item quantity="one">(كود واحد)</item>
+        <item quantity="two">(كودين)</item>
+        <item quantity="few">(%1$d أكواد)</item>
+        <item quantity="many">(%1$d كود)</item>
+        <item quantity="other">(%1$d كود)</item>
+    </plurals>
     <string name="graph_unit_pct">%</string>
     <string name="graph_unit_deg">درجة</string>
     <string name="graph_unit_gps">جم/ث</string>

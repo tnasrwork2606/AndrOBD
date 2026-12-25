@@ -55,7 +55,7 @@ public final class GraphLabels
 	/** a moment where the number of codes went up */
 	public String codesUp = "عدد الأكواد زاد";
 	/** how many codes a moment carries */
-	public String codesFormat = " (%d كود)";
+	public String codesFormat = " (%d codes)";
 	/** the button which picks the variables */
 	public String variables = "المتغيرات";
 	/** the button which saves the visible range as CSV */
@@ -102,11 +102,29 @@ public final class GraphLabels
 		return codesUp + codes(mark.numCodes);
 	}
 
+	/** the words for a number of codes, in the language of the page */
+	public interface Codes
+	{
+		/**
+		 * @param numCodes how many codes the lamp reports
+		 * @return the words, with the number already in them
+		 */
+		String forCount(int numCodes);
+	}
+
+	/** set by the page, so one code and twelve codes each read correctly */
+	public Codes pluralCodes;
+
 	private String codes(int numCodes)
 	{
 		if (numCodes <= 0)
 		{
 			return "";
+		}
+		Codes words = pluralCodes;
+		if (words != null)
+		{
+			return " " + words.forCount(numCodes);
 		}
 		return String.format(Locale.US, codesFormat, Integer.valueOf(numCodes));
 	}
