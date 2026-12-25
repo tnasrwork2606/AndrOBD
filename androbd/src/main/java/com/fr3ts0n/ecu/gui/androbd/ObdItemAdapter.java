@@ -66,12 +66,19 @@ class ObdItemAdapter extends ArrayAdapter<Object>
         TextView tvValue;
         TextView tvUnits;
         ProgressBar progressBar;
-        
+        /** the colours the layout gave the three texts, which follow the theme */
+        final int descrColor;
+        final int valueColor;
+        final int unitsColor;
+
         ViewHolder(View convertView) {
             tvDescr = convertView.findViewById(R.id.obd_label);
             tvValue = convertView.findViewById(R.id.obd_value);
             tvUnits = convertView.findViewById(R.id.obd_units);
             progressBar = convertView.findViewById(R.id.bar);
+            descrColor = tvDescr.getCurrentTextColor();
+            valueColor = tvValue.getCurrentTextColor();
+            unitsColor = tvUnits.getCurrentTextColor();
         }
     }
     
@@ -183,9 +190,25 @@ class ObdItemAdapter extends ArrayAdapter<Object>
      * @see android.widget.ArrayAdapter#getView(int, android.view.View,
      * android.view.ViewGroup)
      */
-    /** the colour of a live reading, and of one which is no longer live */
-    private static final int LIVE_COLOR = 0xFFE8EAED;
-    private static final int STALE_COLOR = 0xFF9AA0A6;
+    /**
+     * The colour of a reading which is no longer live. A live reading keeps the
+     * colour its own view was given by the theme: the fixed light grey which was
+     * used here was almost invisible in the light theme.
+     */
+    private int staleColor()
+    {
+        android.util.TypedValue value = new android.util.TypedValue();
+        if (getContext().getTheme().resolveAttribute(android.R.attr.textColorSecondary,
+                value, true))
+        {
+            if (value.resourceId != 0)
+            {
+                return getContext().getResources().getColor(value.resourceId);
+            }
+            return value.data;
+        }
+        return getContext().getResources().getColor(android.R.color.darker_gray);
+    }
 
     @Override
     public View getView(int position, View convertView, ViewGroup parent)
@@ -265,9 +288,21 @@ class ObdItemAdapter extends ArrayAdapter<Object>
                 LiveValues.timestamp(pid, now), LiveValues.limitFor(pid), now);
         holder.tvValue.setText(fmtText);
         holder.tvUnits.setText(currPv.getUnits());
-        holder.tvValue.setTextColor(stale ? STALE_COLOR : LIVE_COLOR);
-        holder.tvDescr.setTextColor(stale ? STALE_COLOR : LIVE_COLOR);
-        holder.tvUnits.setTextColor(stale ? STALE_COLOR : LIVE_COLOR);
+        if (stale)
+        {
+            // greyed, on the theme's own secondary colour
+            int grey = staleColor();
+            holder.tvValue.setTextColor(grey);
+            holder.tvDescr.setTextColor(grey);
+            holder.tvUnits.setTextColor(grey);
+        }
+        else
+        {
+            // the colour the layout gave each view, which follows the theme
+            holder.tvValue.setTextColor(holder.valueColor);
+            holder.tvDescr.setTextColor(holder.descrColor);
+            holder.tvUnits.setTextColor(holder.unitsColor);
+        }
         if (stale)
         {
             holder.progressBar.setVisibility(ProgressBar.GONE);
