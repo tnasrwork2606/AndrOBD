@@ -157,6 +157,18 @@ public class CarAnswerTest
 	}
 
 	@Test
+	public void aTripMovedByHandHasNoQuestionLeft()
+	{
+		FakeStore store = atHome();
+		store.questions.add(9L, 1_700_000_100_000L, "7|00=88180011|20=-|40=-");
+		CarAnswer.forget(store, 7L);
+		assertEquals("only that trip's question went", 1, store.questions.size());
+		assertEquals("and the other one stayed", 9L, store.questions.first().tripId);
+		CarAnswer.forget(store, 12L);
+		assertEquals("a trip without a question changes nothing", 1, store.questions.size());
+	}
+
+	@Test
 	public void theRunningTripTakesTheCarHeChose()
 	{
 		FakeStore store = atHome();

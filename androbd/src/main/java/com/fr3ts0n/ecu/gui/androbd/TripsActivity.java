@@ -199,6 +199,8 @@ public class TripsActivity extends Activity
 						try
 						{
 							store.moveTripToCar(tripId, carId);
+							// a trip which he moved by hand has no open question any more
+							CarAnswer.forget(store, tripId);
 						}
 						catch (TripStore.Unavailable failure)
 						{

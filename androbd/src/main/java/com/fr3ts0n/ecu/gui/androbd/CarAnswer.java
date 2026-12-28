@@ -33,6 +33,25 @@ final class CarAnswer
 	}
 
 	/**
+	 * A trip which was moved by hand or deleted has no open question any more.
+	 *
+	 * @param store the store
+	 * @param tripId the trip which moved or went away
+	 */
+	static void forget(CarAnswerStore store, long tripId)
+	{
+		if (store == null || tripId <= 0L)
+		{
+			return;
+		}
+		CarQuestion open = store.openQuestions();
+		if (open.remove(tripId))
+		{
+			store.saveQuestions(open);
+		}
+	}
+
+	/**
 	 * Move the trip the question was asked for to the car he chose, remember the
 	 * fingerprint on that car, and remove the question.
 	 *
