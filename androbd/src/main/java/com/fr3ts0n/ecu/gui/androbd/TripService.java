@@ -316,6 +316,17 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private static volatile String carQuestionFingerprint;
 	/** true once the fingerprint of this connection has been taken */
 	private boolean fingerprintTaken;
+	/** the trip whose car has been decided, so a reconnect does not ask again */
+	private static volatile long carAnsweredTripId;
+
+	/** a new connection starts with nothing remembered about the car */
+	private void resetCarFingerprint()
+	{
+		SupportedPids.reset();
+		fingerprintTaken = false;
+		carQuestionPending = false;
+		carQuestionFingerprint = "";
+	}
 
 	/** @return true when the pages must ask "which car is this?" */
 	public static boolean isCarQuestionPending()
@@ -345,16 +356,48 @@ public class TripService extends Service implements TripRecorder.EndListener
 		carQuestionPending = false;
 	}
 
+	/** @return the engine computer's address, or the only one, or empty */
+	static String engineAddress(java.util.List<String> addresses)
+	{
+		if (addresses == null || addresses.isEmpty())
+		{
+			return "";
+		}
+		if (addresses.contains("7E8"))
+		{
+			return "7E8";
+		}
+		if (addresses.contains("18DAF110"))
+		{
+			return "18DAF110";
+		}
+		return addresses.size() == 1 ? addresses.get(0) : "";
+	}
+
 	/** build the fingerprint of the car which just connected and act on it */
 	private void takeFingerprint()
 	{
-		String address = SupportedPids.getLastAddress();
+		String protocol = CommService.elm.getAdapterProtocol();
+		if (protocol == null || protocol.trim().length() == 0 || "?".equals(protocol.trim()))
+		{
+			// the protocol has not been read yet: nothing is saved with a question mark
+			fingerprintTaken = false;
+			return;
+		}
+		String address = engineAddress(SupportedPids.addresses());
 		String[] answers = new String[CarFingerprint.PIDS.length];
 		for (int i = 0; i < answers.length; i++)
 		{
-			answers[i] = SupportedPids.answer(CarFingerprint.PIDS[i], address);
+			answers[i] = address.length() == 0 ? null
+				: SupportedPids.answer(CarFingerprint.PIDS[i], address);
 		}
-		String fingerprint = CarFingerprint.of(CommService.elm.getAdapterProtocol(), answers);
+		if (answers[0] == null)
+		{
+			// without the 0100 answer of the engine computer there is no fingerprint
+			fingerprintTaken = false;
+			return;
+		}
+		String fingerprint = CarFingerprint.of(protocol, answers);
 		if (fingerprint == null)
 		{
 			return;
@@ -365,6 +408,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 			return;
 		}
 		TripStore store = current.getStore();
+		if (carAnsweredTripId == store.getTripId())
+		{
+			// the car of this trip is known already: a reconnect does not ask again
+			return;
+		}
 		CarChoice choice = CarChoice.of(store.carsMatching(fingerprint));
 		if (choice.asks())
 		{
@@ -392,6 +440,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		store.moveTripToCar(tripId, carId);
 		store.setSelectedCarId(carId);
 		LiveValues.setCarId(carId);
+		carAnsweredTripId = tripId;
 		if (fingerprint != null && fingerprint.length() > 0)
 		{
 			store.setCarFingerprint(carId, fingerprint);
@@ -550,6 +599,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a new connection sets the adapter up again
 		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
+		resetCarFingerprint();
 		setupRestart.reset();
 		lastRequest = new Intent(intent);
 		ensureRecorder(false);
@@ -639,6 +689,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// demo data is played by the protocol itself, so the setup is done here
 		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
+		resetCarFingerprint();
 		setupRestart.reset();
 		// nothing of the previous link may be reused by a later reconnect
 		lastRequest = null;
@@ -727,6 +778,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		stallFacts.reset();
 		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
+		resetCarFingerprint();
 		setupRestart.reset();
 		if (comm != null)
 		{
@@ -948,6 +1000,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// not let the live data start in the middle of it
 		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
+		resetCarFingerprint();
 		connectedSinceMs = now;
 		CommService.elm.clearSetupCommandGaveUp();
 		CommService.elm.reset();

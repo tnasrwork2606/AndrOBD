@@ -1811,9 +1811,6 @@ public class ElmProt
 
 						if (adrEnd > adrStart)
 						{
-							// the computer which answered the detection is the engine
-							// computer: its address is what the fingerprint is built from
-							SupportedPids.setLastAddress(bufferStr.substring(adrStart, adrEnd));
 							int adrLen = adrEnd - adrStart;
 							if ((adrLen % 2) != 0)
 							{
@@ -1856,6 +1853,10 @@ public class ElmProt
 							waitingForCar = false;
 							// extract address
 							String address = bufferStr.substring(adrStart, adrStart + adrLen);
+							// the computer which answered the detection, and the only one
+							// whose answers the fingerprint uses: its address without the
+							// frame length byte
+							SupportedPids.setLastAddress(address);
 							
 							log.fine(String.format("Found ECU address: 0x%s", address));
 							// and add to list of addresses

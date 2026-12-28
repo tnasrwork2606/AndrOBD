@@ -61,6 +61,12 @@ public final class SupportedPids
 	public static void note(int pid, String address, long bitmask)
 	{
 		String key = address == null ? "" : address.toUpperCase(Locale.US);
+		if (key.length() == 0)
+		{
+			// an answer without a sender cannot be given to a computer, so it is not
+			// kept: the fingerprint is built from the answers whose sender is known
+			return;
+		}
 		String value = String.format(Locale.US, "%08X", Long.valueOf(bitmask & 0xFFFFFFFFL));
 		synchronized (ANSWERS)
 		{
@@ -87,6 +93,26 @@ public final class SupportedPids
 			Map<String, String> byAddress = ANSWERS.get(Integer.valueOf(pid));
 			return byAddress == null ? null : byAddress.get(key);
 		}
+	}
+
+	/** @return the addresses which answered, in the order they first did */
+	public static java.util.List<String> addresses()
+	{
+		java.util.List<String> out = new java.util.ArrayList<String>();
+		synchronized (ANSWERS)
+		{
+			for (Map<String, String> byAddress : ANSWERS.values())
+			{
+				for (String address : byAddress.keySet())
+				{
+					if (!out.contains(address))
+					{
+						out.add(address);
+					}
+				}
+			}
+		}
+		return out;
 	}
 
 	/** @return true when at least one of the three answers is known */
