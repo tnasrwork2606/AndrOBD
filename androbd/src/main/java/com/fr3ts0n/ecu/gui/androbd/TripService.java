@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat;
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.ecu.prot.obd.SupportedPids;
 
 /**
  * Keeps the adapter connection and the trip recording alive while another app
@@ -307,6 +308,93 @@ public class TripService extends Service implements TripRecorder.EndListener
 		recorder.addManualMark(System.currentTimeMillis());
 		// a short confirmation in the notification, and nothing else changes
 		updateNotification(getString(R.string.graph_mark_now));
+	}
+
+	/** true while a car is connected whose fingerprint matches no car or several */
+	private static volatile boolean carQuestionPending;
+	/** the fingerprint of the car which just connected, kept for the answer */
+	private static volatile String carQuestionFingerprint;
+	/** true once the fingerprint of this connection has been taken */
+	private boolean fingerprintTaken;
+
+	/** @return true when the pages must ask "which car is this?" */
+	public static boolean isCarQuestionPending()
+	{
+		return carQuestionPending;
+	}
+
+	/** @return the fingerprint of the car which asked, may be empty */
+	public static String carQuestionFingerprint()
+	{
+		return carQuestionFingerprint == null ? "" : carQuestionFingerprint;
+	}
+
+	/**
+	 * He answered which car it is: the running trip moves to it, the pages show it,
+	 * and the car remembers what it answered.
+	 *
+	 * @param carId the car he chose
+	 */
+	public static void answerCarQuestion(long carId)
+	{
+		TripService service = instance;
+		if (service != null && carId > 0L)
+		{
+			service.applyCarAnswer(carId);
+		}
+		carQuestionPending = false;
+	}
+
+	/** build the fingerprint of the car which just connected and act on it */
+	private void takeFingerprint()
+	{
+		String address = SupportedPids.getLastAddress();
+		String[] answers = new String[CarFingerprint.PIDS.length];
+		for (int i = 0; i < answers.length; i++)
+		{
+			answers[i] = SupportedPids.answer(CarFingerprint.PIDS[i], address);
+		}
+		String fingerprint = CarFingerprint.of(CommService.elm.getAdapterProtocol(), answers);
+		if (fingerprint == null)
+		{
+			return;
+		}
+		TripRecorder current = recorder;
+		if (current == null)
+		{
+			return;
+		}
+		TripStore store = current.getStore();
+		CarChoice choice = CarChoice.of(store.carsMatching(fingerprint));
+		if (choice.asks())
+		{
+			carQuestionFingerprint = fingerprint;
+			carQuestionPending = true;
+			return;
+		}
+		applyCar(store, store.getTripId(), choice.carId, fingerprint);
+	}
+
+	/** @param carId the car which was recognised or chosen */
+	private void applyCarAnswer(long carId)
+	{
+		TripRecorder current = recorder;
+		if (current == null)
+		{
+			return;
+		}
+		applyCar(current.getStore(), current.getStore().getTripId(), carId, carQuestionFingerprint);
+	}
+
+	/** the trip moves to the car, the pages show it, and it remembers the answer */
+	private void applyCar(TripStore store, long tripId, long carId, String fingerprint)
+	{
+		store.moveTripToCar(tripId, carId);
+		store.setSelectedCarId(carId);
+		if (fingerprint != null && fingerprint.length() > 0)
+		{
+			store.setCarFingerprint(carId, fingerprint);
+		}
 	}
 
 	public static boolean isRecording()
@@ -804,6 +892,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (!demoMode && protocolQuery.take(supervisor.isAdapterSetUp()))
 		{
 			askForProtocol();
+		}
+		// once the setup has finished, the answers to 0100, 0120 and 0140 are in:
+		// they are what tells this car from the others on the same adapter
+		if (!demoMode && !fingerprintTaken && supervisor.isAdapterSetUp()
+			&& SupportedPids.any())
+		{
+			fingerprintTaken = true;
+			takeFingerprint();
 		}
 		keepLiveData(now);
 		recorder.tick(now);

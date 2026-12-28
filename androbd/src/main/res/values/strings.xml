@@ -378,6 +378,15 @@ period of time while the ECU recalibrates itself.
 
     <!-- Yaris Monitor -->
     <string name="yaris_trips">Trips</string>
+    <string name="yaris_move_trip">Move to another car</string>
+    <string name="yaris_cars">Cars</string>
+    <string name="yaris_car_name">Name</string>
+    <string name="yaris_car_cc">Engine size in cc (may be empty)</string>
+    <string name="yaris_car_add">Add a car</string>
+    <string name="yaris_car_rename">Rename</string>
+    <string name="yaris_car_edit">Edit</string>
+    <string name="yaris_car_which">Which car is this?</string>
+    <string name="yaris_car_which_note">Recording has already started. The car is written on the trip when you answer.</string>
     <string name="yaris_fuel">Fuel fill</string>
     <string name="yaris_notif_title">Yaris Monitor</string>
     <string name="yaris_notif_channel">Trip recording</string>

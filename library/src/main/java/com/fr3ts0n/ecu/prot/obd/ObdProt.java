@@ -481,6 +481,8 @@ public class ObdProt extends ProtoHeader
     private void markSupportedPids(int obdService, int start, long bitmask,
                                    PvList pvList)
     {
+        // the answer is also kept per computer: it is the car's fingerprint
+        SupportedPids.note(start, SupportedPids.getLastAddress(), bitmask);
         boolean complete;
         synchronized (PID_LOCK)
         {

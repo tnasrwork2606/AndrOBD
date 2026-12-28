@@ -1811,6 +1811,9 @@ public class ElmProt
 
 						if (adrEnd > adrStart)
 						{
+							// the computer which answered the detection is the engine
+							// computer: its address is what the fingerprint is built from
+							SupportedPids.setLastAddress(bufferStr.substring(adrStart, adrEnd));
 							int adrLen = adrEnd - adrStart;
 							if ((adrLen % 2) != 0)
 							{

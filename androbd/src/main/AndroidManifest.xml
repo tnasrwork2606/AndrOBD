@@ -100,6 +100,9 @@
             android:label="@string/customize_display"
             android:configChanges="touchscreen|orientation|screenSize" />
         <activity
+            android:name=".CarsActivity"
+            android:exported="false" />
+        <activity
             android:name=".TripsActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
             android:exported="false"

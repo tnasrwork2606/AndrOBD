@@ -160,6 +160,15 @@
     <string name="copied_to_clipboard">تم النسخ</string>
 
     <!-- Yaris Monitor -->
+    <string name="yaris_move_trip">انقل لعربية تانية</string>
+    <string name="yaris_cars">العربيات</string>
+    <string name="yaris_car_name">الاسم</string>
+    <string name="yaris_car_cc">سعة الموتور بالسنتيمتر المكعب (ممكن تسيبها فاضية)</string>
+    <string name="yaris_car_add">ضيف عربية</string>
+    <string name="yaris_car_rename">غيّر الاسم</string>
+    <string name="yaris_car_edit">تعديل</string>
+    <string name="yaris_car_which">دي أنهي عربية؟</string>
+    <string name="yaris_car_which_note">التسجيل بدأ خلاص. العربية بتتكتب على الرحلة لما تجاوب.</string>
     <string name="yaris_trips">الرحلات</string>
     <string name="yaris_fuel">تعبئة بنزين</string>
     <string name="yaris_notif_title">يرس مونيتور</string>

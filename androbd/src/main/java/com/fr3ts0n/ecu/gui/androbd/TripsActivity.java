@@ -6,6 +6,8 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.AdapterView;
@@ -38,6 +40,20 @@ public class TripsActivity extends Activity
 		adapter = new TripListAdapter(this);
 		list.setAdapter(adapter);
 		list.setEmptyView(emptyView);
+		// a long touch asks which car the trip belongs to
+		list.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener()
+		{
+			@Override
+			public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id)
+			{
+				TripStore.TripRow row = (TripStore.TripRow) adapter.getItem(position);
+				if (row != null)
+				{
+					askWhichCar(row.id);
+				}
+				return true;
+			}
+		});
 		// a trip opens its graph: the readings, the moments and the values
 		list.setOnItemClickListener(new AdapterView.OnItemClickListener()
 		{
@@ -72,6 +88,24 @@ public class TripsActivity extends Activity
 	}
 
 	@Override
+	public boolean onCreateOptionsMenu(android.view.Menu menu)
+	{
+		menu.add(0, 1, 0, R.string.yaris_cars);
+		return true;
+	}
+
+	@Override
+	public boolean onOptionsItemSelected(android.view.MenuItem item)
+	{
+		if (item.getItemId() == 1)
+		{
+			startActivity(new android.content.Intent(this, CarsActivity.class));
+			return true;
+		}
+		return super.onOptionsItemSelected(item);
+	}
+
+	@Override
 	protected void onResume()
 	{
 		super.onResume();
@@ -90,6 +124,8 @@ public class TripsActivity extends Activity
 		adapter.setRecording(open);
 		List<TripStore.TripRow> rows = store.listTrips(TRIP_LIMIT);
 		adapter.setRows(rows);
+		showCarName();
+		askCarIfPending();
 		emptyView.setVisibility((rows.isEmpty() && open == null) ? View.VISIBLE : View.GONE);
 	}
 
@@ -98,5 +134,78 @@ public class TripsActivity extends Activity
 	{
 		store.close();
 		super.onDestroy();
+	}
+
+	/** the header carries the name of the car whose trips are shown */
+	private void showCarName()
+	{
+		TextView header = (TextView) findViewById(R.id.trip_header);
+		if (header == null || store == null)
+		{
+			return;
+		}
+		String name = store.carName(store.selectedCarId());
+		String title = demo ? getString(R.string.yaris_trips_demo) : getString(R.string.yaris_trips);
+		header.setText(title + " \u00b7 " + name);
+	}
+
+	/** a trip can be moved to another car: the list is the other cars */
+	private void askWhichCar(final long tripId)
+	{
+		final List<TripStore.Car> cars = store.cars();
+		final long current = store.selectedCarId();
+		CharSequence[] names = new CharSequence[cars.size()];
+		for (int i = 0; i < cars.size(); i++)
+		{
+			names[i] = cars.get(i).name + (cars.get(i).id == current ? " (this car)" : "");
+		}
+		new AlertDialog.Builder(this)
+			.setTitle(R.string.yaris_move_trip)
+			.setItems(names, new DialogInterface.OnClickListener()
+			{
+				@Override
+				public void onClick(DialogInterface dialog, int which)
+				{
+					long carId = cars.get(which).id;
+					if (carId != current)
+					{
+						store.moveTripToCar(tripId, carId);
+						onResume();
+					}
+				}
+			})
+			.show();
+	}
+
+	/**
+	 * The car which just connected matched no car or several: the trip is already
+	 * recording, and the answer is written on it when he picks.
+	 */
+	private void askCarIfPending()
+	{
+		if (!TripService.isCarQuestionPending() || isFinishing())
+		{
+			return;
+		}
+		final List<TripStore.Car> cars = store.cars();
+		CharSequence[] names = new CharSequence[cars.size()];
+		for (int i = 0; i < cars.size(); i++)
+		{
+			names[i] = cars.get(i).name;
+		}
+		new AlertDialog.Builder(this)
+			.setTitle(R.string.yaris_car_which)
+			.setMessage(R.string.yaris_car_which_note)
+			.setItems(names, new DialogInterface.OnClickListener()
+			{
+				@Override
+				public void onClick(DialogInterface dialog, int which)
+				{
+					TripService.answerCarQuestion(cars.get(which).id);
+					onResume();
+				}
+			})
+			.setNegativeButton(android.R.string.cancel, null)
+			.show();
 	}
 }
