@@ -83,6 +83,8 @@ public class TripStore
 	}
 
 	private final YarisDb helper;
+	/** the app context, for the messages of the database */
+	private final Context context;
 	private final boolean demo;
 	private SQLiteDatabase db;
 	private final List<Reading> buffer = new ArrayList<Reading>();
@@ -103,6 +105,7 @@ public class TripStore
 
 	public TripStore(Context context, boolean demoMode)
 	{
+		this.context = context.getApplicationContext();
 		demo = demoMode;
 		// the copy for a schema change is taken on the file, before the helper opens
 		// it: inside onUpgrade the helper's own transaction blocks the checkpoint
@@ -153,7 +156,7 @@ public class TripStore
 				String text = MigrationGuard.notice();
 				if (text.length() == 0)
 				{
-					text = "The database could not be opened. Your old data is kept.";
+					text = context.getString(R.string.db_not_open);
 				}
 				MigrationGuard.setNotice(text);
 				throw new Unavailable(text, failure);

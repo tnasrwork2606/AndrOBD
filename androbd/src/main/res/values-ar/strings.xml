@@ -321,4 +321,8 @@
     <string name="stall_log_empty">مفيش حاجة متسجّلة لسه.</string>
     <string name="copy">انسخ</string>
     <string name="yaris_car_which_short">دي أنهي عربية؟ هتتسأل لما تخرج من الشاشة دي.</string>
+    <string name="db_not_open">تعذر فتح قاعدة البيانات. بياناتك القديمة محفوظة.</string>
+    <string name="db_not_prepared">تعذر تجهيز قاعدة البيانات للتحديث. بياناتك القديمة محفوظة ولم يتغير شيء.</string>
+    <string name="db_copy_failed">تعذر أخذ نسخة من قاعدة البيانات. بياناتك القديمة محفوظة ولم يتغير شيء.</string>
+    <string name="db_copy_mismatch">النسخة من قاعدة البيانات لا تطابق الأصل. بياناتك القديمة محفوظة ولم يتغير شيء.</string>
 </resources>

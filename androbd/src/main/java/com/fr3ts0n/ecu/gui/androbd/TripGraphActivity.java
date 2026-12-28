@@ -361,6 +361,18 @@ public class TripGraphActivity extends AppCompatActivity
 						}
 					}
 				}
+				catch (TripStore.Unavailable failure)
+				{
+					// the database did not open: the page says so instead of staying empty
+					runOnUiThread(new Runnable()
+					{
+						@Override
+						public void run()
+						{
+							UiNotice.show(TripGraphActivity.this);
+						}
+					});
+				}
 				catch (RuntimeException ex)
 				{
 					// a trip which cannot be read says so instead of crashing
@@ -900,6 +912,14 @@ public class TripGraphActivity extends AppCompatActivity
 		{
 			return false;
 		}
-		return CarProfile.hasThrottleSensorDifference(store.carIdOfTrip(tripId));
+		try
+		{
+			return CarProfile.hasThrottleSensorDifference(store.carIdOfTrip(tripId));
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			// no car, no difference: the page already says why the data is missing
+			return false;
+		}
 	}
 }

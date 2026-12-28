@@ -534,4 +534,8 @@ period of time while the ECU recalibrates itself.
     <string name="stall_log_empty">Nothing recorded yet.</string>
     <string name="copy">Copy</string>
     <string name="yaris_car_which_short">Which car is this? You will be asked when you leave this screen.</string>
+    <string name="db_not_open">The database could not be opened. Your old data is kept.</string>
+    <string name="db_not_prepared">The database could not be prepared for the update. Your old data is kept and nothing was changed.</string>
+    <string name="db_copy_failed">The copy of the database could not be made. Your old data is kept and nothing was changed.</string>
+    <string name="db_copy_mismatch">The copy of the database does not match. Your old data is kept and nothing was changed.</string>
 </resources>

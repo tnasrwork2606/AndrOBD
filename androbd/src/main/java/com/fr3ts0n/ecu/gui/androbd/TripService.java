@@ -958,12 +958,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 		// once the setup has finished, the answers to 0100, 0120 and 0140 are in:
 		// they are what tells this car from the others on the same adapter
-		if (TripStore.isUnavailable())
-		{
-			// the database did not open: live data keeps coming, nothing is recorded
-			return;
-		}
-		if (!demoMode && !carSession.isTaken() && supervisor.isAdapterSetUp())
+		// the database did not open: live data keeps coming and the pages work, only
+		// the recording is off, so the check must not return before the link is kept
+		boolean database = !TripStore.isUnavailable();
+		if (database && !demoMode && !carSession.isTaken() && supervisor.isAdapterSetUp())
 		{
 			long nowMs = System.currentTimeMillis();
 			if (fingerprintFirstTryMs == 0L)
@@ -982,11 +980,23 @@ public class TripService extends Service implements TripRecorder.EndListener
 			}
 		}
 		keepLiveData(now);
-		recorder.tick(now);
-		applyPollMode(now);
-		updateWakeLock();
-		enforceServiceLimits(now);
-		updateNotification(buildStatusText(now));
+		if (!database)
+		{
+			return;
+		}
+		try
+		{
+			recorder.tick(now);
+			applyPollMode(now);
+			updateWakeLock();
+			enforceServiceLimits(now);
+			updateNotification(buildStatusText(now));
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			// the database went away under the recording: the link and the pages stay
+			Log.w(TAG, "the database is not usable: " + failure.getMessage());
+		}
 	}
 
 	/**

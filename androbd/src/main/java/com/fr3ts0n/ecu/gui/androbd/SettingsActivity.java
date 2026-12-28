@@ -528,15 +528,22 @@ public class SettingsActivity extends AppCompatActivity
 			boolean demo = StoreChoice.useDemoStore(TripService.isRunning(),
 				TripService.isDemoRecording(), CommService.medium == CommService.MEDIUM.DEMO);
 			String text;
+			TripStore store = null;
 			try
 			{
-				TripStore store = new TripStore(requireContext(), demo);
+				store = new TripStore(requireContext(), demo);
 				text = StallLog.text(store.lastStallEvents(20));
-				store.close();
 			}
 			catch (RuntimeException e)
 			{
 				text = "";
+			}
+			finally
+			{
+				if (store != null)
+				{
+					store.close();
+				}
 			}
 			if (text.length() == 0)
 			{

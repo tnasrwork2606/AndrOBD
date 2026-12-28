@@ -167,7 +167,18 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		// database takes a moment, and every reading which arrives during it is
 		// kept with the time it arrived at instead of being dropped
 		ObdProt.setPidDataListener(this);
-		store.open();
+		try
+		{
+			store.open();
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			// the database did not open: the readings still arrive and the pages work,
+			// only the recording is off, and the page says why
+			ObdProt.setPidDataListener(null);
+			Log.w(TAG, "the database did not open: " + failure.getMessage());
+			return;
+		}
 		lastFlushMs = System.currentTimeMillis();
 		started = true;
 		Log.i(TAG, "recorder started, demo=" + store.isDemo());

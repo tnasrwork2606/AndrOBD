@@ -196,7 +196,15 @@ public class TripsActivity extends Activity
 					long carId = cars.get(which).id;
 					if (carId != current)
 					{
-						store.moveTripToCar(tripId, carId);
+						try
+						{
+							store.moveTripToCar(tripId, carId);
+						}
+						catch (TripStore.Unavailable failure)
+						{
+							UiNotice.show(TripsActivity.this);
+							return;
+						}
 						onResume();
 					}
 				}

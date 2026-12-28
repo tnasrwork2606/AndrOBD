@@ -111,15 +111,13 @@ public final class MigrationGuard
 		// fold the write ahead log into the file, on a connection of its own
 		if (!checkpoint(file))
 		{
-			notice = "The database could not be prepared for the update. "
-				+ "Your old data is kept and nothing was changed.";
+			notice = context.getString(R.string.db_not_prepared);
 			Log.w(TAG, "checkpoint refused, no migration");
 			return false;
 		}
 		if (!YarisStorage.copyDatabase(context, name))
 		{
-			notice = "The copy of the database could not be made. "
-				+ "Your old data is kept and nothing was changed.";
+			notice = context.getString(R.string.db_copy_failed);
 			Log.w(TAG, "copy failed, no migration");
 			return false;
 		}
@@ -128,8 +126,7 @@ public final class MigrationGuard
 		Map<String, Integer> after = counts(copy);
 		if (!sameCounts(before, after))
 		{
-			notice = "The copy of the database does not match. "
-				+ "Your old data is kept and nothing was changed.";
+			notice = context.getString(R.string.db_copy_mismatch);
 			Log.w(TAG, "copy does not match: " + before + " vs " + after);
 			return false;
 		}

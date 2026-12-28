@@ -96,7 +96,16 @@ public class FuelFillActivity extends Activity
 		{
 			String title = demo ? getString(R.string.yaris_fuel_demo)
 				: getString(R.string.yaris_fuel);
-			header.setText(title + " \u00b7 " + store.carName(store.selectedCarId()));
+			String car = "";
+			try
+			{
+				car = store.carName(store.selectedCarId());
+			}
+			catch (TripStore.Unavailable failure)
+			{
+				UiNotice.show(this);
+			}
+			header.setText(title + " \u00b7 " + car);
 		}
 		ScreenChrome.applyStatusBar(this);
 	}
@@ -136,7 +145,16 @@ public class FuelFillActivity extends Activity
 
 		Double price = parseOptional(priceField);
 		Double odometer = parseOptional(odometerField);
-		store.addFill(System.currentTimeMillis(), litres, fullTankBox.isChecked(), price, odometer, null);
+		try
+		{
+			store.addFill(System.currentTimeMillis(), litres, fullTankBox.isChecked(), price,
+				odometer, null);
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			UiNotice.show(this);
+			return;
+		}
 
 		litresField.setText("");
 		priceField.setText("");
@@ -176,7 +194,15 @@ public class FuelFillActivity extends Activity
 				@Override
 				public void onClick(DialogInterface dialog, int which)
 				{
-					store.deleteFill(fill.id);
+					try
+					{
+						store.deleteFill(fill.id);
+					}
+					catch (TripStore.Unavailable failure)
+					{
+						UiNotice.show(FuelFillActivity.this);
+						return;
+					}
 					Toast.makeText(FuelFillActivity.this, R.string.yaris_fill_deleted,
 						Toast.LENGTH_SHORT).show();
 					refresh();
@@ -192,12 +218,33 @@ public class FuelFillActivity extends Activity
 		{
 			return;
 		}
-		store.applyCalibration(suggestion);
+		try
+		{
+			store.applyCalibration(suggestion);
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			UiNotice.show(this);
+			return;
+		}
 		Toast.makeText(this, R.string.yaris_factor_applied, Toast.LENGTH_SHORT).show();
 		refresh();
 	}
 
 	private void refresh()
+	{
+		try
+		{
+			refreshFromDatabase();
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			UiNotice.show(this);
+		}
+	}
+
+	/** the readings of the page, from the database */
+	private void refreshFromDatabase()
 	{
 		suggestion = store.suggestCalibration();
 		if (!suggestion.available)

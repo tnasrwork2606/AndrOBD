@@ -50,7 +50,14 @@ public class CarsActivity extends Activity
 			@Override
 			public void onItemClick(AdapterView<?> parent, View view, int position, long id)
 			{
-				store.setSelectedCarId(adapter.getItemId(position));
+				try
+				{
+					store.setSelectedCarId(adapter.getItemId(position));
+				}
+				catch (TripStore.Unavailable failure)
+				{
+					UiNotice.show(CarsActivity.this);
+				}
 				adapter.reload();
 			}
 		});
@@ -129,18 +136,26 @@ public class CarsActivity extends Activity
 						return;
 					}
 					Integer size = parseCc(cc.getText().toString());
-					if (car == null)
+					try
 					{
-						long id = store.addCar(carName, size);
-						if (id > 0)
+						if (car == null)
 						{
-							store.setSelectedCarId(id);
+							long id = store.addCar(carName, size);
+							if (id > 0)
+							{
+								store.setSelectedCarId(id);
+							}
+						}
+						else
+						{
+							store.renameCar(car.id, carName);
+							store.setEngineCc(car.id, size);
 						}
 					}
-					else
+					catch (TripStore.Unavailable failure)
 					{
-						store.renameCar(car.id, carName);
-						store.setEngineCc(car.id, size);
+						UiNotice.show(CarsActivity.this);
+						return;
 					}
 					adapter.reload();
 				}
@@ -179,7 +194,16 @@ public class CarsActivity extends Activity
 
 		void reload()
 		{
-			cars = store.cars();
+			try
+			{
+				cars = store.cars();
+			}
+			catch (TripStore.Unavailable failure)
+			{
+				// the database did not open: the list stays empty and the page says why
+				cars = new ArrayList<TripStore.Car>();
+				UiNotice.show(CarsActivity.this);
+			}
 			notifyDataSetChanged();
 		}
 
