@@ -94,7 +94,9 @@ public class FuelFillActivity extends Activity
 		TextView header = (TextView) findViewById(R.id.fuel_header);
 		if (header != null)
 		{
-			header.setText(demo ? R.string.yaris_fuel_demo : R.string.yaris_fuel);
+			String title = demo ? getString(R.string.yaris_fuel_demo)
+				: getString(R.string.yaris_fuel);
+			header.setText(title + " \u00b7 " + store.carName(store.selectedCarId()));
 		}
 		ScreenChrome.applyStatusBar(this);
 	}

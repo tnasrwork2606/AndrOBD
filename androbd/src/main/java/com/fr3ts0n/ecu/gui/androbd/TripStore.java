@@ -1103,7 +1103,7 @@ public class TripStore
 						for (Long sourceId : sources)
 						{
 							mergeFaultInto(database, sourceId.longValue(), carId,
-								seenElsewhere ? false : true);
+								seenElsewhere ? false : true, from, to);
 						}
 					}
 				}
@@ -1205,7 +1205,8 @@ public class TripStore
 	 * @param carId the car which takes the code
 	 * @param move true to move the row, false to copy it and leave it on the old car
 	 */
-	private void mergeFaultInto(SQLiteDatabase database, long sourceId, long carId, boolean move)
+	private void mergeFaultInto(SQLiteDatabase database, long sourceId, long carId, boolean move,
+	                            long windowFrom, long windowTo)
 	{
 		Cursor source = database.rawQuery("SELECT code, code_type, ecu, description,"
 				+ " first_seen_ms, last_seen_ms, trips_seen, status, status_ms, origin FROM "
@@ -1298,15 +1299,49 @@ public class TripStore
 		ContentValues merged = new ContentValues();
 		merged.put("first_seen_ms", Long.valueOf(first));
 		merged.put("last_seen_ms", Long.valueOf(last));
-		merged.put("trips_seen", Integer.valueOf(Math.max(targetTrips, trips)));
+		// the number of trips is counted from the readings of that car, not copied
+		merged.put("trips_seen", Integer.valueOf(tripsSeen(database, carId, code)));
 		database.update(YarisSchema.T_FAULT, merged, "id = ?",
 			new String[]{String.valueOf(targetId)});
-		database.execSQL("UPDATE " + YarisSchema.T_FAULT_WINDOW + " SET fault_id = ?"
-				+ " WHERE fault_id = ?",
-			new Object[]{Long.valueOf(targetId), Long.valueOf(sourceId)});
+		// only the readings around the moments of the moved trip go with it: the
+		// old car keeps the windows of its other trips
 		if (move)
 		{
+			database.execSQL("UPDATE " + YarisSchema.T_FAULT_WINDOW + " SET fault_id = ?"
+					+ " WHERE fault_id = ?",
+				new Object[]{Long.valueOf(targetId), Long.valueOf(sourceId)});
 			database.delete(YarisSchema.T_FAULT, "id = ?", new String[]{String.valueOf(sourceId)});
+		}
+		else
+		{
+			database.execSQL("INSERT INTO " + YarisSchema.T_FAULT_WINDOW
+					+ " (fault_id, ts_ms, pid, ofs, value)"
+					+ " SELECT ?, ts_ms, pid, ofs, value FROM " + YarisSchema.T_FAULT_WINDOW
+					+ " WHERE fault_id = ? AND ts_ms >= ? AND ts_ms <= ?",
+				new Object[]{Long.valueOf(targetId), Long.valueOf(sourceId),
+					Long.valueOf(windowFrom), Long.valueOf(windowTo)});
+		}
+	}
+
+	/**
+	 * @param database the open database
+	 * @param carId the car
+	 * @param code the code
+	 * @return the number of that car's trips which read that code
+	 */
+	private static int tripsSeen(SQLiteDatabase database, long carId, String code)
+	{
+		Cursor cursor = database.rawQuery("SELECT COUNT(DISTINCT trip_id) FROM "
+				+ YarisSchema.T_FAULT_READ + " WHERE car_id = ? AND detail = ?"
+				+ " AND trip_id IS NOT NULL",
+			new String[]{String.valueOf(carId), code});
+		try
+		{
+			return cursor.moveToNext() ? cursor.getInt(0) : 0;
+		}
+		finally
+		{
+			cursor.close();
 		}
 	}
 

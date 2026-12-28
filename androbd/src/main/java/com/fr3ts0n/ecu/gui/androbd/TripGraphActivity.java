@@ -119,6 +119,7 @@ public class TripGraphActivity extends AppCompatActivity
 		setContentView(R.layout.activity_trip_graph);
 		setTitle(labels.title);
 
+
 		tripId = getIntent().getLongExtra(EXTRA_TRIP_ID, -1L);
 		tripStart = getIntent().getLongExtra(EXTRA_START, 0L);
 		tripEnd = getIntent().getLongExtra(EXTRA_END, 0L);
@@ -311,6 +312,16 @@ public class TripGraphActivity extends AppCompatActivity
 		}
 		loading = true;
 		store = new TripStore(getApplicationContext(), demo);
+		// the car the trip belongs to, in the title, so a BMW trip never reads as
+		// a Yaris one
+		try
+		{
+			setTitle(labels.title + " \u00b7 " + store.carName(store.carIdOfTrip(tripId)));
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			UiNotice.show(this);
+		}
 		final long from = tripStart;
 		final long to = (tripEnd > tripStart) ? tripEnd : System.currentTimeMillis();
 		new Thread(new Runnable()
