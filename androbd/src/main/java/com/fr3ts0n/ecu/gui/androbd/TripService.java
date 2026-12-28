@@ -539,6 +539,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 		store.moveTripToCar(tripId, carId);
 		store.setSelectedCarId(carId);
 		LiveValues.setCarId(carId);
+		// the second throttle sensor and its difference belong to the Yaris: on another
+		// car PID 47 leaves the fast group at once, it does not wait for a reconnect
+		PollPlanner.setPairEnabled(CarProfile.hasThrottleSensorDifference(carId));
 		if (tripId == store.getTripId())
 		{
 			// an older trip which was answered is not the trip which is recording
@@ -843,11 +846,27 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		PollPlanner.reset();
 		PollPlanner.setEnabled(true);
+		// the car which is chosen now decides whether PID 47 is a fast reading
+		PollPlanner.setPairEnabled(CarProfile.hasThrottleSensorDifference(
+			selectedCarIdForPlanner()));
 		// a chart or dashboard selection must not take the trip readings away
 		int[] fixed = ObdProt.getFixedPidCodes();
 		if (fixed.length > 0)
 		{
 			ObdProt.setFixedPid(TripPids.merge(fixed));
+		}
+	}
+
+	/** @return the car the pages show, 0 when none is known */
+	private long selectedCarIdForPlanner()
+	{
+		try
+		{
+			return recorder == null ? 0L : recorder.getStore().selectedCarId();
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			return 0L;
 		}
 	}
 

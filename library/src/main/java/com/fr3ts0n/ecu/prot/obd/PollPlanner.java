@@ -168,10 +168,26 @@ public final class PollPlanner
 		return wrapped;
 	}
 
+	/**
+	 * @param pid a PID
+	 * @return true when it belongs to the fast group on this car
+	 */
+	private static boolean isFast(int pid)
+	{
+		if (pid == PID_TP_B)
+		{
+			// the second throttle sensor belongs to the Yaris: on another car its two
+			// readings mean nothing together, so it must not take a fast turn away from
+			// the readings which do
+			return pairEnabled;
+		}
+		return contains(FAST_PIDS, pid);
+	}
+
 	/** poll group of a PID */
 	public static int groupOf(int pid)
 	{
-		if (contains(FAST_PIDS, pid))
+		if (isFast(pid))
 		{
 			return GROUP_FAST;
 		}
