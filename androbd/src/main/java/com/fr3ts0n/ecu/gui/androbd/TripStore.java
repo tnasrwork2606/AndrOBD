@@ -221,6 +221,12 @@ public class TripStore
 		return tripId;
 	}
 
+	/** @return when the running trip started, 0 when none is recording */
+	public synchronized long getTripStartedMs()
+	{
+		return startedMs;
+	}
+
 	public synchronized long getTripId()
 	{
 		return tripId;
@@ -1603,6 +1609,25 @@ public class TripStore
 
 	/** key of the closed throttle position learned on this car */
 	public static final String META_CLOSED_THROTTLE = "closed_throttle_pct";
+
+	/** key of the trips whose car he has not said yet */
+	public static final String META_CAR_QUESTION = "car_question";
+
+	/**
+	 * @return the car questions which are still open, never null
+	 */
+	public synchronized CarQuestion openCarQuestions()
+	{
+		return CarQuestion.parse(getMeta(META_CAR_QUESTION));
+	}
+
+	/**
+	 * @param questions the car questions which are still open
+	 */
+	public synchronized void saveCarQuestions(CarQuestion questions)
+	{
+		setMeta(META_CAR_QUESTION, questions == null ? "" : questions.format());
+	}
 
 	/**
 	 * @param key meta key

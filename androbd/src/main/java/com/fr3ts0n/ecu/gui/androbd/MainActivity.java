@@ -803,15 +803,13 @@ public class MainActivity extends PluginManager
         // instead of opening a second connection
         reattachToRunningService();
 
-        // the car question is asked on this page too, and never over the cockpit
-        if (TripService.isCarQuestionPending())
+        // the car question is asked on this page too, and never over the cockpit;
+        // the dialog reads the open questions itself, so a saved one is asked here
+        if (carQuestionStore == null)
         {
-            if (carQuestionStore == null)
-            {
-                carQuestionStore = new TripStore(this, TripService.isDemoRecording());
-            }
-            CarQuestionDialog.show(this, carQuestionStore);
+            carQuestionStore = new TripStore(this, TripService.isDemoRecording());
         }
+        CarQuestionDialog.show(this, carQuestionStore);
 
         // set up data display update timer
         updateTimer = new Timer();

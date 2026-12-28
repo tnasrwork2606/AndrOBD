@@ -325,4 +325,5 @@
     <string name="db_not_prepared">تعذر تجهيز قاعدة البيانات للتحديث. بياناتك القديمة محفوظة ولم يتغير شيء.</string>
     <string name="db_copy_failed">تعذر أخذ نسخة من قاعدة البيانات. بياناتك القديمة محفوظة ولم يتغير شيء.</string>
     <string name="db_copy_mismatch">النسخة من قاعدة البيانات لا تطابق الأصل. بياناتك القديمة محفوظة ولم يتغير شيء.</string>
+    <string name="yaris_car_which_trip">رحلة %1$s</string>
 </resources>

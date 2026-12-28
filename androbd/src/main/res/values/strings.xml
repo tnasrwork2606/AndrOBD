@@ -538,4 +538,5 @@ period of time while the ECU recalibrates itself.
     <string name="db_not_prepared">The database could not be prepared for the update. Your old data is kept and nothing was changed.</string>
     <string name="db_copy_failed">The copy of the database could not be made. Your old data is kept and nothing was changed.</string>
     <string name="db_copy_mismatch">The copy of the database does not match. Your old data is kept and nothing was changed.</string>
+    <string name="yaris_car_which_trip">Trip of %1$s</string>
 </resources>

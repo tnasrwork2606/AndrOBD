@@ -48,8 +48,25 @@ public final class CarQuestionDialog
 	 */
 	public static boolean show(final Activity activity, TripStore store)
 	{
-		if (activity == null || activity.isFinishing() || store == null
-			|| !TripService.isCarQuestionPending())
+		if (activity == null || activity.isFinishing() || store == null)
+		{
+			return false;
+		}
+		// the question is read from the database, so one which survived a restart
+		// or a disconnect is asked too
+		final CarQuestion open;
+		try
+		{
+			open = store.openCarQuestions();
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			UiNotice.show(activity);
+			return false;
+		}
+		TripService.setCarQuestionPending(!open.isEmpty());
+		final CarQuestion.Entry asked = open.first();
+		if (asked == null)
 		{
 			return false;
 		}
@@ -81,6 +98,15 @@ public final class CarQuestionDialog
 		TextView note = new TextView(activity);
 		note.setText(R.string.yaris_car_which_note);
 		frame.addView(note);
+		if (asked.startedMs > 0L)
+		{
+			// which trip this question is about, so an older one is not mistaken for
+			// the trip which is recording now
+			TextView when = new TextView(activity);
+			when.setText(activity.getString(R.string.yaris_car_which_trip,
+				android.text.format.DateFormat.format("dd MMM HH:mm", asked.startedMs)));
+			frame.addView(when);
+		}
 
 		CharSequence[] names = new CharSequence[cars.size() + 1];
 		for (int i = 0; i < cars.size(); i++)
@@ -110,7 +136,7 @@ public final class CarQuestionDialog
 					activity.startActivity(new Intent(activity, CarsActivity.class));
 					return;
 				}
-				TripService.answerCarQuestion(cars.get(position).id);
+				TripService.answerCarQuestion(cars.get(position).id, asked.tripId);
 				if (activity instanceof TripsActivity)
 				{
 					((TripsActivity) activity).refreshCars();
