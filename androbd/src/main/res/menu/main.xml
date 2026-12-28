@@ -12,6 +12,12 @@
 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
+    <!-- the cars: which one the pages show and record -->
+    <item
+        android:id="@+id/action_cars"
+        android:title="@string/yaris_cars"
+        app:showAsAction="never" />
+
     <!-- Connection Management Group -->
     <item
         android:id="@+id/secure_connect_scan"

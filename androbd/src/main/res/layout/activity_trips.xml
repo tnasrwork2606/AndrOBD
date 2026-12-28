@@ -7,6 +7,12 @@
 
     <!-- the screen name, and DEMO when the demo database is shown: the action bar
          title is not visible on this screen, so the label is part of the layout -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
     <TextView
         android:id="@+id/trip_header"
         android:layout_width="match_parent"
@@ -15,9 +21,20 @@
         android:paddingEnd="16dp"
         android:paddingTop="12dp"
         android:paddingBottom="12dp"
+        android:layout_weight="1"
         android:text="@string/yaris_trips"
         android:textAppearance="?android:attr/textAppearanceMedium"
         android:textStyle="bold" />
+
+    <!-- the way to the cars, always visible: this page has no action bar -->
+    <Button
+        android:id="@+id/trips_cars"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="8dp"
+        android:text="@string/yaris_cars" />
+
+    </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"

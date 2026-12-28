@@ -84,6 +84,19 @@ public class TripsActivity extends Activity
 		{
 			header.setText(demo ? R.string.yaris_trips_demo : R.string.yaris_trips);
 		}
+		android.view.View cars = findViewById(R.id.trips_cars);
+		if (cars != null)
+		{
+			cars.setOnClickListener(new View.OnClickListener()
+			{
+				@Override
+				public void onClick(View view)
+				{
+					startActivity(new android.content.Intent(TripsActivity.this,
+						CarsActivity.class));
+				}
+			});
+		}
 		ScreenChrome.applyStatusBar(this);
 	}
 

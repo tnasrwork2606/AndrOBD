@@ -1034,6 +1034,13 @@ public class MainActivity extends PluginManager
     @Override
     public boolean onOptionsItemSelected(MenuItem item)
     {
+        // the cars: which one the pages show and record
+        if (item.getItemId() == R.id.action_cars)
+        {
+            startActivity(new android.content.Intent(this, CarsActivity.class));
+            return true;
+        }
+
         int id = item.getItemId();
         {
             // Display and UI Management
