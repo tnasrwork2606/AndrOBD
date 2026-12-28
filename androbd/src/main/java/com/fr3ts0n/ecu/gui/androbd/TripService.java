@@ -314,16 +314,20 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private static volatile boolean carQuestionPending;
 	/** the fingerprint of the car which just connected, kept for the answer */
 	private static volatile String carQuestionFingerprint;
-	/** true once the fingerprint of this connection has been taken */
-	private boolean fingerprintTaken;
-	/** the trip whose car has been decided, so a reconnect does not ask again */
-	private static volatile long carAnsweredTripId;
+	/** how long the fingerprint waits for the answers before it gives up */
+	private static final long FINGERPRINT_WAIT_MS = 20000L;
+
+	/** what this connection remembers about the car */
+	private final CarSession carSession = new CarSession();
+	/** when the fingerprint was first attempted, so it cannot wait forever */
+	private long fingerprintFirstTryMs;
 
 	/** a new connection starts with nothing remembered about the car */
 	private void resetCarFingerprint()
 	{
 		SupportedPids.reset();
-		fingerprintTaken = false;
+		carSession.reset();
+		fingerprintFirstTryMs = 0L;
 		carQuestionPending = false;
 		carQuestionFingerprint = "";
 	}
@@ -381,7 +385,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (protocol == null || protocol.trim().length() == 0 || "?".equals(protocol.trim()))
 		{
 			// the protocol has not been read yet: nothing is saved with a question mark
-			fingerprintTaken = false;
+			carSession.reset();
 			return;
 		}
 		String address = engineAddress(SupportedPids.addresses());
@@ -394,7 +398,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (answers[0] == null)
 		{
 			// without the 0100 answer of the engine computer there is no fingerprint
-			fingerprintTaken = false;
+			carSession.reset();
 			return;
 		}
 		String fingerprint = CarFingerprint.of(protocol, answers);
@@ -408,7 +412,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			return;
 		}
 		TripStore store = current.getStore();
-		if (carAnsweredTripId == store.getTripId())
+		if (carSession.isAnswered(store.getTripId()))
 		{
 			// the car of this trip is known already: a reconnect does not ask again
 			return;
@@ -440,7 +444,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		store.moveTripToCar(tripId, carId);
 		store.setSelectedCarId(carId);
 		LiveValues.setCarId(carId);
-		carAnsweredTripId = tripId;
+		carSession.markAnswered(tripId);
 		if (fingerprint != null && fingerprint.length() > 0)
 		{
 			store.setCarFingerprint(carId, fingerprint);
@@ -953,11 +957,23 @@ public class TripService extends Service implements TripRecorder.EndListener
 			// the database did not open: live data keeps coming, nothing is recorded
 			return;
 		}
-		if (!demoMode && !fingerprintTaken && supervisor.isAdapterSetUp()
-			&& SupportedPids.any())
+		if (!demoMode && !carSession.isTaken() && supervisor.isAdapterSetUp())
 		{
-			fingerprintTaken = true;
-			takeFingerprint();
+			long nowMs = System.currentTimeMillis();
+			if (fingerprintFirstTryMs == 0L)
+			{
+				fingerprintFirstTryMs = nowMs;
+			}
+			if (SupportedPids.any())
+			{
+				carSession.markTaken();
+				takeFingerprint();
+			}
+			else if (nowMs - fingerprintFirstTryMs > FINGERPRINT_WAIT_MS)
+			{
+				// the answers never came: no fingerprint is invented for this car
+				carSession.markTaken();
+			}
 		}
 		keepLiveData(now);
 		recorder.tick(now);
