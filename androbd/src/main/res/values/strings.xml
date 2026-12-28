@@ -533,4 +533,5 @@ period of time while the ECU recalibrates itself.
     <string name="stall_log_summary">The last 20 times the link stalled, recovered, lost a search or reset the adapter</string>
     <string name="stall_log_empty">Nothing recorded yet.</string>
     <string name="copy">Copy</string>
+    <string name="yaris_car_which_short">Which car is this? You will be asked when you leave this screen.</string>
 </resources>

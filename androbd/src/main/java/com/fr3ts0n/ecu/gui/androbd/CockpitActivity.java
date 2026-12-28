@@ -142,6 +142,20 @@ public class CockpitActivity extends Activity
 	}
 
 	@Override
+	protected void onResume()
+	{
+		super.onResume();
+		// the car question is never asked over the cockpit: a small line says it
+		// will be asked when he leaves this screen
+		android.view.View question = findViewById(R.id.cockpit_car_question);
+		if (question != null)
+		{
+			question.setVisibility(TripService.isCarQuestionPending()
+				? android.view.View.VISIBLE : android.view.View.GONE);
+		}
+	}
+
+	@Override
 	public boolean onTouchEvent(MotionEvent event)
 	{
 		return gestures != null && gestures.onTouchEvent(event);

@@ -210,29 +210,12 @@ public class TripsActivity extends Activity
 	 */
 	private void askCarIfPending()
 	{
-		if (!TripService.isCarQuestionPending() || isFinishing())
-		{
-			return;
-		}
-		final List<TripStore.Car> cars = store.cars();
-		CharSequence[] names = new CharSequence[cars.size()];
-		for (int i = 0; i < cars.size(); i++)
-		{
-			names[i] = cars.get(i).name;
-		}
-		new AlertDialog.Builder(this)
-			.setTitle(R.string.yaris_car_which)
-			.setMessage(R.string.yaris_car_which_note)
-			.setItems(names, new DialogInterface.OnClickListener()
-			{
-				@Override
-				public void onClick(DialogInterface dialog, int which)
-				{
-					TripService.answerCarQuestion(cars.get(which).id);
-					onResume();
-				}
-			})
-			.setNegativeButton(android.R.string.cancel, null)
-			.show();
+		CarQuestionDialog.show(this, store);
+	}
+
+	/** the cars changed: the header and the list follow */
+	void refreshCars()
+	{
+		onResume();
 	}
 }

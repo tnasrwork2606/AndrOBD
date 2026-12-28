@@ -320,4 +320,5 @@
     <string name="stall_log_summary">آخر ٢٠ مرة الرابط فيها اتعلّق أو رجع أو ضاعت منه بحثة أو الأدابتر اتعمله إعادة ضبط</string>
     <string name="stall_log_empty">مفيش حاجة متسجّلة لسه.</string>
     <string name="copy">انسخ</string>
+    <string name="yaris_car_which_short">دي أنهي عربية؟ هتتسأل لما تخرج من الشاشة دي.</string>
 </resources>

@@ -800,6 +800,12 @@ public class MainActivity extends PluginManager
         // instead of opening a second connection
         reattachToRunningService();
 
+        // the car question is asked on this page too, and never over the cockpit
+        if (TripService.isCarQuestionPending())
+        {
+            CarQuestionDialog.show(this, new TripStore(this, TripService.isDemoRecording()));
+        }
+
         // set up data display update timer
         updateTimer = new Timer();
         final TimerTask updateTask = new TimerTask()
