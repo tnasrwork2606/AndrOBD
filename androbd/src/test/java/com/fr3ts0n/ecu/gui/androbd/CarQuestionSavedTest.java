@@ -63,7 +63,7 @@ public class CarQuestionSavedTest
 		assertEquals("a new connection must not clear the question", -1,
 			body.indexOf("carQuestionPending = false"));
 		assertTrue("the question is written when it is asked",
-			service.contains("rememberQuestion(store, store.getTripId(), fingerprint)"));
+			service.contains("rememberQuestion(store, tripId, fingerprint)"));
 	}
 
 	@Test
