@@ -25,7 +25,7 @@ import java.util.List;
  * last few seconds. A trip which was never closed is closed at the next start
  * from its last saved reading.
  */
-public class TripStore
+public class TripStore implements CarAnswerStore
 {
 	private static final String TAG = "TripStore";
 
@@ -1612,6 +1612,36 @@ public class TripStore
 
 	/** key of the trips whose car he has not said yet */
 	public static final String META_CAR_QUESTION = "car_question";
+
+	@Override
+	public long runningTripId()
+	{
+		return getTripId();
+	}
+
+	@Override
+	public long carOfTrip(long tripId)
+	{
+		return carIdOfTrip(tripId);
+	}
+
+	@Override
+	public CarQuestion openQuestions()
+	{
+		return openCarQuestions();
+	}
+
+	@Override
+	public void saveQuestions(CarQuestion questions)
+	{
+		saveCarQuestions(questions);
+	}
+
+	@Override
+	public void selectCar(long carId)
+	{
+		setSelectedCarId(carId);
+	}
 
 	/**
 	 * @return the car questions which are still open, never null

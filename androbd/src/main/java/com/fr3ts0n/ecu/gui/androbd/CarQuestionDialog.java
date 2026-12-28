@@ -136,7 +136,12 @@ public final class CarQuestionDialog
 					activity.startActivity(new Intent(activity, CarsActivity.class));
 					return;
 				}
-				TripService.answerCarQuestion(cars.get(position).id, asked.tripId);
+				if (!TripService.answerCarQuestion(cars.get(position).id, asked.tripId, store))
+				{
+					// the trip did not move: the question stays and the page says why
+					UiNotice.show(activity);
+					return;
+				}
 				if (activity instanceof TripsActivity)
 				{
 					((TripsActivity) activity).refreshCars();

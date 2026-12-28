@@ -411,12 +411,31 @@ public class TripService extends Service implements TripRecorder.EndListener
 	 *
 	 * @param carId the car he chose
 	 */
-	public static void answerCarQuestion(long carId, long tripId)
+	public static boolean answerCarQuestion(long carId, long tripId, CarAnswerStore store)
 	{
 		TripService service = instance;
-		if (service != null && carId > 0L)
+		TripRecorder current = service == null ? null : service.recorder;
+		if (current != null)
 		{
-			service.applyCarAnswer(carId, tripId);
+			return service.applyCarAnswer(carId, tripId);
+		}
+		// at home there is no service and no recorder: the page's own store answers,
+		// with the same work the service does
+		if (store == null || carId <= 0L || tripId <= 0L)
+		{
+			return false;
+		}
+		try
+		{
+			CarAnswer.Result result = CarAnswer.apply(store, tripId, carId);
+			carQuestionPending = result.more;
+			return result.moved;
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			// the question stays and the page says why
+			Log.w(TAG, "the car question could not be answered: " + failure.getMessage());
+			return false;
 		}
 	}
 
@@ -505,32 +524,35 @@ public class TripService extends Service implements TripRecorder.EndListener
 	 * @param carId the car which was recognised or chosen
 	 * @param tripId the trip the question was asked for, 0 for the running one
 	 */
-	private void applyCarAnswer(long carId, long tripId)
+	private boolean applyCarAnswer(long carId, long tripId)
 	{
 		TripRecorder current = recorder;
 		if (current == null)
 		{
-			return;
+			return false;
 		}
 		TripStore store = current.getStore();
 		// the question belongs to the trip it was asked for, which may be an older
 		// one: a question which survived a restart must move that trip, not this one
 		long target = tripId > 0L ? tripId : store.getTripId();
-		String fingerprint = carQuestionFingerprint;
+		CarAnswer.Result result;
 		try
 		{
-			CarQuestion.Entry entry = store.openCarQuestions().of(target);
-			if (entry != null)
-			{
-				fingerprint = entry.fingerprint;
-			}
+			result = CarAnswer.apply(store, target, carId);
 		}
 		catch (TripStore.Unavailable failure)
 		{
-			Log.w(TAG, "the car question could not be read: " + failure.getMessage());
+			Log.w(TAG, "the car question could not be answered: " + failure.getMessage());
+			return false;
 		}
-		applyCar(store, target, carId, fingerprint);
-		forgetQuestion(store, target);
+		if (result.running)
+		{
+			LiveValues.setCarId(carId);
+			PollPlanner.setPairEnabled(CarProfile.hasThrottleSensorDifference(carId));
+			carSession.markAnswered(target);
+		}
+		carQuestionPending = result.more;
+		return result.moved;
 	}
 
 	/** the trip moves to the car, the pages show it, and it remembers the answer */

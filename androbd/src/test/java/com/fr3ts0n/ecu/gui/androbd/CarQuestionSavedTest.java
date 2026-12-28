@@ -71,14 +71,14 @@ public class CarQuestionSavedTest
 	{
 		String service = source(PACKAGE + "TripService.java");
 		assertTrue("the answer carries the trip",
-			service.contains("public static void answerCarQuestion(long carId, long tripId)"));
+			service.contains("public static boolean answerCarQuestion(long carId, long tripId, CarAnswerStore store)"));
 		assertTrue("and moves that trip",
 			service.contains("long target = tripId > 0L ? tripId : store.getTripId();"));
 		assertTrue("and clears it from the open questions",
-			service.contains("forgetQuestion(store, target);"));
+			service.contains("CarAnswer.apply(store, target, carId)"));
 		String dialog = source(PACKAGE + "CarQuestionDialog.java");
 		assertTrue("the dialog asks for the trip it read",
-			dialog.contains("TripService.answerCarQuestion(cars.get(position).id, asked.tripId)"));
+			dialog.contains("TripService.answerCarQuestion(cars.get(position).id, asked.tripId, store)"));
 		assertTrue("and shows which trip it is",
 			dialog.contains("R.string.yaris_car_which_trip"));
 	}
