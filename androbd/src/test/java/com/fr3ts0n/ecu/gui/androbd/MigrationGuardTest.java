@@ -44,6 +44,27 @@ public class MigrationGuardTest
 	}
 
 	@Test
+	public void aCheckpointOnAPhoneIsAccepted()
+	{
+		// what he saw on real SQLite: the file is no longer in write ahead logging,
+		// so its log is already in the file and there is nothing left to fold in
+		assertTrue("0, -1, -1: no log, nothing waiting",
+			MigrationGuard.checkpointFolded(new int[]{0, -1, -1}));
+		assertTrue("0, 0, 0: the log was folded into the file",
+			MigrationGuard.checkpointFolded(new int[]{0, 0, 0}));
+	}
+
+	@Test
+	public void aBusyFileOrALogWithRowsIsRefused()
+	{
+		assertFalse("the file was busy", MigrationGuard.checkpointFolded(new int[]{1, 5, 0}));
+		assertFalse("rows are still in the log",
+			MigrationGuard.checkpointFolded(new int[]{0, 5, 0}));
+		assertFalse("the pragma said nothing", MigrationGuard.checkpointFolded(null));
+		assertFalse("the answer was cut short", MigrationGuard.checkpointFolded(new int[]{0}));
+	}
+
+	@Test
 	public void aTableMissingFromTheCopyIsRefused()
 	{
 		Map<String, Integer> partial = counts(30, 30000);

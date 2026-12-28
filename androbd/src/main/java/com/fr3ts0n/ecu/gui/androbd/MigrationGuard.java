@@ -154,8 +154,10 @@ public final class MigrationGuard
 		Cursor cursor = null;
 		try
 		{
+			// opened with write ahead logging, so that Android does not move the
+			// journal mode and fold the log in behind our back
 			database = SQLiteDatabase.openDatabase(file.getPath(), null,
-				SQLiteDatabase.OPEN_READWRITE);
+				SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
 			cursor = database.rawQuery("PRAGMA user_version", null);
 			return cursor.moveToNext() ? cursor.getInt(0) : -1;
 		}
@@ -175,21 +177,22 @@ public final class MigrationGuard
 	{
 		SQLiteDatabase database = null;
 		Cursor cursor = null;
+		int[] answer = null;
 		try
 		{
+			// the same connection mode as the version read: with write ahead logging
+			// the journal mode does not change and the log really is folded in
 			database = SQLiteDatabase.openDatabase(file.getPath(), null,
-				SQLiteDatabase.OPEN_READWRITE);
+				SQLiteDatabase.OPEN_READWRITE | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);
 			cursor = database.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null);
-			if (!cursor.moveToNext())
+			if (cursor.moveToNext())
 			{
-				return false;
+				answer = new int[cursor.getColumnCount()];
+				for (int i = 0; i < answer.length; i++)
+				{
+					answer[i] = cursor.getInt(i);
+				}
 			}
-			// busy, log frames, checkpointed frames: the middle number must be 0
-			if (cursor.getColumnCount() >= 3)
-			{
-				return cursor.getInt(0) == 0 && cursor.getInt(1) == 0;
-			}
-			return true;
 		}
 		catch (RuntimeException failure)
 		{
@@ -200,6 +203,51 @@ public final class MigrationGuard
 		{
 			close(cursor, database);
 		}
+		if (!checkpointFolded(answer))
+		{
+			return false;
+		}
+		// and the log must be gone from the file's side too: a copy taken while the
+		// -wal file still holds rows would miss them
+		return !logStillHoldsRows(file);
+	}
+
+	/**
+	 * The answer of PRAGMA wal_checkpoint(TRUNCATE): busy, frames in the log,
+	 * frames written to the file.
+	 * <p>
+	 * On a real phone the answer is 0, -1, -1: opening the file without write
+	 * ahead logging makes Android move the journal mode away from WAL, which
+	 * already folds the log into the file, and SQLite then says there is no log to
+	 * checkpoint. That is not a failure. Refusing it would refuse every migration
+	 * on a phone and stop the recording for good, which is worse than the schema
+	 * change it was meant to protect.
+	 *
+	 * @param answer the numbers of the pragma, null when it said nothing
+	 * @return true when nothing is left in the log
+	 */
+	static boolean checkpointFolded(int[] answer)
+	{
+		// busy, log frames, checkpointed frames
+		if (answer == null || answer.length < 3 || answer[0] != 0)
+		{
+			// no answer, or the file was busy: nothing can be said about the log
+			return false;
+		}
+		// 0: the log was folded into the file. -1: the file is not in write ahead
+		// logging at all, so its log is already in the file and there is nothing to
+		// fold in. A positive number is a log which still holds rows.
+		return answer[1] <= 0;
+	}
+
+	/**
+	 * @param file the database file
+	 * @return true when a -wal file is still there with rows in it
+	 */
+	static boolean logStillHoldsRows(File file)
+	{
+		File log = new File(file.getPath() + "-wal");
+		return log.isFile() && log.length() > 0L;
 	}
 
 	/** @return the row count of every table in that file, or null */
