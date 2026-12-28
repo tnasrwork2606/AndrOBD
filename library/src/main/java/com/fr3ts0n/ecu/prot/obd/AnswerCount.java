@@ -1,0 +1,170 @@
+/*
+ * Yaris Monitor - the expected number of answers on a CAN request
+ * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
+ */
+
+package com.fr3ts0n.ecu.prot.obd;
+
+import java.util.Locale;
+
+/**
+ * The number of answers a live request asks for.
+ * <p>
+ * On the BMW the rpm changed only every 2.4 to 2.8 seconds, and on the Honda the
+ * graph was cut into dashes: the adapter waits for more answers after each one and
+ * only gives up on its own timeout. Another app reads in 0.08 s with the same
+ * adapter, so the request itself is the difference: with the expected number of
+ * answers on the end ("010C1") the adapter returns after the first one.
+ * <p>
+ * It is tried once per connection and only where it is safe: a CAN protocol
+ * (ATDPN 6 to 9), live data, and never for 0100, 0120, 0140 or 0101, which carry
+ * a bit field or a lamp report rather than one reading. A missing, wrong, "?" or
+ * NO DATA answer drops it for the rest of the connection, so a car which does not
+ * understand the count is never slowed down by it.
+ */
+public final class AnswerCount
+{
+	/** the number of answers a live request asks for */
+	public static final String COUNT = "1";
+
+	/** the adapter reported a CAN protocol on this connection */
+	private boolean can;
+	/** the protocol text it reported, so a change is noticed */
+	private String protocol;
+	/** a counted request has gone out */
+	private boolean tried;
+	/** the counted request is the one in use */
+	private boolean working;
+	/** the count was refused: the normal request for the rest of the connection */
+	private boolean dropped;
+
+	/** a new connection starts from nothing */
+	public synchronized void reset()
+	{
+		can = false;
+		protocol = null;
+		tried = false;
+		working = false;
+		dropped = false;
+	}
+
+	/**
+	 * @param protocol the protocol the adapter reported
+	 */
+	public synchronized void onProtocol(String reported)
+	{
+		boolean newCan = isCanProtocol(reported);
+		if (protocol == null ? reported != null : !protocol.equals(reported))
+		{
+			// another protocol is another behaviour of the adapter: try again from
+			// nothing, so a car which refused the count is not remembered for ever
+			tried = false;
+			working = false;
+			dropped = false;
+		}
+		protocol = reported;
+		can = newCan;
+	}
+
+	/** @return true when the adapter reported a CAN protocol on this connection */
+	public synchronized boolean isCan()
+	{
+		return can;
+	}
+
+	/** @return true when the count is in use */
+	public synchronized boolean isWorking()
+	{
+		return working;
+	}
+
+	/** @return true when the count was refused for this connection */
+	public synchronized boolean isDropped()
+	{
+		return dropped;
+	}
+
+	/**
+	 * @param request the request as the protocol built it
+	 * @param service the service of the request
+	 * @param pid the PID of the request
+	 * @return the request with the count on the end when it may be used
+	 */
+	public synchronized String apply(String request, int service, int pid)
+	{
+		if (request == null || request.length() == 0 || !can || dropped
+			|| !mayCount(service, pid))
+		{
+			return request;
+		}
+		// the count belongs to the command, before the carriage return
+		int end = request.length();
+		while (end > 0 && (request.charAt(end - 1) == '\r' || request.charAt(end - 1) == '\n'))
+		{
+			end--;
+		}
+		String counted = request.substring(0, end) + COUNT + request.substring(end);
+		tried = true;
+		return counted;
+	}
+
+	/**
+	 * @param good true when the counted request answered as it should
+	 */
+	public synchronized void onAnswer(boolean good)
+	{
+		if (!tried)
+		{
+			return;
+		}
+		if (good)
+		{
+			working = true;
+			return;
+		}
+		// missing, wrong, "?" or NO DATA: the normal request for this connection
+		working = false;
+		dropped = true;
+	}
+
+	/**
+	 * @param protocol the protocol the adapter reported
+	 * @return true when it is a CAN protocol, where the count may be tried
+	 */
+	public static boolean isCanProtocol(String protocol)
+	{
+		if (protocol == null)
+		{
+			return false;
+		}
+		String text = protocol.trim().toUpperCase(Locale.US);
+		if (text.length() == 0)
+		{
+			return false;
+		}
+		if (text.length() == 1)
+		{
+			// ATDPN itself: 6 to 9 are the four CAN protocols
+			char digit = text.charAt(0);
+			return digit >= '6' && digit <= '9';
+		}
+		// the ATDP description of those four protocols
+		return text.contains("15765");
+	}
+
+	/**
+	 * @param service the service of the request
+	 * @param pid the PID of the request
+	 * @return true when a counted request is safe for it
+	 */
+	public static boolean mayCount(int service, int pid)
+	{
+		if (service != ObdProt.OBD_SVC_DATA)
+		{
+			// codes, freeze frames, vehicle information and the setup are never counted
+			return false;
+		}
+		// the supported PID answers are a bit field, and 0101 is the lamp report
+		return pid != 0x00 && pid != 0x20 && pid != 0x40 && pid != 0x01;
+	}
+}
