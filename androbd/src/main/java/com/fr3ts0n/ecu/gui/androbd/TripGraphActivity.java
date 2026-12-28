@@ -335,10 +335,12 @@ public class TripGraphActivity extends AppCompatActivity
 					{
 						minutes = minutes || variable.isPerMinute();
 					}
-					// the calculated difference, built here and not on the screen
+					// the calculated difference, built here and not on the screen: it
+					// belongs to the Yaris, and on another car its two readings mean
+					// nothing together
 					TripSeries.Variable throttle = find(built, ThrottleSensorDifference.PID_TP);
 					TripSeries.Variable throttleB = find(built, ThrottleSensorDifference.PID_TP_B);
-					if (throttle != null && throttleB != null)
+					if (throttle != null && throttleB != null && showsThrottleDifference())
 					{
 						TripSeries.Variable difference =
 							ThrottleSensorDifference.series(throttle, throttleB);
@@ -878,5 +880,15 @@ public class TripGraphActivity extends AppCompatActivity
 				// nothing to do about a file which will not close
 			}
 		}
+	}
+
+	/** @return true when the throttle sensor difference belongs to this trip's car */
+	private boolean showsThrottleDifference()
+	{
+		if (store == null)
+		{
+			return false;
+		}
+		return CarProfile.hasThrottleSensorDifference(store.carIdOfTrip(tripId));
 	}
 }

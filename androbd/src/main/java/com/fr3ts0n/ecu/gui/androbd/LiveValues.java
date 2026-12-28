@@ -30,6 +30,21 @@ public final class LiveValues
 	/** the PIDs that are requested continuously and are shown as live */
 	private static final int[] FAST_PIDS = {0x0C, 0x0D, 0x10, 0x11, 0x47};
 
+	/** the car the pages are showing, so a reading only one car has is not asked for */
+	private static volatile long carId = CarProfile.YARIS;
+
+	/** @param id the car the pages are showing */
+	public static void setCarId(long id)
+	{
+		carId = id;
+	}
+
+	/** @return the car the pages are showing */
+	public static long getCarId()
+	{
+		return carId;
+	}
+
 	private static final class Sample
 	{
 		final double value;
@@ -155,6 +170,12 @@ public final class LiveValues
 	 */
 	public static boolean isFast(int pid)
 	{
+		// the throttle sensor's second reading is only worth asking for on the car
+		// whose difference it belongs to
+		if (pid == 0x47 && !CarProfile.hasThrottleSensorDifference(carId))
+		{
+			return false;
+		}
 		for (int fast : FAST_PIDS)
 		{
 			if (fast == pid)

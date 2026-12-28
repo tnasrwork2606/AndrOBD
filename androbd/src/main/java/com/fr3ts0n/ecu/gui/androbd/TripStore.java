@@ -953,6 +953,25 @@ public class TripStore
 	 * @param tripId the trip
 	 * @param carId the car it belongs to from now on
 	 */
+	/** @param tripId the trip @return the car it belongs to, or the first car */
+	public synchronized long carIdOfTrip(long tripId)
+	{
+		Cursor cursor = db().rawQuery("SELECT car_id FROM " + YarisSchema.T_TRIP
+			+ " WHERE id = ?", new String[]{String.valueOf(tripId)});
+		try
+		{
+			if (cursor.moveToNext() && !cursor.isNull(0))
+			{
+				return cursor.getLong(0);
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return 1L;
+	}
+
 	public synchronized void moveTripToCar(long tripId, long carId)
 	{
 		SQLiteDatabase database = db();

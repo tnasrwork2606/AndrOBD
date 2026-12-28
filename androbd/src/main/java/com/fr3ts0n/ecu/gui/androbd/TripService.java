@@ -391,6 +391,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		store.moveTripToCar(tripId, carId);
 		store.setSelectedCarId(carId);
+		LiveValues.setCarId(carId);
 		if (fingerprint != null && fingerprint.length() > 0)
 		{
 			store.setCarFingerprint(carId, fingerprint);
