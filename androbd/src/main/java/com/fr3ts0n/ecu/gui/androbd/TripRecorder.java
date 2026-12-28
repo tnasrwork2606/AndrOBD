@@ -67,6 +67,12 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	/** watches PID 01: the lamp and the number of codes */
 	private final FaultMomentDetector faultDetector = new FaultMomentDetector();
 	private final ConcurrentLinkedQueue<PidItem> newItems = new ConcurrentLinkedQueue<PidItem>();
+
+	/**
+	 * The database did not open. The readings still arrive and the pages still
+	 * show them, but nothing is queued for a database which is not there.
+	 */
+	private volatile boolean databaseDown;
 	private final Set<Long> knownItems = new HashSet<Long>();
 
 	private EndListener endListener;
@@ -173,11 +179,10 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		}
 		catch (TripStore.Unavailable failure)
 		{
-			// the database did not open: the readings still arrive and the pages work,
-			// only the recording is off, and the page says why
-			ObdProt.setPidDataListener(null);
+			// the database did not open: the listener stays, so the pages still get
+			// their readings. Only the recording is off, and the page says why.
+			databaseDown = true;
 			Log.w(TAG, "the database did not open: " + failure.getMessage());
-			return;
 		}
 		lastFlushMs = System.currentTimeMillis();
 		started = true;
@@ -240,6 +245,12 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 			// the cockpit screens read from here; nothing is sent or requested.
 			// the age is kept on the elapsed clock, which never goes back
 			LiveValues.put(reading.pid, reading.metricValue, SystemClock.elapsedRealtime());
+			if (databaseDown)
+			{
+				// nothing is queued for a database which is not there, so the queues
+				// cannot grow while the page says why
+				continue;
+			}
 			Sample sample = new Sample();
 			sample.ts = timestampMs;
 			sample.pid = reading.pid;
@@ -287,6 +298,13 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	public void tick(long now)
 	{
 		imperialUnits = EcuDataItem.cnvSystem == EcuDataItem.SYSTEM_IMPERIAL;
+		if (databaseDown)
+		{
+			// the pages and the notification still follow the readings, and no store
+			// call is made which would throw
+			publish(now);
+			return;
+		}
 		writeMarks();
 		writeNewPidItems();
 		drainSamples();

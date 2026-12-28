@@ -1131,12 +1131,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 			}
 		}
 		keepLiveData(now);
-		if (!database)
-		{
-			return;
-		}
 		try
 		{
+			// the recorder ticks without a database too: the pages and the notification
+			// keep following the readings while the recording is off
 			recorder.tick(now);
 			applyPollMode(now);
 			updateWakeLock();

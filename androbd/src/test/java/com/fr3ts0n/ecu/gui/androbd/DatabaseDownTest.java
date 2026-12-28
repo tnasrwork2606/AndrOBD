@@ -75,8 +75,8 @@ public class DatabaseDownTest
 		String body = recorder.substring(start, at(recorder.substring(start), "\n\t}\n") + start);
 		assertTrue("the recorder catches a database which will not open",
 			body.contains("catch (TripStore.Unavailable"));
-		assertTrue("and it does not leave its listener behind",
-			body.contains("setPidDataListener(null)"));
+		assertTrue("and the readings still reach the pages",
+			body.contains("databaseDown = true"));
 	}
 
 	@Test
