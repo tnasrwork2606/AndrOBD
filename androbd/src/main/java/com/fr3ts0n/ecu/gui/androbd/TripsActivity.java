@@ -156,8 +156,18 @@ public class TripsActivity extends Activity
 	}
 
 	@Override
+	protected void onPause()
+	{
+		// a rotation or another screen: the question belongs to this page, not to the
+		// one which comes after it
+		CarQuestionDialog.dismissFor(this);
+		super.onPause();
+	}
+
+	@Override
 	protected void onDestroy()
 	{
+		CarQuestionDialog.dismissFor(this);
 		store.close();
 		super.onDestroy();
 	}

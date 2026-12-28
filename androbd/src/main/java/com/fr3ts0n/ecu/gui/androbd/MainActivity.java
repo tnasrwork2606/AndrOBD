@@ -778,6 +778,9 @@ public class MainActivity extends PluginManager
 
     @Override protected void onPause()
     {
+        // a rotation or another screen: the question belongs to this page
+        CarQuestionDialog.dismissFor(this);
+
         super.onPause();
 
         // stop data display update timer
@@ -804,10 +807,18 @@ public class MainActivity extends PluginManager
         reattachToRunningService();
 
         // the car question is asked on this page too, and never over the cockpit;
-        // the dialog reads the open questions itself, so a saved one is asked here
+        // the dialog reads the open questions itself, so a saved one is asked here.
+        // The demo mode can change while the app runs, and the two databases are not
+        // the same one: the store follows it.
+        boolean demoQuestion = TripService.isDemoRecording();
+        if (carQuestionStore != null && carQuestionStore.isDemo() != demoQuestion)
+        {
+            carQuestionStore.close();
+            carQuestionStore = null;
+        }
         if (carQuestionStore == null)
         {
-            carQuestionStore = new TripStore(this, TripService.isDemoRecording());
+            carQuestionStore = new TripStore(this, demoQuestion);
         }
         CarQuestionDialog.show(this, carQuestionStore);
 

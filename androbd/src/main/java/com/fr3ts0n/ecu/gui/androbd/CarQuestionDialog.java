@@ -30,6 +30,13 @@ public final class CarQuestionDialog
 	/** the question which is on the screen, so two of them are never stacked */
 	private static AlertDialog shown;
 
+	/**
+	 * The page which shows it. The dialog has a context of its own (the theme), so
+	 * it cannot say which page it belongs to; this can, and it is cleared with the
+	 * dialog.
+	 */
+	private static Activity shownPage;
+
 	private CarQuestionDialog()
 	{
 		// static use only
@@ -39,6 +46,34 @@ public final class CarQuestionDialog
 	public static boolean isShowing()
 	{
 		return shown != null && shown.isShowing();
+	}
+
+	/**
+	 * The page is going away (a rotation, another screen): close the question and
+	 * forget it, so nothing is dismissed on a page which is already destroyed.
+	 *
+	 * @param activity the page which showed it
+	 */
+	public static void dismissFor(Activity activity)
+	{
+		if (activity == null || shownPage != activity)
+		{
+			return;
+		}
+		AlertDialog question = shown;
+		shown = null;
+		shownPage = null;
+		if (question != null)
+		{
+			try
+			{
+				question.dismiss();
+			}
+			catch (RuntimeException ignored)
+			{
+				// the window is already gone: nothing is left to close
+			}
+		}
 	}
 
 	/**
@@ -72,7 +107,7 @@ public final class CarQuestionDialog
 		}
 		if (isShowing())
 		{
-			if (shown.getContext() == activity)
+			if (shownPage == activity)
 			{
 				// already asked on this page
 				return false;
@@ -171,10 +206,12 @@ public final class CarQuestionDialog
 				if (shown == dialog[0])
 				{
 					shown = null;
+					shownPage = null;
 				}
 			}
 		});
 		shown = question;
+		shownPage = activity;
 		question.show();
 		return true;
 	}
