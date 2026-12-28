@@ -117,11 +117,47 @@ public class TripStore
 		return demo;
 	}
 
+	/**
+	 * The database could not be opened or could not be brought to this version.
+	 * The old data is still on disk and untouched; the page says so instead of
+	 * closing.
+	 */
+	public static final class Unavailable extends RuntimeException
+	{
+		Unavailable(String message, Throwable cause)
+		{
+			super(message, cause);
+		}
+	}
+
+	/** true once the database has refused to open on this run */
+	private static volatile boolean unavailable;
+
+	/** @return true when the database could not be opened */
+	public static boolean isUnavailable()
+	{
+		return unavailable;
+	}
+
 	private synchronized SQLiteDatabase db()
 	{
 		if (db == null || !db.isOpen())
 		{
-			db = helper.getWritableDatabase();
+			try
+			{
+				db = helper.getWritableDatabase();
+			}
+			catch (RuntimeException failure)
+			{
+				unavailable = true;
+				String text = MigrationGuard.notice();
+				if (text.length() == 0)
+				{
+					text = "The database could not be opened. Your old data is kept.";
+				}
+				MigrationGuard.setNotice(text);
+				throw new Unavailable(text, failure);
+			}
 		}
 		return db;
 	}

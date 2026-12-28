@@ -109,6 +109,19 @@ public class TripsActivity extends Activity
 	protected void onResume()
 	{
 		super.onResume();
+		try
+		{
+			loadTrips();
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			// the old data is kept; the page says so and stays open
+			UiNotice.show(this);
+		}
+	}
+
+	private void loadTrips()
+	{
 		adapter.setFactor(store.getAppliedFactor());
 		// only a running recorder is "recording now": a trip left open by a crash is
 		// closed here instead of being shown as if it were still running

@@ -896,6 +896,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 		// once the setup has finished, the answers to 0100, 0120 and 0140 are in:
 		// they are what tells this car from the others on the same adapter
+		if (TripStore.isUnavailable())
+		{
+			// the database did not open: live data keeps coming, nothing is recorded
+			return;
+		}
 		if (!demoMode && !fingerprintTaken && supervisor.isAdapterSetUp()
 			&& SupportedPids.any())
 		{

@@ -79,7 +79,14 @@ public class CarsActivity extends Activity
 	protected void onResume()
 	{
 		super.onResume();
-		adapter.reload();
+		try
+		{
+			adapter.reload();
+		}
+		catch (TripStore.Unavailable failure)
+		{
+			UiNotice.show(this);
+		}
 	}
 
 	/** add a car, or change the name and engine size of one which exists */
