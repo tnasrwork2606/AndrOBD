@@ -57,18 +57,13 @@ public class YarisDb extends SQLiteOpenHelper
 	@Override
 	public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion)
 	{
-		// the write ahead log holds the newest rows: fold it into the file first, or
-		// the copy misses them
-		try
+		// the copy was taken on the file before this helper opened it, and it was
+		// counted: without a good copy nothing is migrated
+		if (!MigrationGuard.mayMigrate(name))
 		{
-			db.execSQL("PRAGMA wal_checkpoint(TRUNCATE)");
+			Log.e(TAG, "migration refused, the copy is not good");
+			throw new IllegalStateException(MigrationGuard.notice());
 		}
-		catch (RuntimeException noWal)
-		{
-			Log.w(TAG, "no checkpoint before the copy: " + noWal.getMessage());
-		}
-		// a copy of the database first: if the migration fails he keeps the old file
-		boolean copied = YarisStorage.copyDatabase(context, name);
 		String[] statements = YarisSchema.upgradeStatements(oldVersion);
 		try
 		{
@@ -90,8 +85,7 @@ public class YarisDb extends SQLiteOpenHelper
 				db.endTransaction();
 			}
 			context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-				.putString(KEY_MIGRATION, "ok " + oldVersion + " to " + newVersion
-					+ (copied ? " (copy kept)" : " (no copy)")).apply();
+				.putString(KEY_MIGRATION, "ok " + oldVersion + " to " + newVersion).apply();
 			Log.i(TAG, "upgraded schema " + oldVersion + " -> " + newVersion);
 		}
 		catch (RuntimeException failure)

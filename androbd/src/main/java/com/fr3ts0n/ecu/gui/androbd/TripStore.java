@@ -104,6 +104,10 @@ public class TripStore
 	public TripStore(Context context, boolean demoMode)
 	{
 		demo = demoMode;
+		// the copy for a schema change is taken on the file, before the helper opens
+		// it: inside onUpgrade the helper's own transaction blocks the checkpoint
+		MigrationGuard.prepare(context.getApplicationContext(),
+			YarisStorage.databaseName(demoMode));
 		helper = new YarisDb(context.getApplicationContext(),
 			YarisStorage.databaseName(demoMode));
 	}
