@@ -19,11 +19,20 @@ final class CarSession
 	/** the trip whose car is settled, 0 when none */
 	private long answeredTripId;
 
-	/** a new connection starts with nothing remembered */
+	/** a new connection, or a new trip, starts with nothing remembered */
 	synchronized void reset()
 	{
 		taken = false;
 		answeredTripId = 0L;
+	}
+
+	/**
+	 * A reset in the middle of a trip: the fingerprint is taken again, but the car
+	 * of this trip is still known, so the app does not ask again in the same trip.
+	 */
+	synchronized void clearTaken()
+	{
+		taken = false;
 	}
 
 	/** @return true when the fingerprint of this connection has been taken */

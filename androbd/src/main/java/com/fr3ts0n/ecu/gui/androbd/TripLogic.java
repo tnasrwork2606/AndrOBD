@@ -24,6 +24,8 @@ public class TripLogic
 	public static final String REASON_CONNECTION_LOST = "connection_lost";
 	public static final String REASON_INTERRUPTED = "interrupted";
 	public static final String REASON_STOPPED_BY_USER = "stopped_by_user";
+	/** the car under the adapter is not the car of the running trip */
+	public static final String REASON_CAR_CHANGED = "car_changed";
 
 	/** notified about trip start and end */
 	public interface Listener

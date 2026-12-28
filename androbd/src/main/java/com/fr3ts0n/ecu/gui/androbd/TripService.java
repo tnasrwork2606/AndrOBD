@@ -319,6 +319,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	/** what this connection remembers about the car */
 	private final CarSession carSession = new CarSession();
+	/** the trip the answer belongs to, so a new trip clears it */
+	private long seenTripId;
 	/** when the fingerprint was first attempted, so it cannot wait forever */
 	private long fingerprintFirstTryMs;
 
@@ -326,7 +328,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private void resetCarFingerprint()
 	{
 		SupportedPids.reset();
-		carSession.reset();
+		// only the fingerprint of this connection is forgotten: the car of the trip
+		// which is running is still known, and the question is in the database
+		carSession.clearTaken();
 		fingerprintFirstTryMs = 0L;
 		// the question is not a part of the connection: it is kept in the database
 		// and outlives the disconnect, so it is not cleared here
@@ -441,7 +445,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (protocol == null || protocol.trim().length() == 0 || "?".equals(protocol.trim()))
 		{
 			// the protocol has not been read yet: nothing is saved with a question mark
-			carSession.reset();
+			carSession.clearTaken();
 			return;
 		}
 		String address = engineAddress(SupportedPids.addresses());
@@ -454,7 +458,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (answers[0] == null)
 		{
 			// without the 0100 answer of the engine computer there is no fingerprint
-			carSession.reset();
+			carSession.clearTaken();
 			return;
 		}
 		String fingerprint = CarFingerprint.of(protocol, answers);
@@ -468,20 +472,33 @@ public class TripService extends Service implements TripRecorder.EndListener
 			return;
 		}
 		TripStore store = current.getStore();
-		if (carSession.isAnswered(store.getTripId()))
+		CarChoice choice = CarChoice.of(store.carsMatching(fingerprint));
+		long tripId = store.getTripId();
+		long tripCarId = carSession.isAnswered(tripId) ? store.carIdOfTrip(tripId) : 0L;
+		int action = CarChange.of(tripCarId, choice.asks(), choice.carId);
+		if (action == CarChange.NEW_TRIP)
 		{
-			// the car of this trip is known already: a reconnect does not ask again
+			// a clearly different car under the adapter: this trip belongs to the old
+			// one, so it ends here and the next trip starts on the new car
+			Log.i(TAG, "the car changed under the trip: the trip ends and a new one starts");
+			current.endTripNow(System.currentTimeMillis(), TripLogic.REASON_CAR_CHANGED);
+			carSession.reset();
 			return;
 		}
-		CarChoice choice = CarChoice.of(store.carsMatching(fingerprint));
-		if (choice.asks())
+		if (action == CarChange.KEEP)
+		{
+			// the car of this trip is known and the answer is still the same one: a
+			// reset in the middle of a trip must not ask again
+			return;
+		}
+		if (action == CarChange.ASK)
 		{
 			carQuestionFingerprint = fingerprint;
 			carQuestionPending = true;
-			rememberQuestion(store, store.getTripId(), fingerprint);
+			rememberQuestion(store, tripId, fingerprint);
 			return;
 		}
-		applyCar(store, store.getTripId(), choice.carId, fingerprint);
+		applyCar(store, tripId, choice.carId, fingerprint);
 	}
 
 	/**
@@ -1043,6 +1060,17 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// the database did not open: live data keeps coming and the pages work, only
 		// the recording is off, so the check must not return before the link is kept
 		boolean database = !TripStore.isUnavailable();
+		if (database)
+		{
+			long tripNow = recorder.getStore().getTripId();
+			if (tripNow != seenTripId)
+			{
+				// a new trip starts with no answer: the car of the trip before it is not
+				// this trip's car, so the question may be asked again for this one
+				seenTripId = tripNow;
+				carSession.reset();
+			}
+		}
 		if (database && !demoMode && !carSession.isTaken() && supervisor.isAdapterSetUp())
 		{
 			long nowMs = System.currentTimeMillis();

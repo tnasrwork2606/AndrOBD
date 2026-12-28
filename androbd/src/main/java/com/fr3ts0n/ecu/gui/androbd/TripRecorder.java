@@ -365,6 +365,20 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		publish(timestampMs);
 	}
 
+	/**
+	 * End the running trip now: the car under the adapter is not this trip's car.
+	 *
+	 * @param timestampMs the moment
+	 * @param reason why it ended
+	 */
+	public void endTripNow(long timestampMs, String reason)
+	{
+		if (logic.isRecording())
+		{
+			logic.endNow(timestampMs, reason);
+		}
+	}
+
 	@Override
 	public void onTripStarted(long timestampMs)
 	{
