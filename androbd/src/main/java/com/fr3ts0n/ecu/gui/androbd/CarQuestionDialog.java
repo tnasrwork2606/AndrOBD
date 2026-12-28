@@ -27,9 +27,18 @@ import java.util.List;
  */
 public final class CarQuestionDialog
 {
+	/** the question which is on the screen, so two of them are never stacked */
+	private static AlertDialog shown;
+
 	private CarQuestionDialog()
 	{
 		// static use only
+	}
+
+	/** @return true while a car question is on the screen */
+	public static boolean isShowing()
+	{
+		return shown != null && shown.isShowing();
 	}
 
 	/**
@@ -43,6 +52,17 @@ public final class CarQuestionDialog
 			|| !TripService.isCarQuestionPending())
 		{
 			return false;
+		}
+		if (isShowing())
+		{
+			if (shown.getContext() == activity)
+			{
+				// already asked on this page
+				return false;
+			}
+			// the page which asked it is no longer the one in front: the question
+			// moves to this page instead of being stacked on the old one
+			shown.dismiss();
 		}
 		final List<TripStore.Car> cars;
 		try
@@ -72,13 +92,21 @@ public final class CarQuestionDialog
 		ListView list = new ListView(activity);
 		list.setAdapter(new ArrayAdapter<CharSequence>(activity,
 			android.R.layout.simple_list_item_1, names));
+		// the list is a view of its own, so the dialog does not close by itself: it
+		// is closed here, on a choice and when the cars page is opened
+		final AlertDialog[] dialog = new AlertDialog[1];
 		list.setOnItemClickListener(new AdapterView.OnItemClickListener()
 		{
 			@Override
 			public void onItemClick(AdapterView<?> parent, View view, int position, long id)
 			{
+				if (dialog[0] != null)
+				{
+					dialog[0].dismiss();
+				}
 				if (position >= cars.size())
 				{
+					// the cars page: the question comes back with the new car
 					activity.startActivity(new Intent(activity, CarsActivity.class));
 					return;
 				}
@@ -90,19 +118,33 @@ public final class CarQuestionDialog
 			}
 		});
 		frame.addView(list);
-		new AlertDialog.Builder(activity)
+		AlertDialog question = new AlertDialog.Builder(activity)
 			.setTitle(R.string.yaris_car_which)
 			.setView(frame)
 			.setNegativeButton(android.R.string.cancel, new DialogInterface.OnClickListener()
 			{
 				@Override
-				public void onClick(DialogInterface dialog, int which)
+				public void onClick(DialogInterface which, int button)
 				{
 					// he will answer later: the trip stays on the car it started on
-					dialog.dismiss();
+					which.dismiss();
 				}
 			})
-			.show();
+			.create();
+		dialog[0] = question;
+		question.setOnDismissListener(new DialogInterface.OnDismissListener()
+		{
+			@Override
+			public void onDismiss(DialogInterface which)
+			{
+				if (shown == dialog[0])
+				{
+					shown = null;
+				}
+			}
+		});
+		shown = question;
+		question.show();
 		return true;
 	}
 }

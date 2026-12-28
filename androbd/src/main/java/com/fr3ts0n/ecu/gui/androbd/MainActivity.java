@@ -791,6 +791,9 @@ public class MainActivity extends PluginManager
         ModernUiUtils.optimizeListView(getListView());
     }
 
+    /** the store the car question reads its cars from, closed with the page */
+    private TripStore carQuestionStore;
+
     @Override protected void onResume()
     {
         // Apply locale on resume (in case it was changed in settings)
@@ -803,7 +806,11 @@ public class MainActivity extends PluginManager
         // the car question is asked on this page too, and never over the cockpit
         if (TripService.isCarQuestionPending())
         {
-            CarQuestionDialog.show(this, new TripStore(this, TripService.isDemoRecording()));
+            if (carQuestionStore == null)
+            {
+                carQuestionStore = new TripStore(this, TripService.isDemoRecording());
+            }
+            CarQuestionDialog.show(this, carQuestionStore);
         }
 
         // set up data display update timer
@@ -834,6 +841,13 @@ public class MainActivity extends PluginManager
     @Override
     protected void onDestroy()
     {
+        // the store the car question reads is closed with the page
+        if (carQuestionStore != null)
+        {
+            carQuestionStore.close();
+            carQuestionStore = null;
+        }
+
         // the message check must not outlive the page
         mHandler.removeCallbacks(messageCheck);
 
