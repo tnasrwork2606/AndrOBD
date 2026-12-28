@@ -870,7 +870,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 		try
 		{
 			boolean setupDone = supervisor.isAdapterSetUp();
-			current.getStore().logEvent(kind, StallLog.detail(kind,
+			TripStore store = current.getStore();
+			String car = store.carName(store.selectedCarId());
+			store.logEvent(kind, StallLog.detail(kind, car,
 				CommService.elm.lastCommandText(), CommService.elm.lastAnswerText(),
 				setupDone, attempt, how));
 		}

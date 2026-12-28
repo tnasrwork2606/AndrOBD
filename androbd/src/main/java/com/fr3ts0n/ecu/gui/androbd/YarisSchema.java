@@ -15,8 +15,10 @@ package com.fr3ts0n.ecu.gui.androbd;
 public final class YarisSchema
 {
 	/** schema version, raise together with a migration below */
-	public static final int VERSION = 1;
+	public static final int VERSION = 2;
 
+	/** one row per car: the Yaris, the BMW, the Honda, and any car he adds */
+	public static final String T_CAR = "car";
 	public static final String T_TRIP = "trip";
 	public static final String T_READING = "reading";
 	public static final String T_READING_MINUTE = "reading_minute";
@@ -167,8 +169,16 @@ public final class YarisSchema
 	public static String[] createStatements()
 	{
 		return new String[]{
+			"CREATE TABLE " + T_CAR + " ("
+				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "name TEXT NOT NULL,"
+				+ "engine_cc INTEGER,"
+				+ "fingerprint TEXT,"
+				+ "created_ms INTEGER NOT NULL)",
+
 			"CREATE TABLE " + T_TRIP + " ("
 				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "car_id INTEGER NOT NULL DEFAULT 1,"
 				+ "started_ms INTEGER NOT NULL,"
 				+ "ended_ms INTEGER,"
 				+ "duration_ms INTEGER,"
@@ -222,6 +232,7 @@ public final class YarisSchema
 
 			"CREATE TABLE " + T_FUEL_FILL + " ("
 				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "car_id INTEGER NOT NULL DEFAULT 1,"
 				+ "ts_ms INTEGER NOT NULL,"
 				+ "litres REAL NOT NULL,"
 				+ "full_tank INTEGER NOT NULL DEFAULT 1,"
@@ -231,6 +242,7 @@ public final class YarisSchema
 
 			"CREATE TABLE " + T_FUEL_CALIBRATION + " ("
 				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "car_id INTEGER NOT NULL DEFAULT 1,"
 				+ "from_fill_id INTEGER,"
 				+ "to_fill_id INTEGER,"
 				+ "actual_l REAL,"
@@ -241,6 +253,7 @@ public final class YarisSchema
 
 			"CREATE TABLE " + T_FAULT + " ("
 				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "car_id INTEGER NOT NULL DEFAULT 1,"
 				+ "code TEXT NOT NULL,"
 				+ "code_type TEXT NOT NULL DEFAULT 'stored',"
 				+ "description TEXT,"
@@ -250,10 +263,13 @@ public final class YarisSchema
 				+ "status TEXT NOT NULL DEFAULT 'active',"
 				+ "status_ms INTEGER,"
 				+ "origin TEXT NOT NULL DEFAULT 'read',"
-				+ "UNIQUE (code, code_type))",
+				+ "ecu TEXT NOT NULL DEFAULT '',"
+				+ "UNIQUE (car_id, code, code_type, ecu))",
 
 			"CREATE TABLE " + T_FAULT_READ + " ("
 				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "car_id INTEGER NOT NULL DEFAULT 1,"
+				+ "ecu TEXT NOT NULL DEFAULT '',"
 				+ "trip_id INTEGER,"
 				+ "ts_ms INTEGER NOT NULL,"
 				+ "service INTEGER NOT NULL,"
@@ -272,6 +288,7 @@ public final class YarisSchema
 
 			"CREATE TABLE " + T_THROTTLE_EVENT + " ("
 				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "car_id INTEGER NOT NULL DEFAULT 1,"
 				+ "trip_id INTEGER,"
 				+ "start_ms INTEGER,"
 				+ "end_ms INTEGER,"
@@ -293,6 +310,7 @@ public final class YarisSchema
 
 			"CREATE TABLE " + T_APP_EVENT + " ("
 				+ "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+				+ "car_id INTEGER NOT NULL DEFAULT 1,"
 				+ "ts_ms INTEGER NOT NULL,"
 				+ "kind TEXT NOT NULL,"
 				+ "detail TEXT)",
@@ -316,6 +334,53 @@ public final class YarisSchema
 		{
 			version = 1;
 		}
+		if (version < 2)
+		{
+			// several cars: a car table, and car_id on every table which holds one
+			// car's data. Every row which exists already belongs to car 1, the Yaris
+			for (String statement : createStatements())
+			{
+				if (statement.startsWith("CREATE TABLE " + T_CAR + " ("))
+				{
+					statements.append(statement).append("\n");
+				}
+			}
+			for (String seed : seedCarStatements())
+			{
+				statements.append(seed).append("\n");
+			}
+			for (String table : CAR_ID_TABLES)
+			{
+				if (!T_FAULT.equals(table))
+				{
+					statements.append("ALTER TABLE ").append(table)
+						.append(" ADD COLUMN car_id INTEGER NOT NULL DEFAULT 1").append("\n");
+				}
+			}
+			// the reading of the codes records which computer answered, so the two
+			// computers of one car are never mixed
+			statements.append("ALTER TABLE ").append(T_FAULT_READ)
+				.append(" ADD COLUMN ecu TEXT NOT NULL DEFAULT ''").append("\n");
+			// the fault table carries a unique key on the code, which now has to be
+			// unique per car, and SQLite cannot change a constraint in place
+			statements.append("ALTER TABLE ").append(T_FAULT).append(" RENAME TO fault_old")
+				.append("\n");
+			for (String statement : createStatements())
+			{
+				if (statement.startsWith("CREATE TABLE " + T_FAULT + " ("))
+				{
+					statements.append(statement).append("\n");
+				}
+			}
+			statements.append("INSERT INTO ").append(T_FAULT)
+				.append(" (id, car_id, ecu, code, code_type, description, first_seen_ms,"
+					+ " last_seen_ms, trips_seen, status, status_ms, origin)"
+					+ " SELECT id, 1, '', code, code_type, description, first_seen_ms,"
+					+ " last_seen_ms, trips_seen, status, status_ms, origin FROM fault_old")
+				.append("\n");
+			statements.append("DROP TABLE fault_old").append("\n");
+			version = 2;
+		}
 		// no migration yet, VERSION 1 is the first schema
 		if (statements.length() == 0)
 		{
@@ -324,10 +389,30 @@ public final class YarisSchema
 		return statements.toString().split("\n");
 	}
 
+	/** the tables which hold the data of one car, in the order they get car_id */
+	public static final String[] CAR_ID_TABLES = {T_TRIP, T_FUEL_FILL, T_FUEL_CALIBRATION,
+		T_FAULT, T_FAULT_READ, T_THROTTLE_EVENT, T_APP_EVENT};
+
+	/**
+	 * @return the three cars the app starts with: the Yaris first, then the two he
+	 *         added, with their engine size in cc
+	 */
+	public static String[] seedCarStatements()
+	{
+		return new String[]{
+			"INSERT OR IGNORE INTO " + T_CAR + " (id, name, engine_cc, fingerprint, created_ms)"
+				+ " VALUES (1, 'Yaris', NULL, NULL, CAST(strftime('%s','now') AS INTEGER) * 1000)",
+			"INSERT OR IGNORE INTO " + T_CAR + " (id, name, engine_cc, fingerprint, created_ms)"
+				+ " VALUES (2, 'BMW', 2996, NULL, CAST(strftime('%s','now') AS INTEGER) * 1000)",
+			"INSERT OR IGNORE INTO " + T_CAR + " (id, name, engine_cc, fingerprint, created_ms)"
+				+ " VALUES (3, 'Honda', 3471, NULL, CAST(strftime('%s','now') AS INTEGER) * 1000)"
+		};
+	}
+
 	/** table names in schema order, used by the migration test */
 	public static String[] tables()
 	{
-		return new String[]{T_TRIP, T_READING, T_READING_MINUTE, T_PID_ITEM, T_FUEL_FILL,
+		return new String[]{T_CAR, T_TRIP, T_READING, T_READING_MINUTE, T_PID_ITEM, T_FUEL_FILL,
 			T_FUEL_CALIBRATION, T_FAULT, T_FAULT_READ, T_FAULT_WINDOW, T_THROTTLE_EVENT,
 			T_THROTTLE_PAIR, T_APP_EVENT, T_META};
 	}

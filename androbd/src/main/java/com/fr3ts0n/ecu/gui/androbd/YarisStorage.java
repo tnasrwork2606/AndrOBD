@@ -5,6 +5,15 @@
 
 package com.fr3ts0n.ecu.gui.androbd;
 
+import android.content.Context;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
 /**
  * Database names and the rule for switching between them.
  * <p>
@@ -31,6 +40,46 @@ public final class YarisStorage
 	public static String databaseName(boolean demo)
 	{
 		return demo ? DB_DEMO : DB_REAL;
+	}
+
+	/** the suffix of the copy taken before a schema change */
+	public static final String BACKUP_SUFFIX = ".before-migration";
+
+	/**
+	 * Copy the database file before a schema change, so a failed migration can
+	 * never cost him his trips.
+	 *
+	 * @param context the app context
+	 * @param name the database file name
+	 * @return true when a copy was written
+	 */
+	public static boolean copyDatabase(Context context, String name)
+	{
+		if (context == null || name == null)
+		{
+			return false;
+		}
+		File from = context.getDatabasePath(name);
+		if (from == null || !from.isFile())
+		{
+			return false;
+		}
+		File to = new File(from.getParentFile(), name + BACKUP_SUFFIX);
+		try (InputStream in = new FileInputStream(from);
+		     OutputStream out = new FileOutputStream(to, false))
+		{
+			byte[] buffer = new byte[8192];
+			int read;
+			while ((read = in.read(buffer)) > 0)
+			{
+				out.write(buffer, 0, read);
+			}
+			return true;
+		}
+		catch (IOException failure)
+		{
+			return false;
+		}
 	}
 
 	/**

@@ -168,6 +168,7 @@ public class TripStore
 
 		ContentValues values = new ContentValues();
 		values.put("started_ms", Long.valueOf(timestampMs));
+		values.put("car_id", Long.valueOf(selectedCarId()));
 		values.put("protocol", protocol);
 		values.put("adapter", adapter);
 		values.put("is_demo", Integer.valueOf(demo ? 1 : 0));
@@ -798,6 +799,458 @@ public class TripStore
 		return getMetaMs(META_CLEANUP_DAY);
 	}
 
+	/** one car, as the pages show it */
+	public static final class Car
+	{
+		public final long id;
+		public final String name;
+		public final Integer engineCc;
+		public final String fingerprint;
+
+		Car(long id, String name, Integer engineCc, String fingerprint)
+		{
+			this.id = id;
+			this.name = name;
+			this.engineCc = engineCc;
+			this.fingerprint = fingerprint;
+		}
+	}
+
+	/** the car the pages show and new trips are written to */
+	private static final String META_SELECTED_CAR = "car_selected";
+	/** the car he answered for, waiting for the trip to be written */
+	private long pendingCarId;
+
+	/** @return every car, the Yaris first */
+	public synchronized java.util.List<Car> cars()
+	{
+		java.util.List<Car> out = new java.util.ArrayList<>();
+		android.database.Cursor cursor = db().rawQuery(
+			"SELECT id, name, engine_cc, fingerprint FROM " + YarisSchema.T_CAR + " ORDER BY id",
+			null);
+		try
+		{
+			while (cursor.moveToNext())
+			{
+				out.add(new Car(cursor.getLong(0), cursor.getString(1),
+					cursor.isNull(2) ? null : Integer.valueOf(cursor.getInt(2)),
+					cursor.isNull(3) ? null : cursor.getString(3)));
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return out;
+	}
+
+	/** @return the id of the car the pages show */
+	public synchronized long selectedCarId()
+	{
+		long id = getMetaMs(META_SELECTED_CAR);
+		return id > 0 ? id : 1L;
+	}
+
+	/** @param carId the car the pages show from now on */
+	public synchronized void setSelectedCarId(long carId)
+	{
+		setMeta(META_SELECTED_CAR, String.valueOf(carId));
+	}
+
+	/** @return the name of that car, or the first car's name when it is gone */
+	public synchronized String carName(long carId)
+	{
+		android.database.Cursor cursor = db().rawQuery(
+			"SELECT name FROM " + YarisSchema.T_CAR + " WHERE id = ?",
+			new String[]{String.valueOf(carId)});
+		try
+		{
+			if (cursor.moveToNext())
+			{
+				return cursor.getString(0);
+			}
+		}
+		finally
+		{
+			cursor.close();
+		}
+		return "Yaris";
+	}
+
+	/**
+	 * @param name the car's name
+	 * @param engineCc its engine size in cc, or null when it is not known
+	 * @return the new car's id
+	 */
+	public synchronized long addCar(String name, Integer engineCc)
+	{
+		android.content.ContentValues values = new android.content.ContentValues();
+		values.put("name", name);
+		if (engineCc != null)
+		{
+			values.put("engine_cc", engineCc);
+		}
+		values.put("created_ms", Long.valueOf(System.currentTimeMillis()));
+		return db().insert(YarisSchema.T_CAR, null, values);
+	}
+
+	/** @param carId the car @param name its new name */
+	public synchronized void renameCar(long carId, String name)
+	{
+		android.content.ContentValues values = new android.content.ContentValues();
+		values.put("name", name);
+		db().update(YarisSchema.T_CAR, values, "id = ?", new String[]{String.valueOf(carId)});
+	}
+
+	/** @param carId the car @param engineCc its engine size in cc, or null to clear it */
+	public synchronized void setEngineCc(long carId, Integer engineCc)
+	{
+		android.content.ContentValues values = new android.content.ContentValues();
+		if (engineCc == null)
+		{
+			values.putNull("engine_cc");
+		}
+		else
+		{
+			values.put("engine_cc", engineCc);
+		}
+		db().update(YarisSchema.T_CAR, values, "id = ?", new String[]{String.valueOf(carId)});
+	}
+
+	/** @param carId the car @param fingerprint what that car answers @return the cars which match */
+	public synchronized java.util.List<Long> carsMatching(String fingerprint)
+	{
+		java.util.List<Long> ids = new java.util.ArrayList<>();
+		java.util.List<String> known = new java.util.ArrayList<>();
+		java.util.List<Car> all = cars();
+		java.util.List<Integer> numeric = new java.util.ArrayList<>();
+		for (Car car : all)
+		{
+			numeric.add(Integer.valueOf((int) car.id));
+			known.add(car.fingerprint);
+		}
+		for (Integer id : CarFingerprint.matches(fingerprint, numeric, known))
+		{
+			ids.add(Long.valueOf(id.longValue()));
+		}
+		return ids;
+	}
+
+	/** @param carId the car @param fingerprint what it answered */
+	public synchronized void setCarFingerprint(long carId, String fingerprint)
+	{
+		android.content.ContentValues values = new android.content.ContentValues();
+		values.put("fingerprint", fingerprint);
+		db().update(YarisSchema.T_CAR, values, "id = ?", new String[]{String.valueOf(carId)});
+	}
+
+	/**
+	 * Move a trip, and every row which belongs to it, to another car: the trip,
+	 * its fault reads, its throttle events and its marks. A fault which was seen
+	 * only in this trip moves with it; one which was also seen in another trip of
+	 * the old car stays there and is created or updated for the new car.
+	 *
+	 * @param tripId the trip
+	 * @param carId the car it belongs to from now on
+	 */
+	public synchronized void moveTripToCar(long tripId, long carId)
+	{
+		SQLiteDatabase database = db();
+		String id = String.valueOf(tripId);
+		String car = String.valueOf(carId);
+		database.beginTransaction();
+		try
+		{
+			long oldCar = 0L;
+			Cursor own = database.rawQuery("SELECT car_id FROM " + YarisSchema.T_TRIP
+				+ " WHERE id = ?", new String[]{id});
+			try
+			{
+				if (own.moveToNext())
+				{
+					oldCar = own.getLong(0);
+				}
+			}
+			finally
+			{
+				own.close();
+			}
+			ContentValues values = new ContentValues();
+			values.put("car_id", Long.valueOf(carId));
+			database.update(YarisSchema.T_TRIP, values, "id = ?", new String[]{id});
+			database.update(YarisSchema.T_FAULT_READ, values, "trip_id = ?", new String[]{id});
+			database.update(YarisSchema.T_THROTTLE_EVENT, values, "trip_id = ?", new String[]{id});
+			// the marks of that trip: a mark is stored with its time, and the trip
+			// which holds it is the one running at that time
+			Cursor span = database.rawQuery("SELECT started_ms, ended_ms FROM "
+				+ YarisSchema.T_TRIP + " WHERE id = ?", new String[]{id});
+			long from;
+			long to;
+			try
+			{
+				if (!span.moveToNext())
+				{
+					return;
+				}
+				from = span.getLong(0);
+				to = span.isNull(1) ? System.currentTimeMillis() : span.getLong(1);
+			}
+			finally
+			{
+				span.close();
+			}
+			database.execSQL("UPDATE " + YarisSchema.T_APP_EVENT + " SET car_id = ?"
+					+ " WHERE ts_ms >= ? AND ts_ms <= ?",
+				new Object[]{Long.valueOf(carId), Long.valueOf(from), Long.valueOf(to)});
+			// the codes read in that trip: move a fault which only that trip saw
+			if (oldCar > 0 && oldCar != carId)
+			{
+				Cursor codes = database.rawQuery("SELECT DISTINCT detail FROM "
+					+ YarisSchema.T_FAULT_READ + " WHERE trip_id = ? AND detail IS NOT NULL",
+					new String[]{id});
+				try
+				{
+					while (codes.moveToNext())
+					{
+						String code = codes.getString(0);
+						Cursor others = database.rawQuery("SELECT COUNT(*) FROM "
+								+ YarisSchema.T_FAULT_READ + " WHERE car_id = ? AND detail = ?"
+								+ " AND trip_id IS NOT NULL AND trip_id <> ?",
+							new String[]{String.valueOf(oldCar), code, id});
+						boolean seenElsewhere;
+						try
+						{
+							seenElsewhere = others.moveToNext() && others.getInt(0) > 0;
+						}
+						finally
+						{
+							others.close();
+						}
+						Cursor codeRows = database.rawQuery("SELECT id FROM "
+								+ YarisSchema.T_FAULT + " WHERE car_id = ? AND code = ?",
+							new String[]{String.valueOf(oldCar), code});
+						java.util.List<Long> sources = new ArrayList<Long>();
+						try
+						{
+							while (codeRows.moveToNext())
+							{
+								sources.add(Long.valueOf(codeRows.getLong(0)));
+							}
+						}
+						finally
+						{
+							codeRows.close();
+						}
+						for (Long sourceId : sources)
+						{
+							mergeFaultInto(database, sourceId.longValue(), carId,
+								seenElsewhere ? false : true);
+						}
+					}
+				}
+				finally
+				{
+					codes.close();
+				}
+			}
+			database.setTransactionSuccessful();
+		}
+		finally
+		{
+			database.endTransaction();
+		}
+	}
+
+	/**
+	 * Record that a code was seen on a car. One row per car, code, type and
+	 * computer: a code first seen without an address keeps its row and takes the
+	 * address when it is known, instead of a second row appearing.
+	 *
+	 * @param carId the car
+	 * @param code the code
+	 * @param codeType stored, pending or permanent
+	 * @param ecu the computer which sent it, may be empty when it is not known
+	 * @param tsMs when it was seen
+	 * @return the id of the row
+	 */
+	public synchronized long noteFault(long carId, String code, String codeType, String ecu,
+	                                   long tsMs)
+	{
+		SQLiteDatabase database = db();
+		String address = EcuAddress.canonical(ecu);
+		String car = String.valueOf(carId);
+		database.beginTransaction();
+		try
+		{
+			// the row without an address is the same code, so it takes the address
+			if (EcuAddress.known(address))
+			{
+				database.execSQL("UPDATE " + YarisSchema.T_FAULT + " SET ecu = ?"
+						+ " WHERE car_id = ? AND code = ? AND code_type = ? AND ecu = ''",
+					new Object[]{address, Long.valueOf(carId), code, codeType});
+			}
+			Cursor existing = database.rawQuery("SELECT id, trips_seen FROM "
+					+ YarisSchema.T_FAULT + " WHERE car_id = ? AND code = ? AND code_type = ?"
+					+ " AND ecu = ?",
+				new String[]{car, code, codeType, address});
+			long id = 0L;
+			int trips = 0;
+			try
+			{
+				if (existing.moveToNext())
+				{
+					id = existing.getLong(0);
+					trips = existing.getInt(1);
+				}
+			}
+			finally
+			{
+				existing.close();
+			}
+			if (id == 0L)
+			{
+				ContentValues values = new ContentValues();
+				values.put("car_id", Long.valueOf(carId));
+				values.put("code", code);
+				values.put("code_type", codeType);
+				values.put("ecu", address);
+				values.put("first_seen_ms", Long.valueOf(tsMs));
+				values.put("last_seen_ms", Long.valueOf(tsMs));
+				values.put("status", "active");
+				values.put("status_ms", Long.valueOf(tsMs));
+				id = database.insert(YarisSchema.T_FAULT, null, values);
+			}
+			else
+			{
+				database.execSQL("UPDATE " + YarisSchema.T_FAULT
+						+ " SET last_seen_ms = ?, status = 'active', status_ms = ?"
+						+ " WHERE id = ?",
+					new Object[]{Long.valueOf(tsMs), Long.valueOf(tsMs), Long.valueOf(id)});
+			}
+			database.setTransactionSuccessful();
+			return id;
+		}
+		finally
+		{
+			database.endTransaction();
+		}
+	}
+
+	/**
+	 * Give a code of one car to another car, merging with the row the other car
+	 * already has: the earliest first seen, the latest last seen, the trips counted
+	 * once, and every fault window moved to the row which stays.
+	 *
+	 * @param database the open database, inside a transaction
+	 * @param sourceId the row of the old car
+	 * @param carId the car which takes the code
+	 * @param move true to move the row, false to copy it and leave it on the old car
+	 */
+	private void mergeFaultInto(SQLiteDatabase database, long sourceId, long carId, boolean move)
+	{
+		Cursor source = database.rawQuery("SELECT code, code_type, ecu, description,"
+				+ " first_seen_ms, last_seen_ms, trips_seen, status, status_ms, origin FROM "
+				+ YarisSchema.T_FAULT + " WHERE id = ?", new String[]{String.valueOf(sourceId)});
+		String code;
+		String codeType;
+		String ecu;
+		String description;
+		long firstSeen;
+		long lastSeen;
+		int trips;
+		String status;
+		long statusMs;
+		String origin;
+		try
+		{
+			if (!source.moveToNext())
+			{
+				return;
+			}
+			code = source.getString(0);
+			codeType = source.getString(1);
+			ecu = source.getString(2);
+			description = source.isNull(3) ? null : source.getString(3);
+			firstSeen = source.isNull(4) ? 0L : source.getLong(4);
+			lastSeen = source.isNull(5) ? 0L : source.getLong(5);
+			trips = source.getInt(6);
+			status = source.getString(7);
+			statusMs = source.isNull(8) ? 0L : source.getLong(8);
+			origin = source.getString(9);
+		}
+		finally
+		{
+			source.close();
+		}
+		Cursor target = database.rawQuery("SELECT id, first_seen_ms, last_seen_ms, trips_seen"
+				+ " FROM " + YarisSchema.T_FAULT
+				+ " WHERE car_id = ? AND code = ? AND code_type = ? AND ecu = ?",
+			new String[]{String.valueOf(carId), code, codeType, ecu});
+		long targetId = 0L;
+		long targetFirst = 0L;
+		long targetLast = 0L;
+		int targetTrips = 0;
+		try
+		{
+			if (target.moveToNext())
+			{
+				targetId = target.getLong(0);
+				targetFirst = target.isNull(1) ? 0L : target.getLong(1);
+				targetLast = target.isNull(2) ? 0L : target.getLong(2);
+				targetTrips = target.getInt(3);
+			}
+		}
+		finally
+		{
+			target.close();
+		}
+		if (targetId == 0L)
+		{
+			if (move)
+			{
+				// the row itself changes hands, so its windows follow without a copy
+				ContentValues values = new ContentValues();
+				values.put("car_id", Long.valueOf(carId));
+				database.update(YarisSchema.T_FAULT, values, "id = ?",
+					new String[]{String.valueOf(sourceId)});
+			}
+			else
+			{
+				ContentValues values = new ContentValues();
+				values.put("car_id", Long.valueOf(carId));
+				values.put("code", code);
+				values.put("code_type", codeType);
+				values.put("ecu", ecu);
+				values.put("description", description);
+				values.put("first_seen_ms", Long.valueOf(firstSeen));
+				values.put("last_seen_ms", Long.valueOf(lastSeen));
+				values.put("trips_seen", Integer.valueOf(trips));
+				values.put("status", status);
+				values.put("status_ms", Long.valueOf(statusMs));
+				values.put("origin", origin);
+				database.insert(YarisSchema.T_FAULT, null, values);
+			}
+			return;
+		}
+		// the other car already has that code: one row, with what both know
+		long first = targetFirst > 0L && firstSeen > 0L ? Math.min(targetFirst, firstSeen)
+			: Math.max(targetFirst, firstSeen);
+		long last = Math.max(targetLast, lastSeen);
+		ContentValues merged = new ContentValues();
+		merged.put("first_seen_ms", Long.valueOf(first));
+		merged.put("last_seen_ms", Long.valueOf(last));
+		merged.put("trips_seen", Integer.valueOf(Math.max(targetTrips, trips)));
+		database.update(YarisSchema.T_FAULT, merged, "id = ?",
+			new String[]{String.valueOf(targetId)});
+		database.execSQL("UPDATE " + YarisSchema.T_FAULT_WINDOW + " SET fault_id = ?"
+				+ " WHERE fault_id = ?",
+			new Object[]{Long.valueOf(targetId), Long.valueOf(sourceId)});
+		if (move)
+		{
+			database.delete(YarisSchema.T_FAULT, "id = ?", new String[]{String.valueOf(sourceId)});
+		}
+	}
+
 	private static final String META_CLEANUP_DAY = "cleanup_done_day";
 
 	private long getMetaMs(String key)
@@ -871,8 +1324,9 @@ public class TripStore
 			"SELECT id, started_ms, ended_ms, duration_ms, distance_km, fuel_l_est,"
 				+ " avg_speed_kmh, max_speed_kmh, max_rpm, max_coolant_c, avg_l_100km,"
 				+ " requests_per_s, protocol, close_reason, is_demo, n_total"
-				+ " FROM " + YarisSchema.T_TRIP + " WHERE closed = 1"
-				+ " ORDER BY started_ms DESC LIMIT " + limit, null);
+				+ " FROM " + YarisSchema.T_TRIP + " WHERE closed = 1 AND car_id = ?"
+				+ " ORDER BY started_ms DESC LIMIT " + limit,
+			new String[]{String.valueOf(selectedCarId())});
 		try
 		{
 			while (cursor.moveToNext())
@@ -1008,6 +1462,7 @@ public class TripStore
 	                                 Double priceTotal, Double odometerKm, String note)
 	{
 		ContentValues values = new ContentValues();
+		values.put("car_id", Long.valueOf(selectedCarId()));
 		values.put("ts_ms", Long.valueOf(timestampMs));
 		values.put("litres", Double.valueOf(litres));
 		values.put("full_tank", Integer.valueOf(fullTank ? 1 : 0));
@@ -1028,7 +1483,8 @@ public class TripStore
 		List<FuelFill> result = new ArrayList<FuelFill>();
 		Cursor cursor = db().rawQuery(
 			"SELECT id, ts_ms, litres, full_tank FROM " + YarisSchema.T_FUEL_FILL
-				+ " ORDER BY ts_ms DESC LIMIT " + limit, null);
+				+ " WHERE car_id = ? ORDER BY ts_ms DESC LIMIT " + limit,
+			new String[]{String.valueOf(selectedCarId())});
 		try
 		{
 			while (cursor.moveToNext())
@@ -1123,7 +1579,8 @@ public class TripStore
 		int found = 0;
 		Cursor cursor = database.rawQuery(
 			"SELECT id, ts_ms FROM " + YarisSchema.T_FUEL_FILL
-				+ " WHERE full_tank = 1 ORDER BY ts_ms DESC LIMIT 2", null);
+				+ " WHERE full_tank = 1 AND car_id = ? ORDER BY ts_ms DESC LIMIT 2",
+			new String[]{String.valueOf(selectedCarId())});
 		try
 		{
 			while (cursor.moveToNext() && found < 2)
@@ -1147,8 +1604,9 @@ public class TripStore
 		List<FuelFill> fillsBetween = new ArrayList<FuelFill>();
 		Cursor fills = database.rawQuery(
 			"SELECT ts_ms, litres, full_tank, odometer_km FROM " + YarisSchema.T_FUEL_FILL
-				+ " WHERE ts_ms >= ? AND ts_ms <= ?",
-			new String[]{String.valueOf(from), String.valueOf(to)});
+				+ " WHERE car_id = ? AND ts_ms >= ? AND ts_ms <= ?",
+			new String[]{String.valueOf(selectedCarId()), String.valueOf(from),
+				String.valueOf(to)});
 		try
 		{
 			while (fills.moveToNext())
@@ -1173,8 +1631,9 @@ public class TripStore
 
 		Cursor trips = database.rawQuery(
 			"SELECT SUM(fuel_l_est), SUM(distance_km), COUNT(*) FROM " + YarisSchema.T_TRIP
-				+ " WHERE closed = 1 AND started_ms > ? AND started_ms <= ?",
-			new String[]{String.valueOf(from), String.valueOf(to)});
+				+ " WHERE car_id = ? AND closed = 1 AND started_ms > ? AND started_ms <= ?",
+			new String[]{String.valueOf(selectedCarId()), String.valueOf(from),
+				String.valueOf(to)});
 		try
 		{
 			if (trips.moveToFirst())
@@ -1205,6 +1664,7 @@ public class TripStore
 	public synchronized void applyCalibration(Suggestion suggestion)
 	{
 		ContentValues values = new ContentValues();
+		values.put("car_id", Long.valueOf(selectedCarId()));
 		values.put("actual_l", Double.valueOf(suggestion.actualLitres));
 		values.put("est_l", Double.valueOf(suggestion.estimatedLitres));
 		values.put("factor", Double.valueOf(suggestion.factor));
@@ -1218,7 +1678,9 @@ public class TripStore
 	{
 		Cursor cursor = db().rawQuery(
 			"SELECT factor FROM " + YarisSchema.T_FUEL_CALIBRATION
-				+ " WHERE applied_ms IS NOT NULL ORDER BY applied_ms DESC LIMIT 1", null);
+				+ " WHERE car_id = ? AND applied_ms IS NOT NULL"
+				+ " ORDER BY applied_ms DESC LIMIT 1",
+			new String[]{String.valueOf(selectedCarId())});
 		try
 		{
 			if (cursor.moveToFirst() && !cursor.isNull(0))

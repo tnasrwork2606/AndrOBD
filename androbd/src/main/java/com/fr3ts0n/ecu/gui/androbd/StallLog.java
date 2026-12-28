@@ -69,8 +69,29 @@ final class StallLog
 	static String detail(String kind, String lastCommand, String lastAnswer,
 	                     boolean setupDone, int attempt, String how)
 	{
+		return detail(kind, null, lastCommand, lastAnswer, setupDone, attempt, how);
+	}
+
+	/**
+	 * @param kind what happened
+	 * @param car the car the link was on, written on the line; null keeps the line
+	 *            exactly as it was before there were several cars
+	 * @param lastCommand the last command which went out, may be empty
+	 * @param lastAnswer the last answer which came back, may be empty
+	 * @param setupDone true when the setup had finished
+	 * @param attempt which attempt this is, 0 when it does not apply
+	 * @param how how it ended, may be empty
+	 * @return the detail text of one line
+	 */
+	static String detail(String kind, String car, String lastCommand, String lastAnswer,
+	                     boolean setupDone, int attempt, String how)
+	{
 		StringBuilder text = new StringBuilder();
 		text.append(kind);
+		if (car != null && car.length() > 0)
+		{
+			text.append("; car ").append(car);
+		}
 		text.append("; command ").append(emptyToDash(lastCommand));
 		text.append("; answer ").append(emptyToDash(withoutVehicleId(lastCommand, lastAnswer)));
 		text.append("; setup ").append(setupDone ? "finished" : "not finished");

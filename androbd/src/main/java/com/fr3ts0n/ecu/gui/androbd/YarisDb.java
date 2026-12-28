@@ -23,11 +23,22 @@ public class YarisDb extends SQLiteOpenHelper
 	/** database file for Demo mode trips */
 	public static final String DB_DEMO = YarisStorage.DB_DEMO;
 
+	/** the database file this helper opens, kept for the copy before a migration */
+	private final String name;
+	/** kept for the copy and for the note the page shows after a migration */
+	private final Context context;
+
 	public YarisDb(Context context, String name)
 	{
 		super(context, name, null, YarisSchema.VERSION);
+		this.name = name;
+		this.context = context.getApplicationContext();
 		setWriteAheadLoggingEnabled(true);
 	}
+
+	/** where the last migration ended up, so the page can say it on screen */
+	public static final String PREFS = "yaris_db";
+	public static final String KEY_MIGRATION = "migration_result";
 
 	@Override
 	public void onCreate(SQLiteDatabase db)
@@ -36,21 +47,63 @@ public class YarisDb extends SQLiteOpenHelper
 		{
 			db.execSQL(statement);
 		}
+		for (String seed : YarisSchema.seedCarStatements())
+		{
+			db.execSQL(seed);
+		}
 		Log.i(TAG, "created schema version " + YarisSchema.VERSION);
 	}
 
 	@Override
 	public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion)
 	{
-		String[] statements = YarisSchema.upgradeStatements(oldVersion);
-		for (String statement : statements)
+		// the write ahead log holds the newest rows: fold it into the file first, or
+		// the copy misses them
+		try
 		{
-			if (statement != null && statement.trim().length() > 0)
-			{
-				db.execSQL(statement);
-			}
+			db.execSQL("PRAGMA wal_checkpoint(TRUNCATE)");
 		}
-		Log.i(TAG, "upgraded schema " + oldVersion + " -> " + newVersion);
+		catch (RuntimeException noWal)
+		{
+			Log.w(TAG, "no checkpoint before the copy: " + noWal.getMessage());
+		}
+		// a copy of the database first: if the migration fails he keeps the old file
+		boolean copied = YarisStorage.copyDatabase(context, name);
+		String[] statements = YarisSchema.upgradeStatements(oldVersion);
+		try
+		{
+			// one transaction: a failure anywhere leaves the old schema and the old rows
+			db.beginTransaction();
+			try
+			{
+				for (String statement : statements)
+				{
+					if (statement != null && statement.trim().length() > 0)
+					{
+						db.execSQL(statement);
+					}
+				}
+				db.setTransactionSuccessful();
+			}
+			finally
+			{
+				db.endTransaction();
+			}
+			context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+				.putString(KEY_MIGRATION, "ok " + oldVersion + " to " + newVersion
+					+ (copied ? " (copy kept)" : " (no copy)")).apply();
+			Log.i(TAG, "upgraded schema " + oldVersion + " -> " + newVersion);
+		}
+		catch (RuntimeException failure)
+		{
+			// the old rows are still there, and the page says so
+			context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+				.putString(KEY_MIGRATION, "failed " + oldVersion + " to " + newVersion
+					+ ": " + failure.getMessage() + " - the old data is kept")
+				.apply();
+			Log.e(TAG, "migration failed, old data kept", failure);
+			throw failure;
+		}
 	}
 
 	@Override
