@@ -67,10 +67,9 @@ public final class CockpitAircraftView extends CockpitViewBase
 	private static final class TapeLabels
 	{
 		final double step;
-		final String[] texts = new String[64];
-		int count;
-		double middle = Double.NaN;
-		double first;
+		/** the numbers to write, each with the place it belongs to */
+		TapeScale.Label[] drawn = new TapeScale.Label[0];
+		String[] texts = new String[0];
 		float geometry = -1f;
 
 		TapeLabels(double step)
@@ -227,32 +226,30 @@ public final class CockpitAircraftView extends CockpitViewBase
 		return CockpitText.MISSING.equals(number) ? number : number + "%";
 	}
 
-	/** rebuild the numbers beside a tape, for the current reading and size */
+	/**
+	 * Rebuild the numbers beside a tape, for the current reading and size.
+	 * <p>
+	 * The number and its place come from the same value, so the box in the middle
+	 * always has its own value on the tape behind it.
+	 */
 	private void fillLabels(TapeLabels labels, double middle)
 	{
 		if (geometry == null)
 		{
 			return;
 		}
-		labels.middle = Double.isNaN(middle) ? 0.0 : middle;
 		labels.geometry = geometry.speedPixelsPerLabel;
 		float half = (geometry.tapeBottom - geometry.tapeTop) / 2f;
 		TapeScale tape = new TapeScale(labels.step, geometry.speedPixelsPerLabel);
-		int half_count = tape.labelsInHalf(half);
-		double first = Math.ceil((labels.middle - half_count * labels.step) / labels.step)
-			* labels.step;
-		labels.first = first;
-		int count = 0;
-		for (int i = 0; i <= half_count * 2 + 1 && count < labels.texts.length; i++)
+		double boxed = Double.isNaN(middle) ? 0.0 : middle;
+		TapeScale.Label[] drawn = tape.labelsFor(boxed, tape.labelsInHalf(half));
+		String[] texts = new String[drawn.length];
+		for (int i = 0; i < drawn.length; i++)
 		{
-			double value = first + i * labels.step;
-			if (value < 0.0)
-			{
-				continue;
-			}
-			labels.texts[count++] = CockpitText.number(value, 0);
+			texts[i] = CockpitText.number(drawn[i].value, 0);
 		}
-		labels.count = count;
+		labels.drawn = drawn;
+		labels.texts = texts;
 	}
 
 	@Override
@@ -338,17 +335,15 @@ public final class CockpitAircraftView extends CockpitViewBase
 		// without a reading the tape stays empty: old numbers beside a "--" would
 		// claim a speed the app does not have
 		boolean live = valueText != null && !CockpitText.MISSING.equals(valueText);
-		TapeScale tape = new TapeScale(labels.step, geometry.speedPixelsPerLabel);
 		float centerY = (geometry.tapeTop + geometry.tapeBottom) / 2f;
 		float half = (geometry.tapeBottom - geometry.tapeTop) / 2f;
 		float numberSize = geometry.tapeNumberSize;
 		float tickLength = (right - left) * 0.10f;
 		float innerEdge = numbersLeft ? right : left;
 		float tickEnd = numbersLeft ? innerEdge - tickLength : innerEdge + tickLength;
-		for (int i = 0; live && i < labels.count; i++)
+		for (int i = 0; live && i < labels.drawn.length; i++)
 		{
-			double label = labels.first + i * labels.step;
-			float y = centerY - tape.offsetFor(label, labels.middle);
+			float y = centerY - labels.drawn[i].offset;
 			if (y < centerY - half + numberSize || y > centerY + half - numberSize * 0.4f)
 			{
 				continue;
