@@ -383,6 +383,7 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_car_name">Name</string>
     <string name="yaris_car_cc">Engine size in cc (may be empty)</string>
     <string name="yaris_car_add">Add a car</string>
+    <string name="yaris_car_this">(this car)</string>
     <string name="yaris_car_rename">Rename</string>
     <string name="yaris_car_edit">Edit</string>
     <string name="yaris_car_which">Which car is this?</string>

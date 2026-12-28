@@ -170,7 +170,8 @@ public class TripsActivity extends Activity
 		CharSequence[] names = new CharSequence[cars.size()];
 		for (int i = 0; i < cars.size(); i++)
 		{
-			names[i] = cars.get(i).name + (cars.get(i).id == current ? " (this car)" : "");
+			names[i] = cars.get(i).name
+				+ (cars.get(i).id == current ? " " + getString(R.string.yaris_car_this) : "");
 		}
 		new AlertDialog.Builder(this)
 			.setTitle(R.string.yaris_move_trip)

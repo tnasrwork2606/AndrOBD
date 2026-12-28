@@ -165,6 +165,7 @@
     <string name="yaris_car_name">الاسم</string>
     <string name="yaris_car_cc">سعة الموتور بالسنتيمتر المكعب (ممكن تسيبها فاضية)</string>
     <string name="yaris_car_add">ضيف عربية</string>
+    <string name="yaris_car_this">(العربية دي)</string>
     <string name="yaris_car_rename">غيّر الاسم</string>
     <string name="yaris_car_edit">تعديل</string>
     <string name="yaris_car_which">دي أنهي عربية؟</string>

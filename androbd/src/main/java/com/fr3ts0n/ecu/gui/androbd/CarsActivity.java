@@ -213,11 +213,11 @@ public class CarsActivity extends Activity
 			StringBuilder text = new StringBuilder(car.name);
 			if (car.engineCc != null)
 			{
-				text.append(" \\u00b7 ").append(car.engineCc.intValue()).append(" cc");
+				text.append(" \u00b7 ").append(car.engineCc.intValue()).append(" cc");
 			}
 			if (car.id == store.selectedCarId())
 			{
-				text.append(" \\u2713");
+				text.append(" \u2713");
 			}
 			row.setText(text.toString());
 			return row;
