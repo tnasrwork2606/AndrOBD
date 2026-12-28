@@ -34,13 +34,40 @@ public final class StallFacts
 	 */
 	public long onStall(long now, long lastLiveAnswerMs, long setupDoneAtMs)
 	{
+		return onStall(now, lastLiveAnswerMs, setupDoneAtMs, 0L);
+	}
+
+	/**
+	 * The answers have stopped, and he has just come back to the live screens.
+	 * <p>
+	 * Coming back from another screen is not a silence of the car: that screen was
+	 * reading its own service, so live data was not being asked for. The silence
+	 * of a return is counted from the moment live data was asked for again, which
+	 * is why the line said 61926 ms on 27 Dec when the real silence was three
+	 * seconds long.
+	 *
+	 * @param now the moment
+	 * @param lastLiveAnswerMs the last live answer, 0 when there has been none
+	 * @param setupDoneAtMs when the setup finished, 0 when it has not
+	 * @param liveAskedAgainMs when live data was asked for again after another
+	 *                         service, 0 when it was not
+	 * @return how long the silence is, for the log line
+	 */
+	public long onStall(long now, long lastLiveAnswerMs, long setupDoneAtMs,
+	                    long liveAskedAgainMs)
+	{
 		if (fromMs != NONE)
 		{
 			// a stall which goes on through a reset stays one stall: its first start
 			// is what the line says, and no second line is written
 			return Math.max(0L, now - fromMs);
 		}
-		if (lastLiveAnswerMs > 0L)
+		if (liveAskedAgainMs > 0L && liveAskedAgainMs >= lastLiveAnswerMs)
+		{
+			// he came back to the live screens: the silence starts there
+			fromMs = liveAskedAgainMs;
+		}
+		else if (lastLiveAnswerMs > 0L)
 		{
 			// from the last answer of the car
 			fromMs = lastLiveAnswerMs;

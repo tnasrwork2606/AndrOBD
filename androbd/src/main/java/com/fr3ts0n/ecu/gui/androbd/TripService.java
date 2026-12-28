@@ -598,6 +598,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		LiveValues.clear();
 		recovery.reset();
 		stallFacts.reset();
+		liveAskedAgainMs = 0L;
+		previousService = -1;
 		demoMode = false;
 		connectedSinceMs = -1L;
 		// a new connection sets the adapter up again
@@ -688,6 +690,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		LiveValues.clear();
 		recovery.reset();
 		stallFacts.reset();
+		liveAskedAgainMs = 0L;
+		previousService = -1;
 		demoMode = true;
 		demoPidsLoaded = false;
 		// demo data is played by the protocol itself, so the setup is done here
@@ -780,6 +784,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// the message about it: a stale one must not stay on a page for ever
 		recovery.reset();
 		stallFacts.reset();
+		liveAskedAgainMs = 0L;
+		previousService = -1;
 		supervisor.resetAdapter(System.currentTimeMillis());
 		protocolQuery.reset();
 		resetCarFingerprint();
@@ -1018,6 +1024,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 		protocolQuery.reset();
 		resetCarFingerprint();
 		connectedSinceMs = now;
+		// the answers from before the reset are gone: the silence is counted from
+		// the end of the new setup, not from a return which is already past
+		liveAskedAgainMs = 0L;
 		CommService.elm.clearSetupCommandGaveUp();
 		CommService.elm.reset();
 	}
@@ -1059,6 +1068,16 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	/** the numbers of the stall which is being logged */
 	private final StallFacts stallFacts = new StallFacts();
+
+	/**
+	 * When live data was asked for again after another screen had its own service,
+	 * 0 when it has not been asked for again since the last answer. The silence of
+	 * a return is counted from here, not from the last answer from before he left.
+	 */
+	private long liveAskedAgainMs;
+
+	/** the service of the tick before, so a return to live data is seen */
+	private int previousService = -1;
 
 	/** true while the link is up but the live answers have stopped */
 	private static volatile boolean liveDataStalled;
@@ -1227,6 +1246,13 @@ public class TripService extends Service implements TripRecorder.EndListener
 		boolean adapterReady = demoMode || supervisor.isAdapterSetUp()
 			|| CommService.elm.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		int service = CommService.elm.getService();
+		if (service == ObdProt.OBD_SVC_DATA && previousService != ObdProt.OBD_SVC_DATA)
+		{
+			// he came back to the driving screens: live data is asked for again now,
+			// and the silence of the car starts here
+			liveAskedAgainMs = now;
+		}
+		previousService = service;
 
 		boolean setupCommandGaveUp = !demoMode && CommService.elm.hasSetupCommandGivenUp();
 		boolean setupStuck = !demoMode && (setupRestart.shouldRestart(linkUp, adapterReady,
@@ -1280,7 +1306,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 			boolean wasStalled = liveDataStalled;
 			liveDataStalled = LiveDataPolicy.isLiveDataStalled(linkUp, adapterReady,
 				false, service, ObdProt.getLastLiveAnswerMs(), supervisor.adapterSetUpAtMs(),
-				now);
+				liveAskedAgainMs, now);
 			if (liveDataStalled)
 			{
 				recovery.onTrouble(ObdProt.getLastLiveAnswerMs());
@@ -1289,7 +1315,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 					// the silence is measured from the last answer of the car, or from
 					// the end of the setup when a reset has taken the last answer away
 					long silence = stallFacts.onStall(now, ObdProt.getLastLiveAnswerMs(),
-						supervisor.adapterSetUpAtMs());
+						supervisor.adapterSetUpAtMs(), liveAskedAgainMs);
 					logStall(StallLog.KIND_STALL, watchdog.getAttempts(),
 						"no live answer for " + silence + " ms");
 				}
@@ -1297,6 +1323,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 			else
 			{
 				recovery.onLiveAnswer(ObdProt.getLastLiveAnswerMs());
+				if (liveAskedAgainMs > 0L && ObdProt.getLastLiveAnswerMs() > liveAskedAgainMs)
+				{
+					// an answer came after the return: the silence is counted from it
+					liveAskedAgainMs = 0L;
+				}
 				// "recovered" only when a new answer really arrived, and with the length
 				// of the silence which has just ended
 				long silence = stallFacts.onAnswer(ObdProt.getLastLiveAnswerMs());
@@ -1344,6 +1375,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (step.startLiveData)
 		{
 			Log.i(TAG, "asking the adapter for live data");
+			liveAskedAgainMs = now;
 			CommService.elm.setService(ObdProt.OBD_SVC_DATA, false);
 		}
 	}
@@ -1364,7 +1396,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 		state.liveService = service == ObdProt.OBD_SVC_DATA;
 		state.otherService = service != ObdProt.OBD_SVC_DATA
 			&& LiveDataPolicy.isReadingService(service);
-		state.lastLiveAnswerMs = ObdProt.getLastLiveAnswerMs();
+		// a return to live data is not a silence: the watchdog starts its ladder
+		// from the same moment the page does
+		state.lastLiveAnswerMs = Math.max(ObdProt.getLastLiveAnswerMs(), liveAskedAgainMs);
 		state.setupDoneAtMs = supervisor.adapterSetUpAtMs();
 		state.lastRxMs = ObdProt.getLastRxMs();
 		state.commandOutstanding = ObdProt.isCommandOutstanding();

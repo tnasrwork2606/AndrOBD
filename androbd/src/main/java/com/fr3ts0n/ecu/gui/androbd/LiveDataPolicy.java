@@ -225,15 +225,61 @@ public final class LiveDataPolicy
 	                                        int service, long lastLiveAnswerMs,
 	                                        long setupFinishedMs, long now)
 	{
+		return isLiveDataStalled(linkUp, adapterReady, demo, service, lastLiveAnswerMs,
+			setupFinishedMs, 0L, now);
+	}
+
+	/**
+	 * The first seconds after live data is asked for again are not a stall.
+	 */
+	public static final long RETURN_GRACE_MS = 6000L;
+
+	/**
+	 * The same rule for the moment he comes back to the driving screens.
+	 * <p>
+	 * On 27 Dec the log said "no live answer for 61926 ms" and then "live data
+	 * back after 64864 ms", while he was on another screen for that minute. The
+	 * other screen reads its own service, so live data is not asked for while it
+	 * is open and nothing is missing; the silence was counted from the last answer
+	 * of the car instead of from the moment live data was asked for again, so the
+	 * return itself looked like a stall of a minute. The silence of a return is
+	 * counted from the return, and its first six seconds are never a stall. A
+	 * silence which goes on after them is still found.
+	 *
+	 * @param linkUp the adapter is connected, or the demo is playing
+	 * @param adapterReady the setup finished and the ECU was found
+	 * @param demo demo mode is playing the answers
+	 * @param service the service the protocol is running now
+	 * @param lastLiveAnswerMs when the last live answer arrived, 0 when none arrived
+	 * @param setupFinishedMs when the setup finished, 0 when it has not
+	 * @param liveAskedAgainMs when live data was asked for again after another
+	 *                         service, 0 when it was not asked for again since the
+	 *                         last answer
+	 * @param now the moment to measure from
+	 * @return true when the live data has stopped
+	 */
+	public static boolean isLiveDataStalled(boolean linkUp, boolean adapterReady, boolean demo,
+	                                        int service, long lastLiveAnswerMs,
+	                                        long setupFinishedMs, long liveAskedAgainMs,
+	                                        long now)
+	{
 		if (!linkUp || !adapterReady || demo || service != SERVICE_DATA)
 		{
 			return false;
 		}
+		// a return to live data starts the silence again: what came before it was
+		// another screen's reading, not a missing answer
+		boolean askedAgain = liveAskedAgainMs > 0L && liveAskedAgainMs >= lastLiveAnswerMs;
 		// the silence is counted from the last answer; a connection which never got
 		// one at all counts from the moment its setup finished, or a link that dies
 		// right after the setup would show nothing for ever
-		long since = lastLiveAnswerMs > 0L ? lastLiveAnswerMs : setupFinishedMs;
-		return since > 0L && now - since > SILENCE_MS;
+		long since = askedAgain ? liveAskedAgainMs
+			: (lastLiveAnswerMs > 0L ? lastLiveAnswerMs : setupFinishedMs);
+		if (since <= 0L)
+		{
+			return false;
+		}
+		return now - since > (askedAgain ? RETURN_GRACE_MS : SILENCE_MS);
 	}
 
 	/**
