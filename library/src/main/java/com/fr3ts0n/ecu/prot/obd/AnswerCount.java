@@ -45,6 +45,10 @@ public final class AnswerCount
 	private int computers;
 	/** the request which carries the count and has not been answered yet */
 	private String countedRequest;
+	/** the counted request answered as it should at least once on this connection */
+	private boolean proven;
+	/** counted requests in a row which gave no answer while the count was proven */
+	private int misses;
 
 	/** a new connection starts from nothing */
 	public synchronized void reset()
@@ -56,6 +60,8 @@ public final class AnswerCount
 		dropped = false;
 		computers = 0;
 		countedRequest = null;
+		proven = false;
+		misses = 0;
 	}
 
 	/**
@@ -147,10 +153,74 @@ public final class AnswerCount
 		if (good)
 		{
 			working = true;
+			proven = true;
+			misses = 0;
 			return;
 		}
 		working = false;
 		dropped = true;
+	}
+
+	/** what the protocol has to do after a NO DATA */
+	public enum Verdict
+	{
+		/** nothing to do */
+		NOTHING,
+		/** send the normal request for the same PID, to judge the count */
+		PROBE
+	}
+
+	/**
+	 * A NO DATA arrived. One NO DATA of a counted request does not drop the count:
+	 * on trial the same PID is asked again without the count, and only a normal
+	 * request which answers drops it. Once the count has worked, one NO DATA
+	 * changes nothing, and it is judged only after three counted requests in a row
+	 * without an answer.
+	 *
+	 * @param request the request the answer belongs to
+	 * @return what the protocol has to do now
+	 */
+	public synchronized Verdict onNoData(String request)
+	{
+		if (countedRequest == null || request == null
+			|| !countedRequest.equals(request.trim().toUpperCase(Locale.US)))
+		{
+			// not the counted request's own answer: it says nothing about the count
+			return Verdict.NOTHING;
+		}
+		countedRequest = null;
+		if (!proven)
+		{
+			return Verdict.PROBE;
+		}
+		misses++;
+		if (misses < 3)
+		{
+			return Verdict.NOTHING;
+		}
+		return Verdict.PROBE;
+	}
+
+	/**
+	 * @param data true when the normal request for the same PID answered with a value
+	 */
+	public synchronized void onProbeAnswer(boolean data)
+	{
+		misses = 0;
+		if (data)
+		{
+			// the same PID answers without the count and not with it: the count
+			// really loses answers on this car
+			working = false;
+			dropped = true;
+		}
+		// a PID which has no data at all says nothing about the count
+	}
+
+	/** a counted request which was replaced, sent again or lost */
+	public synchronized void onRequestLost()
+	{
+		countedRequest = null;
 	}
 
 	/**

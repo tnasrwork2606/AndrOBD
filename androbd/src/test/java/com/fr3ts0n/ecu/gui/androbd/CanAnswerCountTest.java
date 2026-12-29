@@ -199,4 +199,82 @@ public class CanAnswerCountTest
 				carriesCount(sent.get(i)));
 		}
 	}
+
+	/** @return true when a counted request appears after this index */
+	private boolean countedAfter(int from)
+	{
+		List<String> sent = link.sent();
+		for (int i = Math.max(0, from); i < sent.size(); i++)
+		{
+			if (carriesCount(sent.get(i)))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Test
+	public void aNoDataFromTheCodesPageChangesNothing()
+	{
+		liveData();
+		// the codes page asks 03, which is never counted
+		link.noDataFor("03");
+		int from = link.sent().size();
+		prot.setService(ObdProt.OBD_SVC_READ_CODES);
+		link.advance(4000L);
+		prot.setService(ObdProt.OBD_SVC_DATA);
+		link.advance(4000L);
+		assertTrue("the codes page asked 03: " + link.sent(), link.sent().contains("03"));
+		assertTrue("the count is untouched by it: " + link.sent(), countedAfter(from));
+	}
+
+	@Test
+	public void onePidWithoutDataDuringTheTrialKeepsTheCount()
+	{
+		// the first live PID has no data at all: asked with the count it says NO
+		// DATA, and asked without it says NO DATA again, so it is the PID and not
+		// the count
+		link.noDataFor("0103", "01031");
+		liveData();
+		List<String> sent = link.sent();
+		int probe = sent.indexOf("0103");
+		assertTrue("the same PID was asked again without the count: " + sent, probe > 0);
+		assertTrue("and the count is still in use after it: " + sent, countedAfter(probe));
+	}
+
+	@Test
+	public void aQuestionMarkDropsTheCountAtOnce()
+	{
+		liveData();
+		link.questionFor("0104", "01041");
+		link.advance(30000L);
+		List<String> sent = link.sent();
+		int last = sent.size() - 1;
+		int lastCounted = -1;
+		for (int i = 0; i < sent.size(); i++)
+		{
+			if (carriesCount(sent.get(i)))
+			{
+				lastCounted = i;
+			}
+		}
+		assertTrue("a counted request was answered with a question mark: " + sent,
+			lastCounted >= 0);
+		assertTrue("and nothing after it carries the count any more: " + sent,
+			lastCounted < last);
+	}
+
+	@Test
+	public void anIgnitionCycleTriesTheCountAgain()
+	{
+		liveData();
+		// the ignition off for thirty seconds and on again
+		link.restartAdapter(30000L);
+		link.advance(45000L);
+		prot.setService(ObdProt.OBD_SVC_DATA);
+		link.advance(10000L);
+		assertTrue("the count is tried again on the new connection: " + link.sent(),
+			countedAfter(0));
+	}
 }

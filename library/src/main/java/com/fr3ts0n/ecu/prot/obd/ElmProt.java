@@ -70,6 +70,12 @@ public class ElmProt
 
 	/** the expected number of answers a live request may ask for on CAN */
 	private final AnswerCount answerCount = new AnswerCount();
+	/** a normal request for the same PID is on the line, judging the count */
+	private boolean probePending;
+	/** the telegram of that probe, built when the NO DATA arrived */
+	private String probeTelegram;
+	/** the PID of the last live request, so a probe can ask the same one */
+	private int lastRequestedPid = -1;
 
 	/**
 	 * @return the protocol name the adapter reported, or null if it is not known yet
@@ -1125,6 +1131,7 @@ public class ElmProt
 	private String nextRequestTelegram()
 	{
 		Integer pid = getNextSupportedPid();
+		lastRequestedPid = pid == null ? -1 : pid.intValue();
 		// two computers on the bus: a single counted answer could be the other one's
 		answerCount.onComputers(ecuAddresses.size());
 		char[] command = createTelegram(emptyBuffer, service, pid);
@@ -1200,6 +1207,8 @@ public class ElmProt
 	public synchronized int writeTelegram(char[] buffer, int type, Object id)
 	{
 		char[] command = createTelegram(buffer, type, id);
+		// the PID of the request on the line, so a probe can ask the same one
+		lastRequestedPid = id instanceof Integer ? ((Integer) id).intValue() : -1;
 		// two computers on the bus: a single counted answer could be the other one's
 		answerCount.onComputers(ecuAddresses.size());
 		String request = answerCount.apply(String.valueOf(command), type,
@@ -1700,10 +1709,27 @@ public class ElmProt
 						break;
 
 					case NODATA:
-						// the counted request answered nothing: the normal request for the
-						// rest of this connection - but only when the answer belongs to
-						// the counted request itself
-						answerCount.onAnswer(false, outstandingRequest());
+						// A NO DATA of a counted request is not the end of the count: on
+						// trial the same PID is asked again without it, and once the count
+						// has worked one NO DATA changes nothing. Only a normal request
+						// which answers, or a "?", drops it.
+						if (probePending)
+						{
+							// the same PID answered nothing without the count as well: it
+							// has no data at all, and the count is untouched
+							probePending = false;
+							answerCount.onProbeAnswer(false);
+						}
+						else if (answerCount.onNoData(outstandingRequest())
+							== AnswerCount.Verdict.PROBE)
+						{
+							// the same PID, this time without the count: the telegram is
+							// built now, before the next request moves the PID on
+							probePending = true;
+							probeTelegram = lastRequestedPid < 0 ? null
+								: String.valueOf(createTelegram(emptyBuffer, service,
+									Integer.valueOf(lastRequestedPid)));
+						}
 						if (isSetupPhase() && isSearchOnTheLine())
 						{
 							// no car answered the search: the same waiting as above
@@ -1728,6 +1754,11 @@ public class ElmProt
 						{
 							pushTelegram(nextRequestTelegram());
 						}
+						if (probePending && probeTelegram != null)
+						{
+							// the probe goes out before the request which was queued after it
+							pushTelegram(probeTelegram);
+						}
 						// increase OBD timeout since we may expect answers too fast
 						mAdaptiveTiming.adapt(true);
 						// set to preferred protocol
@@ -1749,6 +1780,13 @@ public class ElmProt
 						if (responsePending)
 						{
 							result = handleDataMessage(lastRxMsg);
+							if (probePending)
+							{
+								// the same PID answered without the count: the count really
+								// loses answers on this car
+								probePending = false;
+								answerCount.onProbeAnswer(true);
+							}
 							// a counted request answered as it should: it stays in use
 							answerCount.onAnswer(true, outstandingRequest());
 						}

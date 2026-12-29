@@ -57,6 +57,18 @@ final class BenchLink implements TelegramWriter
 	/** commands which are answered with NO DATA, as a car without those PIDs does */
 	private final java.util.Set<String> noData = new java.util.HashSet<String>();
 
+	/** commands which are answered with "?" */
+	private final java.util.Set<String> question = new java.util.HashSet<String>();
+
+	/** @param commands the commands which answer "?" from now on */
+	void questionFor(String... commands)
+	{
+		for (String command : commands)
+		{
+			question.add(command.toUpperCase(Locale.US));
+		}
+	}
+
 	/** @param commands the commands which answer NO DATA from now on */
 	void noDataFor(String... commands)
 	{
@@ -535,6 +547,10 @@ final class BenchLink implements TelegramWriter
 			return carOffText;
 		}
 		String upper = command.toUpperCase(Locale.US);
+		if (question.contains(upper))
+		{
+			return "?";
+		}
 		if (noData.contains(upper))
 		{
 			return "NO DATA";
