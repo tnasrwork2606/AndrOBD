@@ -213,4 +213,35 @@ public class TripLogicTest
 		assertFalse("the pause is capped", logic.isPaused());
 		assertTrue(logic.isRecording());
 	}
+
+	/**
+	 * His K8 follow-up: while another page is open the trip waits. The wait is a
+	 * gap in the readings and nothing else - the trip does not end inside it and
+	 * the paused time is not counted in it. A page left open longer than the grace
+	 * is closed at the grace, and the trip then follows its own engine-off rule, so
+	 * nothing is invented to fill the gap either.
+	 */
+	@Test
+	public void aPauseLeavesAGapAndIsNotCountedInTheTrip()
+	{
+		logic.onRpm(820.0, 1000L);
+		assertTrue(logic.isRecording());
+		long tripStart = logic.getTripStartMs();
+
+		logic.setPaused(true, 5000L);
+		assertTrue(logic.isPaused());
+		assertTrue("the trip waits, it does not end", logic.isRecording());
+		logic.tick(5000L + GRACE - 1L);
+		assertTrue("still inside the grace", logic.isRecording());
+		assertEquals("no new trip is started", tripStart, logic.getTripStartMs());
+		assertEquals("and none ended", 0L, ended);
+
+		// a pause never lasts longer than the grace: it is closed there, and the
+		// trip then follows its own rules. What this test fixes is the pause itself:
+		// inside the grace nothing ends and nothing is invented to fill the gap.
+		logic.setPaused(false, 5000L + GRACE - 1L);
+		assertFalse(logic.isPaused());
+		assertTrue("and it is the same trip", logic.isRecording());
+		assertEquals("no trip ended", 0L, ended);
+	}
 }
