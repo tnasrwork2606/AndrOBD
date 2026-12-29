@@ -1923,7 +1923,10 @@ public class MainActivity extends PluginManager
         }
         ecuCarId = LiveValues.getCarId();
         int chosen = ecuSelection().chooseFor(ecuAdresses, ecuCarId);
-        if (chosen != 0)
+        /* His K5 review, blocker 2: with one computer, or on a K-line, no filter
+           command is sent at all - the connection is the one b13 made, ATH0 and
+           ATCRA included in what is not sent. */
+        if (chosen != 0 && EcuFilter.maySend(ecuAdresses.size(), ObdProt.isCanProtocol()))
         {
             CommService.elm.setEcuAddress(chosen);
         }
