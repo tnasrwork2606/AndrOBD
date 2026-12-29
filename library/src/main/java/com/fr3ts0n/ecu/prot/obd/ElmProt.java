@@ -692,6 +692,13 @@ public class ElmProt
 	 */
 	private boolean advanceToNextComputer()
 	{
+		if (filterRefused)
+		{
+			/* His review point 2: the adapter refused the filter, so there is no way
+			   to hear one computer alone. The questions of a page go out one time,
+			   as they did in b13, and not once per computer. */
+			return false;
+		}
 		if (sweepService != service)
 		{
 			// the group which just ended is this service's: its list of computers is
@@ -740,6 +747,14 @@ public class ElmProt
 		if (!ObdProt.isCanProtocol() || !perComputerService())
 		{
 			// the K-line, or a service which does not ask per computer
+			return true;
+		}
+		if (filterRefused)
+		{
+			/* His review point 2: the adapter said "?" to the filter once, so it is
+			   not tried again on this connection. The questions go out without it,
+			   one time each, and no answer is filed under a computer the app did not
+			   hear from. */
 			return true;
 		}
 		if (ecuAddresses.size() < 2 && groupComputer == 0)
@@ -844,6 +859,16 @@ public class ElmProt
 	 */
 	private void applyFilter(int ecuAddress)
 	{
+		if (filterRefused)
+		{
+			/* His review point 2: this adapter refused the filter, so no filter command
+			   goes out again on this connection, not even for his own choice. An answer
+			   which carries no computer keeps no computer name rather than a guessed
+			   one. */
+			log.info("the adapter refused the filter: the choice is not filtered");
+			filterAddress = 0;
+			return;
+		}
 		log.info(String.format("Set ECU address: 0x%x", ecuAddress));
 		// his K5 review, item 6: the answer belongs to the computer the filter lets
 		// through, so that is the address every answer of this connection is stored
@@ -2002,6 +2027,15 @@ public class ElmProt
 					filterRefused = true;
 					engineFilterSet = false;
 					filterAccepted = false;
+					/* His review point 2: the filter is not tried again on this
+					   connection. No computer is named any more, because nothing on the
+					   line says which one an answer came from, and a request which was
+					   waiting for the filter's OK goes out without it. */
+					groupComputer = 0;
+					filterAddress = 0;
+					groupRequestDue = false;
+					// headers off, as b13 had them: the answer is the car's, not a computer's
+					pushCommand(CMD.SETHEADER, 0);
 					pushCommand(CMD.CLRCANRXFLT, 0);
 				}
 				// NO break here

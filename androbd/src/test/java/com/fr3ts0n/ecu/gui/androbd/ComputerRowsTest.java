@@ -133,7 +133,11 @@ public class ComputerRowsTest
 		java.util.Set<Integer> detected = new java.util.HashSet<Integer>();
 		detected.add(Integer.valueOf(0x7E8));
 		detected.add(Integer.valueOf(0x7E9));
-		List<ComputerRows.Row> rows = ComputerRows.rows(detected);
+		/* His review of 1383992a, point 2: an answer without an address is the engine's
+		   only while the filter lets the engine through; then the two are one computer
+		   (his K5 item 8). Without a filter the same answer belongs to no computer and
+		   is shown without a computer name - that is RefusedFilterPageTest. */
+		List<ComputerRows.Row> rows = ComputerRows.rows(detected, true);
 
 		assertEquals("two computers", 2, rows.size());
 		assertTrue("and the two-computer page is used", VidComputers.several(rows));

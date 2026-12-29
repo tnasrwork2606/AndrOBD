@@ -74,6 +74,19 @@ final class ComputerRows
 	 */
 	static List<Row> rows(java.util.Set<Integer> detected)
 	{
+		return rows(detected, false);
+	}
+
+	/**
+	 * @param detected the addresses the detection found, or null when they are not
+	 *                 known here
+	 * @param oneComputerHeard true when the app hears one computer only, because the
+	 *                         filter lets that one through: an answer stored without
+	 *                         an address then belongs to it
+	 * @return one row per computer, engine first
+	 */
+	static List<Row> rows(java.util.Set<Integer> detected, boolean oneComputerHeard)
+	{
 		List<Row> out = new ArrayList<Row>();
 		java.util.List<String> addresses = new ArrayList<String>(ObdProt.getVehicleInfoAddresses());
 		if (detected != null)
@@ -87,10 +100,14 @@ final class ComputerRows
 				}
 			}
 		}
-		/* His K5 review, item 8: an answer stored without an address and the engine
-		   address are the same computer, not two. With one computer the page keeps the
-		   list of today, so the empty address is dropped when a real one is there. */
-		if (addresses.contains("") && addresses.size() > 1)
+		/* His review point 2: a car with one computer stores an answer which arrived
+		   before its address was known under the empty address, and that is the one
+		   computer, so the empty row is dropped there (his K5 item 8). With more than
+		   one computer the same answer cannot be given to either of them: it keeps a
+		   row of its own, under a heading which names no computer. */
+		boolean severalComputers = !oneComputerHeard
+			&& detected != null && detected.size() > 1;
+		if (addresses.contains("") && addresses.size() > 1 && !severalComputers)
 		{
 			addresses.remove("");
 		}
@@ -116,8 +133,9 @@ final class ComputerRows
 					lamp = one;
 				}
 			}
-			out.add(new Row(address, name(address),
-				readable(text(address, PID_VIN)), readable(text(address, PID_CALIBRATION)),
+			out.add(new Row(address, name(address, severalComputers),
+				readable(text(address, PID_VIN, !severalComputers)),
+				readable(text(address, PID_CALIBRATION, !severalComputers)),
 				lamp));
 		}
 		return out;
@@ -134,16 +152,31 @@ final class ComputerRows
 			: String.format("%03X", Integer.valueOf(address));
 	}
 
+	/** the heading of a value which cannot be given to one computer */
+	static final String NOT_NAMED = "Computer not named";
+
 	/**
 	 * @param address the address of a computer
 	 * @return the name the page shows for it
 	 */
 	static String name(String address)
 	{
+		return name(address, false);
+	}
+
+	/**
+	 * @param address the address of a computer
+	 * @param severalComputers true when the car reported more than one computer
+	 * @return the name the page shows for it; an answer without an address is the
+	 *         one computer of a K-line car, but with several computers it belongs to
+	 *         none of them and is shown without a computer name
+	 */
+	static String name(String address, boolean severalComputers)
+	{
 		if (address == null || address.isEmpty())
 		{
 			// a K-line car has one computer and no address
-			return "Engine";
+			return severalComputers ? NOT_NAMED : "Engine";
 		}
 		if (ObdProt.isEngineAddress(address))
 		{
@@ -195,11 +228,24 @@ final class ComputerRows
 
 	private static String text(String address, int pid)
 	{
+		return text(address, pid, true);
+	}
+
+	/**
+	 * @param address the address of a computer
+	 * @param pid the vehicle info PID
+	 * @param oneComputer true when the car has one computer, so a value which arrived
+	 *                    before its address was known belongs to it
+	 * @return the text this computer reported for that PID, empty when none
+	 */
+	private static String text(String address, int pid, boolean oneComputer)
+	{
 		String payload = ObdProt.getVehicleInfo(address, pid);
-		if (payload == null && address != null && !address.isEmpty())
+		if (payload == null && oneComputer && address != null && !address.isEmpty())
 		{
 			// his item 8: a value which arrived before the address was known sits
-			// under the empty address, and it belongs to this one computer
+			// under the empty address, and it belongs to this one computer. With more
+			// than one computer it belongs to none of them: never under the wrong one.
 			payload = ObdProt.getVehicleInfo("", pid);
 		}
 		if (payload == null)

@@ -2058,8 +2058,8 @@ public class MainActivity extends PluginManager
         }
         try
         {
-            java.util.List<ComputerRows.Row> rows =
-                ComputerRows.rows(CommService.elm.getEcuAddresses());
+            java.util.List<ComputerRows.Row> rows = ComputerRows.rows(
+                CommService.elm.getEcuAddresses(), CommService.elm.isEngineFiltered());
             if (!VidComputers.several(rows))
             {
                 return;
@@ -2843,8 +2843,8 @@ public class MainActivity extends PluginManager
                 currDataAdapter = mVidAdapter;
                 try
                 {
-                    java.util.List<ComputerRows.Row> rows =
-                        ComputerRows.rows(CommService.elm.getEcuAddresses());
+                    java.util.List<ComputerRows.Row> rows = ComputerRows.rows(
+                        CommService.elm.getEcuAddresses(), CommService.elm.isEngineFiltered());
                     if (VidComputers.several(rows))
                     {
                         mVidComputersList.clear();
