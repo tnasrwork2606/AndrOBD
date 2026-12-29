@@ -81,9 +81,9 @@ public class VidComputersTest
 		assertTrue("two computers", VidComputers.several(rows));
 		List<String> shown = shown(VidComputers.build(rows));
 		assertEquals("engine heading first: " + shown, "Engine (7E8)=", shown.get(0));
-		assertEquals("its VIN", "VIN=4C4743", shown.get(1));
+		assertEquals("its VIN", "VIN=LGC", shown.get(1));
 		assertEquals("the other computer's heading", "Computer 7E9=", shown.get(3));
-		assertEquals("and its own VIN", "VIN=414142", shown.get(4));
+		assertEquals("and its own VIN", "VIN=AAB", shown.get(4));
 	}
 
 	@Test

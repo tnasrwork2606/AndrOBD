@@ -60,7 +60,7 @@ public class ComputerRowsTest
 		List<ComputerRows.Row> rows = ComputerRows.rows();
 		assertEquals("one computer, one row", 1, rows.size());
 		assertEquals("named as the engine", "Engine (7E8)", rows.get(0).name);
-		assertEquals("with its VIN", "4C4743", rows.get(0).vin);
+		assertEquals("with its VIN", "LGC", rows.get(0).vin);
 	}
 
 	@Test
@@ -71,8 +71,8 @@ public class ComputerRowsTest
 		List<ComputerRows.Row> rows = ComputerRows.rows();
 		assertEquals("both computers", 2, rows.size());
 		assertTrue("the engine is first", rows.get(0).isEngine());
-		assertEquals("engine VIN", "4C4743", rows.get(0).vin);
-		assertEquals("the other computer's own VIN", "414142", rows.get(1).vin);
+		assertEquals("engine VIN", "LGC", rows.get(0).vin);
+		assertEquals("the other computer's own VIN", "AAB", rows.get(1).vin);
 		assertEquals("and its own name", "Computer 7E9", rows.get(1).name);
 	}
 
@@ -119,7 +119,7 @@ public class ComputerRowsTest
 
 		assertEquals("one computer, one row", 1, rows.size());
 		assertEquals("named as the engine", "Engine (7E8)", rows.get(0).name);
-		assertEquals("and the value it read is still shown", "4C4743", rows.get(0).vin);
+		assertEquals("and the value it read is still shown", "LGC", rows.get(0).vin);
 		assertTrue("so the page of today is kept", !VidComputers.several(rows));
 	}
 
@@ -138,4 +138,26 @@ public class ComputerRowsTest
 		assertEquals("two computers", 2, rows.size());
 		assertTrue("and the two-computer page is used", VidComputers.several(rows));
 	}
+
+	/**
+	 * His K5 review, item 9: the VIN and the calibration ID are ASCII on the wire and
+	 * arrived as hex, so the page showed "57424131" instead of "WBA1".
+	 */
+	@Test
+	public void theVinIsShownAsTheTextItIs()
+	{
+		answered("7E8", ComputerRows.PID_VIN, "490201574241");
+		List<ComputerRows.Row> rows = ComputerRows.rows();
+		assertEquals("the VIN as text, not 574241", "WBA", rows.get(0).vin);
+	}
+
+	@Test
+	public void anItemWhichIsNotTextIsShownAsItArrived()
+	{
+		// the calibration ID of this car is not printable text: it stays as it came
+		answered("7E8", ComputerRows.PID_CALIBRATION, "490401014C47");
+		List<ComputerRows.Row> rows = ComputerRows.rows();
+		assertEquals("left alone", "014C47", rows.get(0).calibration);
+	}
+
 }

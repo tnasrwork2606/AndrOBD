@@ -117,7 +117,8 @@ final class ComputerRows
 				}
 			}
 			out.add(new Row(address, name(address),
-				text(address, PID_VIN), text(address, PID_CALIBRATION), lamp));
+				readable(text(address, PID_VIN)), readable(text(address, PID_CALIBRATION)),
+				lamp));
 		}
 		return out;
 	}
@@ -156,6 +157,42 @@ final class ComputerRows
 	 * @param pid the vehicle info PID
 	 * @return the text this computer reported for that PID, empty when none
 	 */
+	/**
+	 * His K5 review, item 9: the VIN and the calibration ID are written as ASCII on
+	 * the wire and arrive here as hex, so "57424131" was shown instead of "WBA1".
+	 * A payload which is not printable text is shown exactly as it arrived.
+	 *
+	 * @param hex the item as hex text
+	 * @return the text it stands for, or the hex itself when it is not text
+	 */
+	static String readable(String hex)
+	{
+		if (hex == null || hex.isEmpty() || hex.length() % 2 != 0)
+		{
+			return hex == null ? "" : hex;
+		}
+		StringBuilder out = new StringBuilder(hex.length() / 2);
+		for (int i = 0; i < hex.length(); i += 2)
+		{
+			int value;
+			try
+			{
+				value = Integer.parseInt(hex.substring(i, i + 2), 16);
+			}
+			catch (NumberFormatException notHex)
+			{
+				return hex;
+			}
+			if (value < 0x20 || value > 0x7E)
+			{
+				// not printable: this is not a text item, so it is left as it came
+				return hex;
+			}
+			out.append((char) value);
+		}
+		return out.toString();
+	}
+
 	private static String text(String address, int pid)
 	{
 		String payload = ObdProt.getVehicleInfo(address, pid);
