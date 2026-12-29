@@ -402,6 +402,24 @@ public class ObdProt extends ProtoHeader
         pidsWrapped = false;
     }
 
+    /**
+     * His K5 review, item 4: each computer is asked the whole list, starting with
+     * the question which tells what it supports. The list the last computer
+     * answered was kept, so the next computer was asked only what was left of it
+     * and the vehicle info of the second computer was one PID at most.
+     */
+    static void restartPidRunForComputer()
+    {
+        synchronized (PID_LOCK)
+        {
+            currSupportedPid = 0;
+            pidSupported.clear();
+            fallbackPids = new Vector<ObdPid>();
+        }
+        pidsWrapped = false;
+        lastSupportedRequestMs = 0L;
+    }
+
     /** content of last sent message */
     static String lastTxMsg = "";
     /** content of last received message */

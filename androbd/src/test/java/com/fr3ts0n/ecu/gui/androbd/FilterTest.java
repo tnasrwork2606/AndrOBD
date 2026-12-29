@@ -250,4 +250,39 @@ public class FilterTest
 		}
 		assertEquals("the clear is sent once, not for ever: " + link.sent(), 1, clears);
 	}
+
+	/**
+	 * His K5 review, item 4: the second computer got one vehicle info PID, because
+	 * the list the first computer answered was kept and the run continued in it
+	 * instead of starting again. Each computer is asked the whole list, from the
+	 * question which tells what it supports.
+	 */
+	@Test
+	public void theSecondComputerIsAskedTheWholeListAgain()
+	{
+		link.answerDetectionFromTwoComputers();
+		// the engine announces two vehicle info PIDs, the transmission one
+		link.answerForComputer(0x7E8, "0900", "490014000000");
+		link.answerForComputer(0x7E9, "0900", "490004000000");
+		link.answerForComputer(0x7E8, "0904", "4904014C4743");
+		link.answerForComputer(0x7E9, "0906", "49060141424344");
+		connectOnCan();
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		link.advance(60000L);
+
+		java.util.List<String> commands = link.sent();
+		int moved = commands.indexOf("ATCRA7E9");
+		assertTrue("the filter moves to the second computer: " + commands, moved >= 0);
+		int asked = -1;
+		for (int i = moved + 1; i < commands.size(); i++)
+		{
+			if ("0900".equals(commands.get(i)))
+			{
+				asked = i;
+				break;
+			}
+		}
+		assertTrue("the second computer is asked what it supports, not what was left of "
+			+ "the first computer's list: " + commands, asked > moved);
+	}
 }

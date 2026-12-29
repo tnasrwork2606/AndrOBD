@@ -702,7 +702,7 @@ public class ElmProt
 		groupComputer = sweep.get(sweepAt).intValue();
 		filterAccepted = false;
 		engineFilterSet = false;
-		ObdProt.restartPidRun();
+		ObdProt.restartPidRunForComputer();
 		log.info(String.format("the same questions go to the next computer 0x%x", groupComputer));
 		return true;
 	}

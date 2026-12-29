@@ -70,6 +70,24 @@ final class BenchLink implements TelegramWriter
 		answers.put(command.toUpperCase(Locale.US), reply);
 	}
 
+	/** answers which belong to one computer of the bus, keyed by its address */
+	private final java.util.Map<String, String> computerAnswers =
+		new java.util.HashMap<String, String>();
+
+	/**
+	 * His K5 review, item 4: the two computers of the bus answer differently, so a
+	 * test can tell whether the second one is asked its own questions.
+	 *
+	 * @param address the computer which answers, 0 for any
+	 * @param command the request, for example "0900"
+	 * @param reply the answer that computer gives
+	 */
+	void answerForComputer(int address, String command, String reply)
+	{
+		computerAnswers.put(Integer.toHexString(address).toUpperCase(Locale.US) + ":"
+			+ command.toUpperCase(Locale.US), reply);
+	}
+
 	/** commands which are answered with "?" */
 	private final java.util.Set<String> question = new java.util.HashSet<String>();
 
@@ -588,6 +606,12 @@ final class BenchLink implements TelegramWriter
 			return carOffText;
 		}
 		String upper = command.toUpperCase(Locale.US);
+		String forComputer = computerAnswers.get(
+			Integer.toHexString(filterAddress).toUpperCase(Locale.US) + ":" + upper);
+		if (forComputer != null)
+		{
+			return forComputer;
+		}
 		if (answers.containsKey(upper))
 		{
 			return answers.get(upper);
