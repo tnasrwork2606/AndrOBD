@@ -347,6 +347,52 @@ final class BenchLink implements TelegramWriter
 	/** every command the protocol sent, including the ones which were lost */
 	private final java.util.List<String> attempts = new java.util.ArrayList<String>();
 
+	/** when each command went out, so a test can measure how old a reading gets */
+	private final java.util.List<long[]> sentTimes = new java.util.ArrayList<long[]>();
+
+	/**
+	 * @param command the request
+	 * @param atMs when it went out
+	 */
+	private void noteSentTime(String command, long atMs)
+	{
+		// the command is kept as its first four characters: that is the PID
+		long key = 0L;
+		for (int i = 0; i < command.length() && i < 4; i++)
+		{
+			key = (key << 8) | (command.charAt(i) & 0xFF);
+		}
+		synchronized (sentTimes)
+		{
+			sentTimes.add(new long[] {key, atMs});
+		}
+	}
+
+	/**
+	 * @param prefix the request, for example "010C"
+	 * @return the times that request went out, oldest first
+	 */
+	java.util.List<Long> timesOf(String prefix)
+	{
+		long key = 0L;
+		for (int i = 0; i < prefix.length() && i < 4; i++)
+		{
+			key = (key << 8) | (prefix.charAt(i) & 0xFF);
+		}
+		java.util.List<Long> out = new java.util.ArrayList<Long>();
+		synchronized (sentTimes)
+		{
+			for (long[] one : sentTimes)
+			{
+				if (one[0] == key)
+				{
+					out.add(Long.valueOf(one[1]));
+				}
+			}
+		}
+		return out;
+	}
+
 	/** @return every command sent, oldest first, the lost ones included */
 	java.util.List<String> attempts()
 	{
@@ -739,6 +785,7 @@ final class BenchLink implements TelegramWriter
 		{
 			attempts.add(command);
 		}
+		noteSentTime(command, now);
 		// a command the protocol has given up is not on the line any more, so it is
 		// not counted as a second unanswered command
 		int dropped = prot.getDroppedCommands();
