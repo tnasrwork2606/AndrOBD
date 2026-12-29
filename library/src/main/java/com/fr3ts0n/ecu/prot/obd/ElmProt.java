@@ -68,6 +68,9 @@ public class ElmProt
 	/** protocol name as reported by the adapter (ATDP), null until known */
 	private volatile String adapterProtocol = null;
 
+	/** the expected number of answers a live request may ask for on CAN */
+	private final AnswerCount answerCount = new AnswerCount();
+
 	/**
 	 * @return the protocol name the adapter reported, or null if it is not known yet
 	 */
@@ -103,6 +106,7 @@ public class ElmProt
 	public void clearAdapterProtocol()
 	{
 		adapterProtocol = null;
+		answerCount.reset();
 	}
 	
 	/**
@@ -827,7 +831,7 @@ public class ElmProt
 		{
 			return false;
 		}
-		pushTelegram(String.valueOf(createTelegram(emptyBuffer, service, getNextSupportedPid())));
+		pushTelegram(nextRequestTelegram());
 		sendQueuedTelegram();
 		return isCommandOutstanding();
 	}
@@ -1114,6 +1118,18 @@ public class ElmProt
 		pushTelegram(lost);
 	}
 
+	/**
+	 * @return the telegram of the next request of the running service, with the
+	 *         expected number of answers when the adapter takes it
+	 */
+	private String nextRequestTelegram()
+	{
+		Integer pid = getNextSupportedPid();
+		char[] command = createTelegram(emptyBuffer, service, pid);
+		return answerCount.apply(String.valueOf(command), service,
+			pid == null ? 0 : pid.intValue());
+	}
+
 	/** put exactly one request on the line, if the line is free */
 	private synchronized void pumpOne(long nowMs)
 	{
@@ -1123,8 +1139,7 @@ public class ElmProt
 		}
 		if (cmdStack.isEmpty() && service != OBD_SVC_NONE)
 		{
-			pushTelegram(String.valueOf(
-				createTelegram(emptyBuffer, service, getNextSupportedPid())));
+			pushTelegram(nextRequestTelegram());
 		}
 		sendQueuedTelegram();
 	}
@@ -1177,14 +1192,16 @@ public class ElmProt
 	public synchronized int writeTelegram(char[] buffer, int type, Object id)
 	{
 		char[] command = createTelegram(buffer, type, id);
+		String request = answerCount.apply(String.valueOf(command), type,
+			id instanceof Integer ? ((Integer) id).intValue() : 0);
 		if (isLineBusy())
 		{
 			// the line is busy: the request waits its turn and goes out when the
 			// line is quiet again
-			pushTelegram(String.valueOf(command));
+			pushTelegram(request);
 			return buffer.length;
 		}
-		sendTelegram(command);
+		sendTelegram(request.toCharArray());
 		return buffer.length;
 	}
 
@@ -1516,6 +1533,8 @@ public class ElmProt
 					&& !isOnlyPrompt(reported))
 			{
 				adapterProtocol = reported;
+				// a CAN protocol may take the expected number of answers on a request
+				answerCount.onProtocol(reported);
 				// a benign answer, so that what follows it is treated as it was
 				lastRxMsg = "OK";
 			}
@@ -1671,6 +1690,9 @@ public class ElmProt
 						break;
 
 					case NODATA:
+						// the counted request answered nothing: the normal request for the
+						// rest of this connection
+						answerCount.onAnswer(false);
 						if (isSetupPhase() && isSearchOnTheLine())
 						{
 							// no car answered the search: the same waiting as above
@@ -1693,10 +1715,7 @@ public class ElmProt
 						// re-queue next data item
 						if (service != OBD_SVC_NONE)
 						{
-							pushTelegram(
-								String.valueOf(
-									createTelegram(emptyBuffer, service, getNextSupportedPid()))
-							);
+							pushTelegram(nextRequestTelegram());
 						}
 						// increase OBD timeout since we may expect answers too fast
 						mAdaptiveTiming.adapt(true);
@@ -1709,6 +1728,8 @@ public class ElmProt
 					case STOPPED:
 						// was already handled before prompt
 					case QMARK:
+						// "?" is not an answer either
+						answerCount.onAnswer(false);
 						// last command stays ignored
 					
 					case OK:
@@ -1717,6 +1738,8 @@ public class ElmProt
 						if (responsePending)
 						{
 							result = handleDataMessage(lastRxMsg);
+							// a counted request answered as it should: it stays in use
+							answerCount.onAnswer(true);
 						}
 						
 						// queued commands will be sent first
