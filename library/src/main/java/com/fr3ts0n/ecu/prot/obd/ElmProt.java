@@ -803,6 +803,10 @@ public class ElmProt
 	private void applyFilter(int ecuAddress)
 	{
 		log.info(String.format("Set ECU address: 0x%x", ecuAddress));
+		// his K5 review, item 6: the answer belongs to the computer the filter lets
+		// through, so that is the address every answer of this connection is stored
+		// under; 0 clears it and a K-line answer has no address at all
+		filterAddress = ecuAddress;
 		// ensure headers are off
 		pushCommand(CMD.SETHEADER, 0);
 		// set/clear RX filter
@@ -1506,6 +1510,25 @@ public class ElmProt
 	/** the kind of the command which is on the line now */
 	private volatile int commandKindOnLine = KIND_OTHER;
 
+	/** the address the receive filter is set to, 0 when no filter is set */
+	private volatile int filterAddress;
+
+	/**
+	 * @param address an ECU address
+	 * @return it as the detection writes it: three hex digits on 11 bit, eight on
+	 *         29 bit, null for 0
+	 */
+	static String addressText(int address)
+	{
+		if (address <= 0)
+		{
+			return null;
+		}
+		return address > 0x7FF ? String.format(java.util.Locale.US, "%08X",
+			Integer.valueOf(address)) : String.format(java.util.Locale.US, "%03X",
+			Integer.valueOf(address));
+	}
+
 	/** the kinds of the queued commands, in step with the queue itself */
 	private final java.util.ArrayDeque<Integer> cmdKinds = new java.util.ArrayDeque<Integer>();
 
@@ -1672,6 +1695,10 @@ public class ElmProt
 		// a new connection does not inherit the line of the one before it, and
 		// neither does a connection which follows a demo run
 		ObdProt.resetLinkState();
+		// his K5 review, item 6: the answers of the connection before are not this
+		// connection's answers
+		ObdProt.resetAnswerAddresses();
+		filterAddress = 0;
 		discardingStale = false;
 		discardedAtMs = 0L;
 		answerMatched = false;
@@ -2258,6 +2285,18 @@ public class ElmProt
 			
 			// handle data response
 			default:
+				// his K5 review, item 6: the answer is stored under the computer it
+				// came from, which is the one the filter lets through
+				String heardFrom = addressText(filterAddress);
+				if (heardFrom == null && ObdProt.isCanProtocol() && ecuAddresses.size() == 1)
+				{
+					// one computer on CAN and no filter: every answer is its own
+					heardFrom = addressText(ecuAddresses.iterator().next().intValue());
+				}
+				if (heardFrom != null)
+				{
+					ObdProt.setAnswerAddress(heardFrom);
+				}
 				// the car answered: nothing is waiting for a retry any more
 				searchRetryAtMs = 0L;
 				searchCommand = null;
