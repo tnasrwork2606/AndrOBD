@@ -517,6 +517,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 			rememberQuestion(store, tripId, fingerprint);
 			return;
 		}
+		// the car was recognised: a question an earlier session saved for this trip
+		// is settled now and must not be asked again
+		forgetQuestion(store, tripId);
 		applyCar(store, tripId, choice.carId, fingerprint);
 	}
 
