@@ -89,7 +89,8 @@ public class DfcItemAdapter extends ObdItemAdapter
 		TextView tvDescr = v.findViewById(R.id.obd_label);
 		TextView tvValue = v.findViewById(R.id.obd_units);
 
-		tvValue.setText(String.valueOf(Objects.requireNonNull(currPv).get(EcuCodeItem.FID_CODE)));
+		// his K5 review, item 10: the computer which reported the code comes first
+		tvValue.setText(CodeRow.codeText((EcuCodeItem) currPv));
 		tvDescr.setText(String.valueOf(currPv.get(EcuCodeItem.FID_DESCRIPT)));
 
 		return v;

@@ -253,6 +253,55 @@ public class ObdProt extends ProtoHeader
         return address == null ? "" : address.toUpperCase(java.util.Locale.US);
     }
 
+    /** which computer reported each fault code row, by the row itself */
+    private static final java.util.Map<EcuCodeItem, String> codeComputers =
+        new java.util.IdentityHashMap<>();
+
+    /**
+     * @param code the row in {@link #tCodes}
+     * @return the computer which reported it, empty when it is not known
+     */
+    public static String computerOfCode(EcuCodeItem code)
+    {
+        String name = code == null ? null : codeComputers.get(code);
+        return name == null ? "" : name;
+    }
+
+    /**
+     * @param address the computer which answered, may be null
+     * @return how the fault code page names that computer: the engine by its name,
+     *         the others by their address
+     */
+    public static String codeComputer(String address)
+    {
+        String one = key(address);
+        if (one.length() == 0)
+        {
+            return "";
+        }
+        return isEngineAddress(one) ? "Engine" : one;
+    }
+
+    /**
+     * @param address the computer which answered, may be null
+     * @param code the fault code it reported
+     * @return the key of that code in the list, so two computers reporting the same
+     *         code keep a row each
+     */
+    private static Integer codeKey(String address, int code)
+    {
+        int computer = 0;
+        try
+        {
+            computer = Integer.parseInt(key(address), 16);
+        }
+        catch (NumberFormatException ignored)
+        {
+            // an answer with no address: the code keeps a row of its own
+        }
+        return Integer.valueOf((computer << 16) | (code & 0xFFFF));
+    }
+
     private static void noteVehicleInfo(int pid, String payload)
     {
         String computer = key(answerAddress);
@@ -276,6 +325,7 @@ public class ObdProt extends ProtoHeader
         answerAddress = null;
         vehicleInfo.clear();
         lampReports.clear();
+        codeComputers.clear();
     }
     public static final int OBD_SVC_PERMACODES = 0x0A;
 
@@ -1236,7 +1286,12 @@ public class ObdProt extends ProtoHeader
                                 log.fine(String.format("+DFC: %04x: %s", key, code.toString()));
                                 // Remember received message service to know code status
                                 code.put(EcuCodeItem.FID_STATUS, Integer.valueOf(msgService));
-                                tCodes.put(key, code);
+                                // His K5 review, item 10: the code belongs to the computer
+                                // which reported it. Two computers with the same code are
+                                // two rows, and the page says which computer each one is.
+                                Integer row = codeKey(answerAddress, currCode);
+                                codeComputers.put(code, codeComputer(answerAddress));
+                                tCodes.put(row, code);
                                 // if number of codes hasn't been delivered yet ...
                                 if(!hasNumCodes)
                                 {
@@ -1597,6 +1652,7 @@ public class ObdProt extends ProtoHeader
             case OBD_SVC_PENDINGCODES:
             case OBD_SVC_PERMACODES:
                 tCodes.clear();
+                codeComputers.clear();
                 break;
 
             case OBD_SVC_VEH_INFO:

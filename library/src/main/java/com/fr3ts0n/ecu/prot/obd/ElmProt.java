@@ -566,6 +566,9 @@ public class ElmProt
 			return;
 		}
 		log.info(String.format("two computers: the filter goes to the engine 0x%x", engine));
+		// his K5 review, item 10: the answers which come now belong to this computer,
+		// so the filter which goes out is the address they are stored under
+		filterAddress = engine.intValue();
 		// the filter alone hides the other computer: no header command is needed
 		pushCommand(CMD.SETCANRXFLT, engine.intValue());
 		engineFilterSet = true;
@@ -751,6 +754,9 @@ public class ElmProt
 		if (groupComputer != 0)
 		{
 			groupRequestDue = true;
+			// his K5 review, item 10: the answers of this computer belong to it, so
+			// the filter which is going out now is the address they are stored under
+			filterAddress = groupComputer;
 			pushCommand(CMD.SETCANRXFLT, groupComputer);
 			// the filter must be on the line now, or the request waits for ever
 			sendQueuedTelegram();
@@ -2289,6 +2295,22 @@ public class ElmProt
 										}
 									}
 									// no break here ...
+								case OBD_SVC_READ_CODES:
+								case OBD_SVC_PENDINGCODES:
+								case OBD_SVC_PERMACODES:
+								{
+									/* His K5 review, item 10: the codes of this computer
+									   are in, so the same question goes to the next one
+									   before the page is done. Without this the codes of
+									   the second computer were never asked at all. */
+									if (advanceToNextComputer())
+									{
+										writeTelegram(emptyBuffer, service, 0);
+										break;
+									}
+									pageValuesRead = true;
+								}
+								break;
 								case OBD_SVC_DATA:
 								case OBD_SVC_FREEZEFRAME:
 								{
@@ -2584,7 +2606,17 @@ public class ElmProt
 	private int handleDataMessage(String lastRxMsg)
 	{
 		int result = 0;
-		
+
+		/* His K5 review, item 10: every answer is stored under the computer it came
+		   from, whichever branch of the answer path it takes - the fault codes, the
+		   vehicle info and the live data all pass through here. The address is the
+		   one the filter lets through, as item 6 settled. */
+		String heardFrom = addressText(filterAddress);
+		if (heardFrom != null)
+		{
+			ObdProt.setAnswerAddress(heardFrom);
+		}
+
 		// otherwise process response
 		switch (service)
 		{
