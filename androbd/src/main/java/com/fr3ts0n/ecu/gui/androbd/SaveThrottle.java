@@ -39,6 +39,27 @@ final class SaveThrottle
 	/** the moments a mark or a fault was seen, as [from, to] pairs */
 	private final java.util.List<long[]> windows = new java.util.ArrayList<long[]>();
 
+	/** true once the first fault of a trip has opened its window */
+	private boolean faultWindowOpened;
+
+	/**
+	 * His rule for a fault: only around the first moment it is seen in a trip, so a
+	 * fault which stays set does not keep the whole trip.
+	 *
+	 * @param momentMs the first moment the fault was seen
+	 * @return true when this call opened the window
+	 */
+	boolean openFaultWindow(long momentMs)
+	{
+		if (faultWindowOpened)
+		{
+			return false;
+		}
+		faultWindowOpened = true;
+		openWindow(momentMs);
+		return true;
+	}
+
 	/**
 	 * @param momentMs the time a mark was set or a fault was first seen
 	 */

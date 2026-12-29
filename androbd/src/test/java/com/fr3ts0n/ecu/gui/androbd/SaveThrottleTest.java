@@ -92,6 +92,27 @@ public class SaveThrottleTest
 	}
 
 	@Test
+	public void onlyTheFirstFaultOfATripOpensAWindow()
+	{
+		SaveThrottle throttle = new SaveThrottle();
+		assertTrue("the first fault opens the window", throttle.openFaultWindow(START));
+		assertTrue(throttle.inWindow(START + 1000L));
+		assertFalse("a fault which stays set does not open another",
+			throttle.openFaultWindow(START + 300_000L));
+		assertFalse("so the trip is not kept in full",
+			throttle.inWindow(START + 300_000L));
+	}
+
+	@Test
+	public void aMarkAlwaysOpensItsWindow()
+	{
+		SaveThrottle throttle = new SaveThrottle();
+		throttle.openWindow(START);
+		throttle.openWindow(START + 300_000L);
+		assertTrue("a second mark opens its own window", throttle.inWindow(START + 301_000L));
+	}
+
+	@Test
 	public void theThrottlePairIsSavedTogether()
 	{
 		SaveThrottle throttle = new SaveThrottle();

@@ -551,8 +551,17 @@ public class TripStore implements CarAnswerStore
 	 */
 	public synchronized long addMark(TripMark mark)
 	{
-		// his point 9: sixty seconds either side of a mark are kept in full
-		saveThrottle.openWindow(mark.tsMs);
+		/* His point 9: sixty seconds either side of a mark are kept in full, and for
+		   a fault only around the first moment it is seen in the trip - otherwise a
+		   fault which stays set would keep every reading of the whole trip. */
+		if (TripMark.KIND_FAULT.equals(mark.kind))
+		{
+			saveThrottle.openFaultWindow(mark.tsMs);
+		}
+		else
+		{
+			saveThrottle.openWindow(mark.tsMs);
+		}
 		ContentValues values = new ContentValues();
 		values.put("ts_ms", Long.valueOf(mark.tsMs));
 		values.put("kind", mark.kind);
