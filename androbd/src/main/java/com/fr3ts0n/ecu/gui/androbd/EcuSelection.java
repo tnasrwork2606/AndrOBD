@@ -36,6 +36,18 @@ final class EcuSelection
 	}
 
 	/**
+	 * His review of 1383992a, point 9: a new connection starts with nothing of the car
+	 * before it. A hand choice and the fact that a car was known used to survive into
+	 * the next car, so a choice made for one car could be saved for another.
+	 */
+	void reset()
+	{
+		carId = 0L;
+		handChoice = 0;
+		carKnown = false;
+	}
+
+	/**
 	 * @param detected the addresses this car's detection found
 	 * @param carId the car this connection is on
 	 * @return the computer to listen to, 0 when the car reported none

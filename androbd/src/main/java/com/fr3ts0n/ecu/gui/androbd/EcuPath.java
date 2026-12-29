@@ -65,6 +65,9 @@ final class EcuPath
 		{
 			return 0;
 		}
+		/* his point 9: the detection of a connection starts here, so nothing of the
+		   car before it is kept */
+		selection.reset();
 		int chosen = selection.chooseFor(detected, carId);
 		apply(elm, detected, chosen, selection);
 		return chosen;
