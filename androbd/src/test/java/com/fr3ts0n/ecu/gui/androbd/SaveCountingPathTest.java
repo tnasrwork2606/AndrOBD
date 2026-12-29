@@ -81,6 +81,27 @@ public class SaveCountingPathTest
 	}
 
 	/**
+	 * Point 3a: a reading which is not written now is held, and the readings held
+	 * around a mark are written when the mark comes. Without this the minute before a
+	 * mark or a fault was lost, which is one of the three errors he found.
+	 */
+	@Test
+	public void theReadingsAroundAMarkAreWrittenWhenTheMarkComes()
+	{
+		String add = method(tripStore(),
+			"public synchronized void addReading(long timestampMs, int pid, int ofs, double value)");
+		assertTrue("a reading which is not written now is held: " + add,
+			add.contains("saveWindow.offer(reading)"));
+		String mark = method(tripStore(), "public synchronized long addMark(TripMark mark)");
+		assertTrue("the readings held around the mark are written when it comes: " + mark,
+			mark.contains("saveWindow.moment(mark.tsMs)"));
+		String start = method(tripStore(),
+			"public synchronized long startTrip(long timestampMs, String protocol, String adapter)");
+		assertTrue("and a new trip starts with nothing held: " + start,
+			start.contains("saveWindow.reset()"));
+	}
+
+	/**
 	 * Point 3c: nTotal counts every answer, as b13 did, so the answers per second on
 	 * the Trips page do not fall when fewer rows are written down.
 	 */

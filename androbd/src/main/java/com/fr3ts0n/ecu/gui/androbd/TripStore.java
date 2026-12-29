@@ -40,12 +40,19 @@ public class TripStore implements CarAnswerStore
 	public static final int PID_RELATIVE_TP = 0x45;
 
 	/** one buffered reading */
-	private static final class Reading
+	private static final class Reading implements SaveWindow.Kept
 	{
 		long ts;
 		int pid;
 		int ofs;
 		double value;
+
+		/** @return when this reading was made, so a mark can write it later */
+		@Override
+		public long momentMs()
+		{
+			return ts;
+		}
 	}
 
 	/** one row of the trips screen */
@@ -97,6 +104,13 @@ public class TripStore implements CarAnswerStore
 
 	/** his point 9: what is written down, not what is shown or counted */
 	private final SaveThrottle saveThrottle = new SaveThrottle();
+
+	/**
+	 * His review of 1383992a, point 3a: the readings which are not written now are
+	 * held here, so the minute before a mark or a fault can still be written when the
+	 * mark comes.
+	 */
+	private final SaveWindow saveWindow = new SaveWindow();
 
 	/** a test sets this to say which kind of connection it is; the app leaves it null */
 	private Boolean canCarOverride;
@@ -225,6 +239,7 @@ public class TripStore implements CarAnswerStore
 		/* His review of 1383992a, point 3b: the windows and the fault flag belong to
 		   the trip which opened them, so a new trip starts without them. */
 		saveThrottle.reset();
+		saveWindow.reset();
 		nTotal = 0;
 		nFast = 0;
 		nMed = 0;
@@ -287,6 +302,12 @@ public class TripStore implements CarAnswerStore
 		if (saveThrottle.shouldSave(isCanCar(), pid, timestampMs))
 		{
 			buffer.add(reading);
+		}
+		else
+		{
+			/* his point 3a: not written now, but kept in memory for one minute, so the
+			   minute before a mark is still there when the mark comes */
+			saveWindow.offer(reading);
 		}
 
 		switch (PollPlanner.groupOf(pid))
@@ -408,6 +429,23 @@ public class TripStore implements CarAnswerStore
 		return written;
 	}
 
+	/**
+	 * His review of 1383992a, point 3a: a reading which was held for a mark is older
+	 * than the readings which came after the mark, so it goes into the buffer where it
+	 * belongs in time instead of at the end.
+	 *
+	 * @param reading the reading to write with the others
+	 */
+	private void addInTimeOrder(Reading reading)
+	{
+		int at = buffer.size();
+		while (at > 0 && buffer.get(at - 1).ts > reading.ts)
+		{
+			at--;
+		}
+		buffer.add(at, reading);
+	}
+
 	/** close the running trip */
 	public synchronized void endTrip(long timestampMs, String reason)
 	{
@@ -416,6 +454,9 @@ public class TripStore implements CarAnswerStore
 			return;
 		}
 		flush();
+		/* his point 3a: the readings held for a trip which has ended are not written
+		   into the next one */
+		saveWindow.reset();
 		SQLiteDatabase database = db();
 		database.beginTransaction();
 		try
@@ -567,6 +608,17 @@ public class TripStore implements CarAnswerStore
 		else
 		{
 			saveThrottle.openWindow(mark.tsMs);
+		}
+		/* his point 3a: the readings which were held for this moment are written now,
+		   in time order, and they leave the window, so nothing is written twice */
+		SaveWindow.Kept[] heldForTheMark = saveWindow.moment(mark.tsMs);
+		for (int i = 0; i < heldForTheMark.length; i++)
+		{
+			addInTimeOrder((Reading) heldForTheMark[i]);
+		}
+		if (heldForTheMark.length > 0)
+		{
+			Log.i(TAG, "readings written around a mark: " + heldForTheMark.length);
 		}
 		ContentValues values = new ContentValues();
 		values.put("ts_ms", Long.valueOf(mark.tsMs));

@@ -15,9 +15,13 @@ import java.util.List;
  * <p>
  * A mark or a fault opens a window of one minute before and one minute after the
  * moment. The readings of that window are written; the rest are held in memory
- * only, at most {@link #MAX_HELD} of them, and are lost when the app is killed.
- * A window which overlaps another one is merged with it, a reading is never
- * written twice, and the readings of a window are written in time order.
+ * only, for one minute and at most {@link #MAX_HELD} of them, and are lost when the
+ * app is killed. A window which overlaps another one is merged with it, a reading is
+ * never written twice, and the readings of a window are written in time order.
+ * <p>
+ * His review of 1383992a, point 3a: this class held the moments of the readings, so
+ * the trip store could not write the readings themselves when a mark came and did not
+ * use it at all. It holds the readings now, through {@link Kept}.
  */
 final class SaveWindow
 {
@@ -26,6 +30,16 @@ final class SaveWindow
 
 	/** how many readings may be held in memory */
 	static final int MAX_HELD = 6000;
+
+	/**
+	 * Something which happened at a moment and can be written later: the trip store's
+	 * reading is the only one today.
+	 */
+	interface Kept
+	{
+		/** @return when it happened */
+		long momentMs();
+	}
 
 	/** one open window, both ends inclusive */
 	private static final class Span
@@ -41,7 +55,7 @@ final class SaveWindow
 	}
 
 	/** the readings which are held in memory, oldest first */
-	private final List<Long> held = new ArrayList<Long>();
+	private final List<Kept> held = new ArrayList<Kept>();
 
 	/** the windows which are open */
 	private final List<Span> spans = new ArrayList<Span>();
@@ -49,19 +63,27 @@ final class SaveWindow
 	/**
 	 * A reading arrived.
 	 *
-	 * @param tsMs when it was read
+	 * @param reading the reading
 	 * @return true when it is inside an open window, so it is written now; false
 	 *         when it is only held in memory
 	 */
-	boolean offer(long tsMs)
+	boolean offer(Kept reading)
 	{
+		long tsMs = reading.momentMs();
 		if (inside(tsMs))
 		{
 			// written now: it is not held, so no window can write it a second time
 			return true;
 		}
-		held.add(Long.valueOf(tsMs));
+		held.add(reading);
+		/* His point 3a: at most one minute of readings and at most the cap. A reading
+		   which is more than a minute older than this one can never be inside a
+		   window which opens later, so it is dropped rather than written. */
 		while (held.size() > MAX_HELD)
+		{
+			held.remove(0);
+		}
+		while (!held.isEmpty() && held.get(0).momentMs() < tsMs - WINDOW_MS)
 		{
 			held.remove(0);
 		}
@@ -69,32 +91,37 @@ final class SaveWindow
 	}
 
 	/**
-	 * A mark or a fault arrived: its window opens, and the readings already held
-	 * for it are written now.
+	 * A mark or a fault arrived: its window opens, and the readings already held for
+	 * it are written now.
 	 *
 	 * @param tsMs the moment of the mark or the fault
 	 * @return the readings to write, in time order, none of them written before
 	 */
-	long[] moment(long tsMs)
+	Kept[] moment(long tsMs)
 	{
 		open(tsMs - WINDOW_MS, tsMs + WINDOW_MS);
-		List<Long> out = new ArrayList<Long>();
-		Iterator<Long> it = held.iterator();
+		List<Kept> out = new ArrayList<Kept>();
+		Iterator<Kept> it = held.iterator();
 		while (it.hasNext())
 		{
-			long ts = it.next().longValue();
-			if (inside(ts))
+			Kept one = it.next();
+			if (inside(one.momentMs()))
 			{
-				out.add(Long.valueOf(ts));
+				out.add(one);
 				it.remove();
 			}
 		}
-		long[] result = new long[out.size()];
-		for (int i = 0; i < result.length; i++)
-		{
-			result[i] = out.get(i).longValue();
-		}
-		return result;
+		return out.toArray(new Kept[out.size()]);
+	}
+
+	/**
+	 * His point 3a: the readings held for a trip which has ended are not written into
+	 * the next one, and a new trip starts with no window of its own.
+	 */
+	void reset()
+	{
+		held.clear();
+		spans.clear();
 	}
 
 	/**
