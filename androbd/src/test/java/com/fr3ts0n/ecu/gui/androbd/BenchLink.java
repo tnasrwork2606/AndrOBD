@@ -178,6 +178,29 @@ final class BenchLink implements TelegramWriter
 		twoComputers = true;
 	}
 
+	/**
+	 * His K5 review: the adapter here really applies a receive filter. Once the app
+	 * sends ATCRA with an address, only that computer's answers reach it; ATCRA with
+	 * no address clears the filter again. This is what lets a test see the app's own
+	 * path instead of calling the protocol's address setters itself.
+	 */
+	private int filterAddress;
+
+	/** true when this adapter answers "?" to every filter command, as some do */
+	private boolean filterRefusing;
+
+	/** @param refuse true when the adapter does not take the filter at all */
+	void refuseTheFilter(boolean refuse)
+	{
+		filterRefusing = refuse;
+	}
+
+	/** @return the address the app has filtered to, 0 when the filter is clear */
+	int filterAddress()
+	{
+		return filterAddress;
+	}
+
 	/** @param ms how long the first request of the connection takes, as a slow bus */
 	void busStart(long ms)
 	{
@@ -506,7 +529,9 @@ final class BenchLink implements TelegramWriter
 		}
 		String reply = replyTo(sent.command);
 		prot.handleTelegram(reply.toCharArray());
-		if (twoComputers && headersOn && ("0100".equals(upper) || "0120".equals(upper)))
+		boolean otherHeard = filterAddress == 0 || filterAddress == 0x7E9;
+		if (twoComputers && otherHeard && headersOn
+			&& ("0100".equals(upper) || "0120".equals(upper)))
 		{
 			// the other computer on the bus answers the detection too, with its own
 			// address and its own bit field
@@ -582,6 +607,23 @@ final class BenchLink implements TelegramWriter
 		if ("ATDP".equals(upper))
 		{
 			return "AUTO, ISO 15765-4 (CAN 11/500)";
+		}
+		if (upper.startsWith("ATCRA"))
+		{
+			// the receive filter: an address sets it, no address clears it
+			if (filterRefusing)
+			{
+				return "?";
+			}
+			if (upper.length() > 5)
+			{
+				filterAddress = Integer.parseInt(upper.substring(5).trim(), 16);
+			}
+			else
+			{
+				filterAddress = 0;
+			}
+			return "OK";
 		}
 		if (upper.startsWith("AT"))
 		{
