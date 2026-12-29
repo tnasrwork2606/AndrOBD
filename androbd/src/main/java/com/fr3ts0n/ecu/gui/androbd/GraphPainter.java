@@ -481,6 +481,16 @@ public final class GraphPainter
 				previousY = y;
 				first = false;
 			}
+			/* His K7: with the join capped at fifteen seconds a slow reading stands
+			   alone in its stretch, and a reading on its own is still a reading: it
+			   is drawn as a dot instead of disappearing from the graph. */
+			if (stretch.size() == 1)
+			{
+				TripSeries.Point only = stretch.get(0);
+				shapes.add(Primitive.dot(xOf(only.tsMs, request, plot),
+					yOf(only.value, min, span, drawTop, bottom), 2.0f * density, color,
+					1.2f * density));
+			}
 		}
 	}
 
@@ -553,6 +563,13 @@ public final class GraphPainter
 		for (TripSeries.Point point : variable.points)
 		{
 			if (!point.estimated || point.tsMs < request.fromMs || point.tsMs > request.toMs)
+			{
+				continue;
+			}
+			/* His K7: a dot whose value is outside the scale was drawn on the bottom
+			   edge and read as a real reading there (his 0.80 V). A value the scale
+			   cannot show is not drawn at all. */
+			if (point.value < min || point.value > min + span)
 			{
 				continue;
 			}

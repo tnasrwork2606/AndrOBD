@@ -35,11 +35,14 @@ import java.util.Map;
  */
 public final class TripSeries
 {
-	/** a gap is at least this long, whatever the variable's interval is */
-	public static final long MIN_GAP_MS = 3000L;
+	/**
+	 * His K7: a silence longer than this is always a gap, however slow the readings
+	 * of that variable are.
+	 */
+	public static final long MAX_GAP_MS = 15000L;
 
 	/** a gap is this many times the variable's normal interval */
-	public static final double GAP_FACTOR = 2.5;
+	public static final double GAP_FACTOR = 3.0;
 
 	/** one stored reading */
 	public static final class Sample
@@ -228,9 +231,20 @@ public final class TripSeries
 		 */
 		public long gapMs()
 		{
+			/* His K7: the readings are joined up to three times the usual distance of
+			   this variable in this trip, and never further than 15 seconds. The old
+			   floor of three seconds is gone: on his ~4 answers/s link the usual
+			   distance is about 250 ms, so that floor cut every Honda line into
+			   dashes. The other side of the same rule: on a fast link a silence of
+			   more than about 750 ms is a break, which is what he asked for. */
 			long normal = normalIntervalMs();
+			if (normal <= 0L)
+			{
+				// too few readings to measure it: the widest join his rule allows
+				return MAX_GAP_MS;
+			}
 			long limit = (long) Math.ceil(GAP_FACTOR * normal);
-			return Math.max(MIN_GAP_MS, limit);
+			return Math.min(MAX_GAP_MS, limit);
 		}
 
 		/**

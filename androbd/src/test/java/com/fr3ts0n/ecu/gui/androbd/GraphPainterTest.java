@@ -186,4 +186,39 @@ public class GraphPainterTest
 		assertTrue("both strips are drawn", count(shapes, GraphPainter.RECT) >= 3);
 		assertTrue("the time axis writes its ticks", count(shapes, GraphPainter.TEXT) >= 4);
 	}
+
+	/** a strip whose scale is set by real readings between 90 and 110 */
+	private static TripSeries.Variable withEstimates(double estimatedValue)
+	{
+		List<TripSeries.Point> points = new ArrayList<TripSeries.Point>();
+		long t = START;
+		for (int i = 0; i < 20; i++)
+		{
+			points.add(new TripSeries.Point(t, 90.0 + (i % 20)));
+			t += 1000L;
+		}
+		points.add(new TripSeries.Point(START + 10500L, estimatedValue, true));
+		return TripSeries.variable(0x0D, 0, "السرعة", "كم/س", points);
+	}
+
+	@Test
+	public void anEstimatedDotBelowTheScaleIsNotDrawn()
+	{
+		/* His K7: an estimated dot outside the scale was drawn on the bottom edge and
+		   read as a real 0.80 V. The scale here is 90 to 110, and the estimate is far
+		   below it, so no dot may be drawn for it. */
+		GraphPainter.Request request = request(withEstimates(0.8), START + 20000L, 800);
+		List<GraphPainter.Primitive> shapes = GraphPainter.paint(request);
+		assertEquals("no dot for a value the scale cannot show", 0,
+			count(shapes, GraphPainter.DOT));
+	}
+
+	@Test
+	public void anEstimatedDotInsideTheScaleIsDrawn()
+	{
+		GraphPainter.Request request = request(withEstimates(100.0), START + 20000L, 800);
+		List<GraphPainter.Primitive> shapes = GraphPainter.paint(request);
+		assertEquals("the estimate inside the scale is a dot", 1,
+			count(shapes, GraphPainter.DOT));
+	}
 }

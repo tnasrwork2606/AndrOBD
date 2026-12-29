@@ -70,7 +70,8 @@ public class TripSeriesTest
 		TripSeries.Variable coolant = variable(samples, 0x05, 0);
 
 		assertEquals("five seconds is the normal interval", 5000L, coolant.normalIntervalMs());
-		assertEquals("the gap limit is 2.5 times that", 12500L, coolant.gapMs());
+		// his K7: the limit is three times the usual distance, so 3 x 5000 ms, capped at 15 s
+		assertEquals("the gap limit is three times that", 15000L, coolant.gapMs());
 		assertEquals("six seconds is no gap for a slow variable", 1,
 			coolant.segments(START, START + 60000L).size());
 	}
@@ -103,7 +104,11 @@ public class TripSeriesTest
 		List<TripSeries.Sample> samples = fast(10, 200L, START);
 		TripSeries.Variable speed = variable(samples, 0x0D, 0);
 		long limit = speed.gapMs();
-		assertTrue("the limit is at least three seconds", limit >= TripSeries.MIN_GAP_MS);
+		/* His K7 changed this rule: the readings are joined up to three times the
+		   usual distance of this variable in this trip, and never further than 15 s.
+		   The old floor of three seconds is gone, so this test now checks the rule
+		   itself instead of the floor: a 200 ms trip joins up to 600 ms. */
+		assertEquals("three times the usual distance", 600L, limit);
 
 		TripSeries.ValueAt fresh = speed.valueAt(START + 9 * 200L + limit - 1L);
 		assertFalse("just inside the limit is still shown", fresh.stale);
@@ -151,5 +156,51 @@ public class TripSeriesTest
 			total += bucket.count;
 		}
 		assertEquals("every reading is in exactly one column", 100, total);
+	}
+
+	@Test
+	public void aSilenceOfOneSecondOnAFastLinkIsABreak()
+	{
+		/* His K7: join up to three times the usual distance, and at most 15 s. On his
+		   ~4 answers/s link the usual distance is 250 ms, so three times is 750 ms and
+		   a one second silence is a break. The old rule had a floor of three seconds
+		   and joined it - that floor is what he asked to remove. */
+		List<TripSeries.Sample> samples = fast(10, 250L, START);
+		long resume = START + 9 * 250L + 1000L;
+		for (int i = 0; i < 10; i++)
+		{
+			samples.add(new TripSeries.Sample(resume + i * 250L, 0x0D, 0, 50.0));
+		}
+		TripSeries.Variable speed = variable(samples, 0x0D, 0);
+		assertEquals("three times 250 ms is 750 ms", 750L, speed.gapMs());
+		assertEquals("so a one second silence breaks the line", 2,
+			speed.segments(START, resume + 3000L).size());
+	}
+
+	@Test
+	public void aSlowCarStillJoinsItsOwnReadings()
+	{
+		// the Honda: readings about 2.5 s apart, so three times that is 7.5 s and its
+		// own readings are joined instead of being cut into dashes
+		List<TripSeries.Sample> samples = fast(10, 2500L, START);
+		TripSeries.Variable speed = variable(samples, 0x0D, 0);
+		assertEquals("three times 2.5 s", 7500L, speed.gapMs());
+		assertEquals("one line, not dashes", 1, speed.segments(START, START + 25000L).size());
+	}
+
+	@Test
+	public void aSilenceLongerThanFifteenSecondsIsAlwaysAGap()
+	{
+		List<TripSeries.Sample> samples = fast(10, 2500L, START);
+		long resume = START + 9 * 2500L + 20000L;
+		for (int i = 0; i < 10; i++)
+		{
+			samples.add(new TripSeries.Sample(resume + i * 2500L, 0x0D, 0, 50.0));
+		}
+		TripSeries.Variable speed = variable(samples, 0x0D, 0);
+		assertEquals("three times 2.5 s is 7.5 s, well under the 15 s cap", 7500L,
+			speed.gapMs());
+		assertEquals("so a 20 s silence breaks it", 2,
+			speed.segments(START, resume + 25000L).size());
 	}
 }
