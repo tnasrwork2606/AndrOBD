@@ -2287,12 +2287,12 @@ public class ElmProt
 			default:
 				// his K5 review, item 6: the answer is stored under the computer it
 				// came from, which is the one the filter lets through
+				/* His K5 review, item 6: with a filter set, the answer is the computer
+				   the filter lets through. Without one, the address stays the parser's
+				   own: an answer which carries its header says which computer sent it,
+				   and guessing from a single detected computer filed the transmission's
+				   answers under the engine and broke the fingerprint. */
 				String heardFrom = addressText(filterAddress);
-				if (heardFrom == null && ObdProt.isCanProtocol() && ecuAddresses.size() == 1)
-				{
-					// one computer on CAN and no filter: every answer is its own
-					heardFrom = addressText(ecuAddresses.iterator().next().intValue());
-				}
 				if (heardFrom != null)
 				{
 					ObdProt.setAnswerAddress(heardFrom);
