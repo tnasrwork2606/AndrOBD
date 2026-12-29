@@ -223,6 +223,20 @@ final class BenchLink implements TelegramWriter
 	/** a second computer on the bus answers the detection as well */
 	private boolean twoComputers;
 
+	/** the protocol the adapter reports, null for the CAN answer the bench gives */
+	private String protocolText;
+
+	/**
+	 * His question 4a: the Yaris is a K-line car, so the bench has to be able to
+	 * report a K-line protocol as well.
+	 *
+	 * @param text what ATDP answers, for example "AUTO, ISO 9141-2"
+	 */
+	void answerProtocol(String text)
+	{
+		protocolText = text;
+	}
+
 	/** the address of the engine computer on this bus, as the adapter writes it */
 	private String ownAddress = "7E8";
 
@@ -743,6 +757,10 @@ final class BenchLink implements TelegramWriter
 		if ("ATZ".equals(upper) || "ATI".equals(upper))
 		{
 			return "ELM327 v1.5";
+		}
+		if ("ATDP".equals(upper) && protocolText != null)
+		{
+			return protocolText;
 		}
 		if ("ATDP".equals(upper))
 		{
