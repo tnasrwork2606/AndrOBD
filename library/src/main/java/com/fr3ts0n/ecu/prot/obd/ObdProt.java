@@ -698,7 +698,7 @@ public class ObdProt extends ProtoHeader
             Vector<ObdPid> pidsToCheck = pidsToPoll();
             if (pidsToCheck.isEmpty())
             {
-                long now = System.currentTimeMillis();
+                long now = now();
                 if (now - lastSupportedRequestMs >= SUPPORTED_RETRY_MS)
                 {
                     /* ask the car which PIDs it supports, but not on every answer */
@@ -719,7 +719,7 @@ public class ObdProt extends ProtoHeader
                    data only. Freeze frame keeps the original order. */
                 if (service == OBD_SVC_DATA)
                 {
-                    Integer planned = PollPlanner.choose(pidsToCheck, System.currentTimeMillis());
+                    Integer planned = PollPlanner.choose(pidsToCheck, now());
                     if (planned != null)
                     {
                         pidsWrapped = PollPlanner.wasWrapped();
@@ -732,7 +732,7 @@ public class ObdProt extends ProtoHeader
                 /* detect wrap around in PID list */
                 pidsWrapped = pid.getNextRequest() != 0;
                 /* mark PID as handled */
-                pid.setNextRequest(System.currentTimeMillis());
+                pid.setNextRequest(now());
                 /* and return first list element */
                 result = pid.intValue();
             }
@@ -880,7 +880,7 @@ public class ObdProt extends ProtoHeader
                                     {
                                         if(pid.intValue()==msgPid)
                                         {
-                                            pid.setNextRequest(System.currentTimeMillis()+updatePeriod);
+                                            pid.setNextRequest(now()+updatePeriod);
                                         }
                                     }
                                 }
@@ -921,7 +921,7 @@ public class ObdProt extends ProtoHeader
                                     {
                                         if(pid.intValue()==msgPid)
                                         {
-                                            pid.setNextRequest(System.currentTimeMillis()+updatePeriod);
+                                            pid.setNextRequest(now()+updatePeriod);
                                         }
                                     }
                                 }
