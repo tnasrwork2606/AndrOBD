@@ -298,6 +298,20 @@ public final class LiveDataPolicy
 	}
 
 	/**
+	 * His K8 follow-up: the two pages which read a set of values once - freeze frame
+	 * and vehicle information - give the live data back when they are done, instead
+	 * of waiting for the limit of another service. Test control is not one of them:
+	 * it keeps asking as long as it is open.
+	 *
+	 * @param service the service the protocol is running now
+	 * @return true when that service is a page which reads its values once
+	 */
+	public static boolean isPageService(int service)
+	{
+		return service == SERVICE_FREEZEFRAME || service == SERVICE_VEH_INFO;
+	}
+
+	/**
 	 * Freeze frame, vehicle info and test control keep asking on their own and
 	 * never fill the command queue, so the queue cannot say when they are done.
 	 *

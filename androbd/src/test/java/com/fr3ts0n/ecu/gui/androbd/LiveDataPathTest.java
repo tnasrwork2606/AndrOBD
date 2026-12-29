@@ -403,16 +403,18 @@ public class LiveDataPathTest
 	}
 
 	@Test
-	public void aFreezeFrameWithoutATripStaysOpen()
+	public void aFreezeFrameWithoutATripEndsAfterTenSecondsOfQuiet()
 	{
+		/* His K8 follow-up: this used to stay open for ever without a trip. It now
+		   gives the live data back ten seconds after its last new value. */
 		connect();
 		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
 		now += 1000L;
 		step(false);
 
-		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS * 3L;
+		now += ServiceSupervisor.PAGE_QUIET_MS;
 		ServiceSupervisor.Step step = step(false);
-		assertFalse("no trip, so the screen is never taken away", step.startLiveData);
+		assertTrue("no new value for ten seconds: live data comes back", step.startLiveData);
 		assertFalse(step.pause);
 	}
 

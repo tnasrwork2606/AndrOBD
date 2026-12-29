@@ -32,6 +32,18 @@ public final class ServiceSupervisor
 
 	private static final Step IDLE = new Step(false, false);
 
+	/**
+	 * His K8 follow-up: a page which reads values goes back to live data as soon as
+	 * it has read all of them once, and never later than this after the last new
+	 * value, so a page which answers nothing does not hold the live data for a
+	 * minute.
+	 */
+	public static final long PAGE_QUIET_MS = 10_000L;
+
+	/** the page has read all its values once, and when its last new value came */
+	private volatile boolean pageValuesRead;
+	private volatile long pageValueAtMs;
+
 	private int service = LiveDataPolicy.SERVICE_NONE;
 	private long sinceMs = -1L;
 	/** a service whose reading is over: it never pauses the trip a second time */
@@ -96,6 +108,20 @@ public final class ServiceSupervisor
 	}
 
 	/**
+	 * The page which is open has read all its values once, or has just received a
+	 * new one. Freeze frame and vehicle information end on this instead of waiting
+	 * for the limit, so the live data comes back as soon as the page is done.
+	 *
+	 * @param valuesReadOnce true when every value of the page has arrived once
+	 * @param lastNewValueMs when the last new value arrived, 0 when none did
+	 */
+	public void notePageProgress(boolean valuesReadOnce, long lastNewValueMs)
+	{
+		pageValuesRead = valuesReadOnce;
+		pageValueAtMs = lastNewValueMs;
+	}
+
+	/**
 	 * @param currentService the service the protocol is running now
 	 * @param queueEmpty the protocol has no request left to send
 	 * @param answerComplete the answer to the last sent command has arrived
@@ -133,6 +159,10 @@ public final class ServiceSupervisor
 			// the service before it stays finished
 			service = currentService;
 			sinceMs = now;
+			// a page starts from nothing: the progress of the page before it is not
+			// this page's progress
+			pageValuesRead = false;
+			pageValueAtMs = 0L;
 			if (currentService != settledService)
 			{
 				settledService = -1;
@@ -148,7 +178,7 @@ public final class ServiceSupervisor
 		}
 
 		long running = Math.max(0L, now - sinceMs);
-		boolean finished = isFinished(currentService, queueEmpty, answerComplete, tripOpen, running);
+		boolean finished = isFinished(currentService, queueEmpty, answerComplete, tripOpen, running, now);
 		if (finished)
 		{
 			settledService = currentService;
@@ -169,7 +199,7 @@ public final class ServiceSupervisor
 	 * @return true when that service has stopped reading
 	 */
 	private boolean isFinished(int service, boolean queueEmpty, boolean answerComplete,
-	                           boolean tripOpen, long running)
+	                           boolean tripOpen, long running, long now)
 	{
 		if (LiveDataPolicy.isCodesService(service))
 		{
@@ -177,8 +207,23 @@ public final class ServiceSupervisor
 			// on its way, so both have to say the reading is over
 			return running >= serviceLimitMs || (queueEmpty && answerComplete);
 		}
-		// freeze frame, vehicle info and test control: only a running trip may take
-		// them away, and only after the limit
+		if (LiveDataPolicy.isPageService(service))
+		{
+			/* His K8 follow-up: a page which reads values gives the live data back as
+			   soon as it has read all its values once, and in any case ten seconds
+			   after the last new value - or ten seconds after the page opened when
+			   nothing came at all, so a page which answers nothing cannot hold the
+			   live data for the old minute. A slow car, or a car with two computers,
+			   keeps the page open because every new value moves the moment on. */
+			if (pageValuesRead)
+			{
+				return true;
+			}
+			long quietSince = pageValueAtMs > 0L ? pageValueAtMs : sinceMs;
+			return quietSince > 0L && now - quietSince >= PAGE_QUIET_MS;
+		}
+		// the test control page keeps its own rule: only a running trip may take it
+		// away, and only after the limit
 		return tripOpen && running >= serviceLimitMs;
 	}
 }

@@ -103,16 +103,20 @@ public class ServiceSupervisorTest
 	}
 
 	@Test
-	public void aUserScreenIsNeverTakenAwayWithoutATrip()
+	public void aUserScreenGivesLiveDataBackWhenItIsDone()
 	{
+		/* His K8 follow-up changed this: a page which reads values used to stay open
+		   for ever without a trip. It now gives the live data back ten seconds after
+		   its last new value, or as soon as it has read everything once. */
 		// freeze frame never fills the queue: an empty queue means nothing there
 		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_FREEZEFRAME, true, true, true, true, false);
 		assertTrue(step.pause);
 		assertFalse(step.startLiveData);
 
-		now += LIMIT * 10L;
+		now += ServiceSupervisor.PAGE_QUIET_MS;
 		step = step(LiveDataPolicy.SERVICE_FREEZEFRAME, true, true, true, true, false);
-		assertFalse("the screen stays", step.startLiveData);
+		assertTrue("ten seconds without a new value: the live data comes back",
+			step.startLiveData);
 		assertFalse("and the trip is not held paused for ever", step.pause);
 	}
 
@@ -229,5 +233,104 @@ public class ServiceSupervisorTest
 		now += 1000L;
 		ServiceSupervisor.Step step = step(LiveDataPolicy.SERVICE_READ_CODES, false, false, true, true, true);
 		assertTrue("a new reading pauses the trip again", step.pause);
+	}
+
+	/**
+	 * His K8 follow-up: a page which reads values gives the live data back as soon
+	 * as it has read all of them once, and never later than ten seconds after the
+	 * last new value. These are the cases he named.
+	 */
+	private ServiceSupervisor.Step page(int service)
+	{
+		return step(service, true, true, true, true, true);
+	}
+
+	@Test
+	public void aPageWhichReadAllItsValuesGivesLiveDataBackAtOnce()
+	{
+		// the page opens first, then it reads its values: progress belongs to it
+		page(LiveDataPolicy.SERVICE_FREEZEFRAME);
+		supervisor.notePageProgress(true, now);
+		ServiceSupervisor.Step step = page(LiveDataPolicy.SERVICE_FREEZEFRAME);
+		assertTrue("live data comes back", step.startLiveData);
+		assertFalse("and the trip is not paused", step.pause);
+	}
+
+	@Test
+	public void aPageWhichKeepsSendingNewValuesStaysOpen()
+	{
+		assertFalse(page(LiveDataPolicy.SERVICE_VEH_INFO).startLiveData);
+		now += 9000L;
+		supervisor.notePageProgress(false, now);
+		assertFalse("a new value moves the moment on", page(LiveDataPolicy.SERVICE_VEH_INFO)
+			.startLiveData);
+		now += 9000L;
+		supervisor.notePageProgress(false, now);
+		assertFalse("and again", page(LiveDataPolicy.SERVICE_VEH_INFO).startLiveData);
+		now += 9000L;
+		supervisor.notePageProgress(true, now);
+		assertTrue("until every value has arrived once", page(LiveDataPolicy.SERVICE_VEH_INFO)
+			.startLiveData);
+	}
+
+	@Test
+	public void aPageWhichAnswersNothingGivesUpAfterTenSeconds()
+	{
+		assertFalse(page(LiveDataPolicy.SERVICE_FREEZEFRAME).startLiveData);
+		now += ServiceSupervisor.PAGE_QUIET_MS - 1L;
+		assertFalse("still within the ten seconds", page(LiveDataPolicy.SERVICE_FREEZEFRAME)
+			.startLiveData);
+		now += 1L;
+		assertTrue("ten seconds after the page opened", page(LiveDataPolicy.SERVICE_FREEZEFRAME)
+			.startLiveData);
+	}
+
+	@Test
+	public void aPageWhichStopsSendingEndsTenSecondsAfterTheLastValue()
+	{
+		now += 2000L;
+		supervisor.notePageProgress(false, now);
+		page(LiveDataPolicy.SERVICE_FREEZEFRAME);
+		now += ServiceSupervisor.PAGE_QUIET_MS - 1L;
+		assertFalse(page(LiveDataPolicy.SERVICE_FREEZEFRAME).startLiveData);
+		now += 1L;
+		assertTrue("ten seconds after the last new value", page(LiveDataPolicy.SERVICE_FREEZEFRAME)
+			.startLiveData);
+	}
+
+	@Test
+	public void twoComputersKeepThePageOpen()
+	{
+		// the second computer answers eight seconds after the first one stopped
+		page(LiveDataPolicy.SERVICE_VEH_INFO);
+		now += 8000L;
+		supervisor.notePageProgress(false, now);
+		assertFalse(page(LiveDataPolicy.SERVICE_VEH_INFO).startLiveData);
+		now += 8000L;
+		supervisor.notePageProgress(false, now);
+		assertFalse("the second computer is still being read",
+			page(LiveDataPolicy.SERVICE_VEH_INFO).startLiveData);
+	}
+
+	@Test
+	public void leavingThePageEarlyGivesLiveDataBackAtOnce()
+	{
+		page(LiveDataPolicy.SERVICE_VEH_INFO);
+		ServiceSupervisor.Step back = step(LiveDataPolicy.SERVICE_NONE, true, true, true, true, true);
+		assertTrue("the page is gone, so live data starts", back.startLiveData);
+	}
+
+	@Test
+	public void theTestControlPageKeepsItsOwnRule()
+	{
+		// it is not a page which reads its values once: it keeps asking while it is
+		// open, and only a running trip may take it away after the limit
+		supervisor.notePageProgress(true, now);
+		assertFalse(page(LiveDataPolicy.SERVICE_CTRL_MODE).startLiveData);
+		now += LIMIT - 1L;
+		assertFalse(page(LiveDataPolicy.SERVICE_CTRL_MODE).startLiveData);
+		now += 1L;
+		assertTrue("after the limit of another service",
+			page(LiveDataPolicy.SERVICE_CTRL_MODE).startLiveData);
 	}
 }

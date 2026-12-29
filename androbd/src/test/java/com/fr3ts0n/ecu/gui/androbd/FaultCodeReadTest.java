@@ -188,8 +188,11 @@ public class FaultCodeReadTest
 	}
 
 	@Test
-	public void freezeFrameNeverFillsTheQueueAndIsNeverTakenAwayWithoutATrip()
+	public void freezeFrameNeverFillsTheQueueAndEndsAfterTenSecondsOfQuiet()
 	{
+		/* His K8 follow-up: the queue part is unchanged - this service queues
+		   nothing. The screen no longer stays for ever without a trip: it gives the
+		   live data back ten seconds after its last new value. */
 		prot.setService(ObdProt.OBD_SVC_FREEZEFRAME, true);
 		assertFalse("this service queues nothing", ObdProt.isBusy());
 
@@ -197,9 +200,9 @@ public class FaultCodeReadTest
 		assertTrue("the trip waits while the screen is open", step.pause);
 		assertFalse(step.startLiveData);
 
-		now += LiveDataPolicy.OTHER_SERVICE_LIMIT_MS * 5L;
+		now += ServiceSupervisor.PAGE_QUIET_MS;
 		step = step(false);
-		assertFalse("the screen stays without a trip", step.startLiveData);
+		assertTrue("ten seconds without a new value", step.startLiveData);
 	}
 
 	/**
