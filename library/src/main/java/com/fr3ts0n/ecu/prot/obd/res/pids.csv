@@ -1,6 +1,6 @@
 svc	pid	ofs	len	bit_offset	bit_length	bit_mask	formula	format	min	max	update_cycle_ms	mnemonic (openxc mapping?, translations?)	label	description	formula_remark	options	remark2
-0x01,0x02	0x01	0	1	0	7	0x7F	ONETOONE	%.0f			15000	number_fault_codes	Number of Fault Codes	fuel_system1_status_formula -fuel_system2_status_formula			
-0x01,0x02	0x01	0	1	7	1	0x1	GEN_SWITCH	%.0f			15000	status_mil	MIL status	Status of Malfunction Indicator Light (MIL)			
+0x01,0x02	0x01	0	1	0	7	0x7F	ONETOONE	%.0f			15000	number_fault_codes	Stored codes: n	fuel_system1_status_formula -fuel_system2_status_formula			
+0x01,0x02	0x01	0	1	7	1	0x1	GEN_SWITCH	%.0f			15000	status_mil	Lamp: on/off	Status of Malfunction Indicator Light (MIL)			
 0x01,0x02	0x01	1	1	0	5	0x11	TEST_STATUS_4	%.0f			15000	status_misfires	Misfire status	fuel_system1_status_formula -fuel_system2_status_formula			
 0x01,0x02	0x01	1	1	1	5	0x11	TEST_STATUS_4	%.0f			15000	status_fuel_system	Fuel system test status	fuel_system1_status_formula -fuel_system2_status_formula			
 0x01,0x02	0x01	1	1	2	5	0x11	TEST_STATUS_4	%.0f			15000	status_component_test	Component test status	fuel_system1_status_formula -fuel_system2_status_formula			
