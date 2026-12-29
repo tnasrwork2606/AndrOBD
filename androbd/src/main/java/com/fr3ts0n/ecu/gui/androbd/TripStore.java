@@ -12,6 +12,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteStatement;
 import android.util.Log;
 
+import com.fr3ts0n.ecu.prot.obd.ObdProt;
 import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 
 import java.util.ArrayList;
@@ -93,6 +94,28 @@ public class TripStore implements CarAnswerStore
 	private long startedMs;
 	/** the trip totals, kept in plain Java so they can be tested */
 	private final TripTotals totals = new TripTotals();
+
+	/** his point 9: what is written down, not what is shown or counted */
+	private final SaveThrottle saveThrottle = new SaveThrottle();
+
+	/** a test sets this to say which kind of connection it is; the app leaves it null */
+	private Boolean canCarOverride;
+
+	/**
+	 * @param can true when the adapter reported a CAN protocol, so the saving rule
+	 *            of a CAN car applies; a K-line car saves every reading as b13 did
+	 */
+	public synchronized void setCanCar(boolean can)
+	{
+		canCarOverride = Boolean.valueOf(can);
+	}
+
+	/** @return true when this connection is a CAN one */
+	private boolean isCanCar()
+	{
+		Boolean set = canCarOverride;
+		return set != null ? set.booleanValue() : ObdProt.isCanProtocol();
+	}
 	private long nTotal;
 	private long nFast;
 	private long nMed;
@@ -251,8 +274,14 @@ public class TripStore implements CarAnswerStore
 		reading.pid = pid;
 		reading.ofs = ofs;
 		reading.value = value;
-		buffer.add(reading);
-		nTotal++;
+		/* His point 9: the rule decides what is written down. The totals below are
+		   fed every answer whatever the rule says, so the gauges and the trip totals
+		   do not change; a K-line car keeps every reading, as b13 did. */
+		if (saveThrottle.shouldSave(isCanCar(), pid, timestampMs))
+		{
+			buffer.add(reading);
+			nTotal++;
+		}
 
 		switch (PollPlanner.groupOf(pid))
 		{
@@ -522,6 +551,8 @@ public class TripStore implements CarAnswerStore
 	 */
 	public synchronized long addMark(TripMark mark)
 	{
+		// his point 9: sixty seconds either side of a mark are kept in full
+		saveThrottle.openWindow(mark.tsMs);
 		ContentValues values = new ContentValues();
 		values.put("ts_ms", Long.valueOf(mark.tsMs));
 		values.put("kind", mark.kind);
