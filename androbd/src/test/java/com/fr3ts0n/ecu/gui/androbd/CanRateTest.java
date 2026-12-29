@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 import com.fr3ts0n.prot.TelegramWriter;
 
 import org.junit.After;
@@ -44,6 +45,12 @@ public class CanRateTest
 	private ElmProt prot;
 	private Clock clock;
 	private Car car;
+	/** true when the planner runs as the trip recorder runs it */
+	private boolean plannerOn;
+	/** how long the adapter takes for an answer in this run */
+	private long readyMs = READY_MS;
+	/** and how much longer when the request does not say how many */
+	private long waitMs = WAIT_MS;
 	private final List<Integer> pids = new ArrayList<Integer>();
 
 	@Before
@@ -66,6 +73,8 @@ public class CanRateTest
 		ObdProt.setPidDataListener(null);
 		ObdProt.setClock(null);
 		ObdProt.resetAnswerState();
+		PollPlanner.setEnabled(false);
+		PollPlanner.reset();
 	}
 
 	/** the bench keeps its own time, so ten seconds of the car take milliseconds */
@@ -111,6 +120,11 @@ public class CanRateTest
 		final List<String> sent = new ArrayList<String>();
 		/** when each of them went out */
 		final List<Long> sentAt = new ArrayList<Long>();
+
+		/** how long the answer takes when the request says how many to expect */
+		long readyMs = READY_MS;
+		/** and how much longer when it does not */
+		long waitMs = WAIT_MS;
 
 		/** 29 bit CAN headers instead of 11 bit */
 		boolean bit29;
@@ -186,11 +200,11 @@ public class CanRateTest
 			}
 			else if (counted(command))
 			{
-				delay = READY_MS;
+				delay = readyMs;
 			}
 			else
 			{
-				delay = READY_MS + WAIT_MS;
+				delay = readyMs + waitMs;
 			}
 			pending.add(new Pending(command, replyTo(command), now + delay));
 			return buffer.length;
@@ -303,6 +317,8 @@ public class CanRateTest
 		car = new Car(prot, clock);
 		car.bit29 = bit29;
 		car.computers = computers;
+		car.readyMs = readyMs;
+		car.waitMs = waitMs;
 		car.knowsCount = knowsCount;
 		car.kwp = kwp;
 		car.headers = !kwp;
@@ -313,6 +329,15 @@ public class CanRateTest
 		{
 			prot.sendCommand(ElmProt.CMD.GETPROT, 0);
 			run(500L);
+		}
+		if (plannerOn)
+		{
+			// the trip recorder does this when a trip starts: the planner on, the
+			// throttle pair on for the Yaris, and the normal group periods
+			PollPlanner.setEnabled(true);
+			PollPlanner.setPairEnabled(true);
+			PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
+			PollPlanner.reset();
 		}
 		prot.setService(ObdProt.OBD_SVC_DATA);
 		run(2000L);
@@ -363,6 +388,86 @@ public class CanRateTest
 			}
 		}
 		return found;
+	}
+
+	/**
+	 * @param pid a PID
+	 * @return true when it is one of the fast readings on the Yaris, where the
+	 *         throttle pair is on: rpm, speed, air flow and both throttle sensors
+	 */
+	private static boolean isFastPid(int pid)
+	{
+		return pid == 0x0C || pid == 0x0D || pid == 0x10 || pid == 0x11 || pid == 0x47;
+	}
+
+	/**
+	 * @param label  what this window is
+	 * @param from   first reading index of the window
+	 * @param to     last reading index of the window
+	 * @param windowMs how long the window is
+	 */
+	private void report(String label, int from, int to, long windowMs)
+	{
+		java.util.Map<Integer, Integer> tally = new java.util.TreeMap<Integer, Integer>();
+		int rpm = 0;
+		int fast = 0;
+		for (int i = from; i < to; i++)
+		{
+			int pid = pids.get(i).intValue();
+			Integer seen = tally.get(Integer.valueOf(pid));
+			tally.put(Integer.valueOf(pid), Integer.valueOf(seen == null ? 1 : seen.intValue() + 1));
+			if (pid == 0x0C)
+			{
+				rpm++;
+			}
+			if (isFastPid(pid))
+			{
+				fast++;
+			}
+		}
+		double seconds = windowMs / 1000.0;
+		StringBuilder perPid = new StringBuilder();
+		for (java.util.Map.Entry<Integer, Integer> one : tally.entrySet())
+		{
+			perPid.append(String.format(Locale.US, "%02X:%d ",
+				one.getKey(), one.getValue()));
+		}
+		System.out.println(String.format(Locale.US,
+			"K3RATE %s: %d readings in %.0f s (%.1f/s), rpm %d (%.1f/s), fast %d (%.0f%%); per PID %s",
+			label, Integer.valueOf(to - from), Double.valueOf(seconds),
+			Double.valueOf((to - from) / seconds), Integer.valueOf(rpm),
+			Double.valueOf(rpm / seconds), Integer.valueOf(fast),
+			Double.valueOf(100.0 * fast / Math.max(1, to - from)), perPid.toString().trim()));
+	}
+
+	/** the two windows he asked for, on the connection which is open now */
+	private void twoWindows(String what)
+	{
+		int firstFrom = pids.size();
+		run(10000L);
+		report(what + ", first 10 s", firstFrom, pids.size(), 10000L);
+		// from 30 s after live data started, for 30 s
+		run(20000L);
+		int laterFrom = pids.size();
+		run(30000L);
+		report(what + ", 30 to 60 s", laterFrom, pids.size(), 30000L);
+	}
+
+	@Test
+	public void rpmShareWithThePlannerOn()
+	{
+		// one computer, the count in use: an answer every 25 ms
+		plannerOn = true;
+		readyMs = 25L;
+		waitMs = 235L;
+		connect(true, false, 1, true, false);
+		twoWindows("one computer, 25 ms");
+		// two computers: the count is not used, an answer every 250 ms
+		plannerOn = true;
+		readyMs = 250L;
+		waitMs = 0L;
+		connect(false, false, 2, true, false);
+		twoWindows("two computers, 250 ms");
 	}
 
 	@Test
