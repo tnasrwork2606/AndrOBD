@@ -106,4 +106,37 @@ public class VidComputersTest
 		assertFalse("no computer: the page of today",
 			VidComputers.several(ComputerRows.rows()));
 	}
+
+	/**
+	 * His K5 review, item 7: the page is built when it opens, before any answer has
+	 * arrived, so it said "No answer" everywhere. Before a computer has been asked it
+	 * says that it is reading; "No answer" comes only after the asking.
+	 */
+	@Test
+	public void aComputerWhichHasNotBeenAskedYetIsReading()
+	{
+		answered("7E8", "4902014C4743");
+		List<ComputerRows.Row> rows = ComputerRows.rows();
+		List<String> before = shown(VidComputers.build(rows, false));
+
+		assertTrue("the computer which answered shows its value: " + before,
+			before.contains("VIN=LGC"));
+		assertTrue("and the one which has not been asked is reading: " + before,
+			before.contains("Calibration ID=" + VidComputers.READING));
+		assertTrue("nothing says No answer before the asking: " + before,
+			!before.contains("VIN=" + VidComputers.NO_ANSWER));
+	}
+
+	@Test
+	public void aComputerWhichStayedSilentSaysNoAnswerOnceItWasAsked()
+	{
+		answered("7E8", "4902014C4743");
+		List<ComputerRows.Row> rows = ComputerRows.rows();
+		List<String> after = shown(VidComputers.build(rows, true));
+
+		assertTrue("the asked computer which said nothing: " + after,
+			after.contains("Calibration ID=" + VidComputers.NO_ANSWER));
+		assertTrue("and the value of the other one is still there: " + after,
+			after.contains("VIN=LGC"));
+	}
 }

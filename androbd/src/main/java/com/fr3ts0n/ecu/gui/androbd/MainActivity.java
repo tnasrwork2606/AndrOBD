@@ -2033,6 +2033,7 @@ public class MainActivity extends PluginManager
         {
             showStallMessage();
             recheckEcuForTheCar();
+            refreshComputerPage();
             mHandler.postDelayed(this, MESSAGE_CHECK_MS);
         }
     };
@@ -2041,6 +2042,38 @@ public class MainActivity extends PluginManager
     {
         mHandler.removeCallbacks(messageCheck);
         mHandler.post(messageCheck);
+    }
+
+    /**
+     * His K5 review, item 7: the vehicle info page used to be built once, when it
+     * opened, so it showed what had arrived at that moment and never changed. It is
+     * built again as the answers come in, and "No answer" only appears once the
+     * computer has been asked and stayed silent.
+     */
+    private void refreshComputerPage()
+    {
+        if (currDataAdapter != mVidComputersAdapter || CommService.elm == null)
+        {
+            return;
+        }
+        try
+        {
+            java.util.List<ComputerRows.Row> rows =
+                ComputerRows.rows(CommService.elm.getEcuAddresses());
+            if (!VidComputers.several(rows))
+            {
+                return;
+            }
+            mVidComputersList.clear();
+            mVidComputersList.putAll(VidComputers.build(rows,
+                CommService.elm.hasPageValuesRead()));
+        }
+        catch (RuntimeException e)
+        {
+            // a page which cannot be rebuilt keeps what it shows; it never crashes
+            android.util.Log.w("YarisMonitor",
+                "vehicle info page of the computers could not be refreshed", e);
+        }
     }
 
     private void showStallMessage()
@@ -2815,7 +2848,8 @@ public class MainActivity extends PluginManager
                     if (VidComputers.several(rows))
                     {
                         mVidComputersList.clear();
-                        mVidComputersList.putAll(VidComputers.build(rows));
+                        mVidComputersList.putAll(VidComputers.build(rows,
+                            CommService.elm.hasPageValuesRead()));
                         currDataAdapter = mVidComputersAdapter;
                     }
                 }

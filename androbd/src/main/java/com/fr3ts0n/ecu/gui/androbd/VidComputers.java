@@ -21,6 +21,13 @@ final class VidComputers
 	/** what the page says under a computer which reported nothing */
 	static final String NO_ANSWER = "No answer";
 
+	/**
+	 * His K5 review, item 7: the page is built when it opens, before any answer has
+	 * arrived, so it used to say "No answer" everywhere. Before a computer has been
+	 * asked it says that it is reading.
+	 */
+	static final String READING = "Reading...";
+
 	private VidComputers()
 	{
 	}
@@ -31,16 +38,28 @@ final class VidComputers
 	 */
 	static PvList build(List<ComputerRows.Row> rows)
 	{
+		return build(rows, true);
+	}
+
+	/**
+	 * @param rows the computers, engine first
+	 * @param everyComputerAsked true once the page has asked every computer once;
+	 *                           before that an empty value means "Reading...", after
+	 *                           it an empty value means "No answer"
+	 * @return the list the vehicle info page shows
+	 */
+	static PvList build(List<ComputerRows.Row> rows, boolean everyComputerAsked)
+	{
 		PvList list = new PvList();
 		int index = 0;
 		for (ComputerRows.Row row : rows)
 		{
 			list.put(Integer.valueOf(index), heading(index, row.name));
 			index++;
-			list.put(Integer.valueOf(index), line(index, "VIN", text(row.vin)));
+			list.put(Integer.valueOf(index), line(index, "VIN", text(row.vin, everyComputerAsked)));
 			index++;
 			list.put(Integer.valueOf(index),
-				line(index, "Calibration ID", text(row.calibration)));
+				line(index, "Calibration ID", text(row.calibration, everyComputerAsked)));
 			index++;
 			if (row.lamp != null)
 			{
@@ -63,9 +82,13 @@ final class VidComputers
 		return rows != null && rows.size() > 1;
 	}
 
-	private static String text(String value)
+	private static String text(String value, boolean asked)
 	{
-		return (value == null || value.isEmpty()) ? NO_ANSWER : value;
+		if (value != null && !value.isEmpty())
+		{
+			return value;
+		}
+		return asked ? NO_ANSWER : READING;
 	}
 
 	private static EcuDataPv heading(int index, String name)
