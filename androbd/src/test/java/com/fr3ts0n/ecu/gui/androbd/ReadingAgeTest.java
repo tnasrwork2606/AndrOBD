@@ -75,17 +75,17 @@ public class ReadingAgeTest
 		link.answerWithHeaders(true);
 		// the BMW announces the medium PIDs as well: 49, 4A and 4C sit in the 0140
 		// block, which the bench does not answer unless a test asks for it
+		link.answerFor("0120", "412080000001");
 		link.answerFor("0140", "414000D00000");
 		link.advance(20000L);
 		prot.sendCommand(ElmProt.CMD.GETPROT, 0);
 		link.advance(5000L);
 		prot.setService(ObdProt.OBD_SVC_DATA);
 		link.answerEvery(ANSWER_MS);
-		// two minutes of live data, which is long enough for every group to turn
-		for (int i = 0; i < 120; i++)
-		{
-			link.advance(1000L);
-		}
+		// the clock steps in five milliseconds, so the bench does not limit the pace
+		link.setStepMs(5L);
+		// one minute of live data, which is long enough for every group to turn
+		link.advance(60000L);
 	}
 
 	@Test

@@ -28,6 +28,22 @@ final class BenchLink implements TelegramWriter
 	/** four answers per second, his link */
 	static final long STEP_MS = 250L;
 
+	/** how far the clock moves in one step; a test which measures ages lowers it */
+	private long stepMs = STEP_MS;
+
+	/**
+	 * His question 4a: with the clock stepping a quarter second at a time, the bench
+	 * itself decides that no more than four requests a second can go out, so an age
+	 * measured that way says nothing about the app. A test which measures ages steps
+	 * finer, and the adapter's own answer rate is then the only limit.
+	 *
+	 * @param ms how far the clock moves in one step
+	 */
+	void setStepMs(long ms)
+	{
+		stepMs = ms > 0L ? ms : STEP_MS;
+	}
+
 	private final ElmProt prot;
 	private final ObdProt.Clock clock;
 	private final Deque<Sent> waiting = new ArrayDeque<Sent>();
@@ -513,7 +529,7 @@ final class BenchLink implements TelegramWriter
 		long left = ms;
 		while (left > 0L)
 		{
-			long step = Math.min(STEP_MS, left);
+			long step = Math.min(stepMs, left);
 			((MutableClock) clock).nowMs += step;
 			left -= step;
 			prot.tick(clock.now());
@@ -667,7 +683,7 @@ final class BenchLink implements TelegramWriter
 			}
 			return;
 		}
-		sent.promptAtMs = now + Math.max(STEP_MS, promptDelayMs);
+		sent.promptAtMs = now + Math.max(stepMs, promptDelayMs);
 		promptDelayMs = 0L;
 	}
 
