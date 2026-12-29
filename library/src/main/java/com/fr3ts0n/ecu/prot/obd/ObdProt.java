@@ -78,6 +78,197 @@ public class ObdProt extends ProtoHeader
     {
         return canProtocol;
     }
+
+    /** the computer which sent the answer being parsed, null on a K-line answer */
+    private static volatile String answerAddress;
+
+    /** @param address the computer which sent the answer now being parsed */
+    public static void setAnswerAddress(String address)
+    {
+        answerAddress = address;
+    }
+
+    /** @return the computer which sent the answer now being parsed, null on K-line */
+    public static String getAnswerAddress()
+    {
+        return answerAddress;
+    }
+
+    /**
+     * His K5: with two computers on the bus both answer the vehicle info requests,
+     * and one answer must not overwrite the other. The payload of every answer is
+     * kept per computer, the engine's first.
+     */
+    private static final java.util.Map<String, java.util.Map<Integer, String>> vehicleInfo =
+        new java.util.LinkedHashMap<>();
+
+    /** the lamp and the number of codes one computer reported */
+    public static final class LampReport
+    {
+        /** the computer which reported it */
+        public final String address;
+        /** true when its lamp is on */
+        public final boolean lampOn;
+        /** the number of codes it reported */
+        public final int codeCount;
+
+        LampReport(String address, boolean lampOn, int codeCount)
+        {
+            this.address = address;
+            this.lampOn = lampOn;
+            this.codeCount = codeCount;
+        }
+
+        /** @return true when this is the engine computer */
+        public boolean isEngine()
+        {
+            return isEngineAddress(address);
+        }
+    }
+
+    /** the last lamp report of each computer, engine first */
+    private static final java.util.Map<String, LampReport> lampReports =
+        new java.util.LinkedHashMap<>();
+
+    /**
+     * The engine computer is the one the live data comes from: 7E8 on 11 bit,
+     * 18DAF110 on 29 bit. When neither is there, the first computer which
+     * answered is taken as the engine, so there is always a list to show.
+     *
+     * @param address the address of a computer
+     * @return true when this address is the engine computer
+     */
+    public static boolean isEngineAddress(String address)
+    {
+        if (address == null)
+        {
+            // a K-line answer is the engine's: there is only one computer on it
+            return true;
+        }
+        String text = address.toUpperCase(java.util.Locale.US);
+        if ("7E8".equals(text) || "18DAF110".equals(text))
+        {
+            return true;
+        }
+        java.util.Set<String> known = vehicleInfo.keySet();
+        if (known.isEmpty())
+        {
+            known = lampReports.keySet();
+        }
+        if (known.isEmpty())
+        {
+            return false;
+        }
+        // no engine address seen: the first one which answered carries the engine
+        for (String one : known)
+        {
+            if (one != null && !one.isEmpty())
+            {
+                return one.equalsIgnoreCase(text);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param address the computer, "" for a K-line answer
+     * @param pid the vehicle info PID
+     * @return the last payload this computer sent for that PID, or null
+     */
+    public static String getVehicleInfo(String address, int pid)
+    {
+        java.util.Map<Integer, String> ofComputer = vehicleInfo.get(key(address));
+        return ofComputer == null ? null : ofComputer.get(Integer.valueOf(pid));
+    }
+
+    /**
+     * @return the computers which answered a vehicle info request, engine first
+     */
+    public static java.util.List<String> getVehicleInfoAddresses()
+    {
+        java.util.List<String> out = new java.util.ArrayList<>(vehicleInfo.keySet());
+        java.util.Collections.sort(out, new java.util.Comparator<String>()
+        {
+            @Override
+            public int compare(String one, String other)
+            {
+                boolean first = isEngineAddress(one);
+                boolean second = isEngineAddress(other);
+                if (first != second)
+                {
+                    return first ? -1 : 1;
+                }
+                return String.valueOf(one).compareTo(String.valueOf(other));
+            }
+        });
+        return out;
+    }
+
+    /**
+     * @return the lamp report of every computer which sent one, engine first
+     */
+    public static java.util.List<LampReport> getLampReports()
+    {
+        java.util.List<LampReport> out = new java.util.ArrayList<>(lampReports.values());
+        java.util.Collections.sort(out, new java.util.Comparator<LampReport>()
+        {
+            @Override
+            public int compare(LampReport one, LampReport other)
+            {
+                if (one.isEngine() != other.isEngine())
+                {
+                    return one.isEngine() ? -1 : 1;
+                }
+                return String.valueOf(one.address).compareTo(String.valueOf(other.address));
+            }
+        });
+        return out;
+    }
+
+    /**
+     * @return the lamp report of the engine computer, or null when it sent none
+     */
+    public static LampReport getEngineLamp()
+    {
+        for (LampReport one : getLampReports())
+        {
+            if (one.isEngine())
+            {
+                return one;
+            }
+        }
+        return null;
+    }
+
+    private static String key(String address)
+    {
+        return address == null ? "" : address.toUpperCase(java.util.Locale.US);
+    }
+
+    private static void noteVehicleInfo(int pid, String payload)
+    {
+        String computer = key(answerAddress);
+        java.util.Map<Integer, String> ofComputer = vehicleInfo.get(computer);
+        if (ofComputer == null)
+        {
+            ofComputer = new java.util.LinkedHashMap<>();
+            vehicleInfo.put(computer, ofComputer);
+        }
+        ofComputer.put(Integer.valueOf(pid), payload);
+    }
+
+    private static void noteLamp(String address, boolean lampOn, int codeCount)
+    {
+        lampReports.put(key(address), new LampReport(address, lampOn, codeCount));
+    }
+
+    /** forget what the computers said, for a new connection */
+    public static void resetAnswerAddresses()
+    {
+        answerAddress = null;
+        vehicleInfo.clear();
+        lampReports.clear();
+    }
     public static final int OBD_SVC_PERMACODES = 0x0A;
 
     /** negative response ID */
@@ -497,7 +688,9 @@ public class ObdProt extends ProtoHeader
                                    PvList pvList)
     {
         // the answer is also kept per computer: it is the car's fingerprint
-        SupportedPids.note(start, SupportedPids.getLastAddress(), bitmask);
+        String computer = answerAddress != null ? answerAddress
+                                                : SupportedPids.getLastAddress();
+        SupportedPids.note(start, computer, bitmask);
         boolean complete;
         synchronized (PID_LOCK)
         {
@@ -862,6 +1055,10 @@ public class ObdProt extends ProtoHeader
                                 {
                                     int firstByte = lampBytes[0] & 0xFF;
                                     noteLamp((firstByte & 0x80) != 0, firstByte & 0x7F);
+                                    // and kept per computer, so the engine's list is
+                                    // never overwritten by another one's
+                                    noteLamp(answerAddress, (firstByte & 0x80) != 0,
+                                             firstByte & 0x7F);
                                 }
                                 msgPayload = ((Integer) getParamValue(ID_NUM_CODES,
                                                                       NUMCODE_PARAMETERS,
@@ -936,6 +1133,9 @@ public class ObdProt extends ProtoHeader
                                     // on K-line the payload is left exactly as it arrives
                                     infoPayload = CanFrames.withoutCountHex(infoPayload, msgService);
                                 }
+                                // kept per computer: the engine's answer must not be
+                                // overwritten by the transmission computer's
+                                noteVehicleInfo(msgPid, infoPayload);
                                 long updatePeriod =
                                     dataItems.updateDataItems(msgService,
                                                                 msgPid,
