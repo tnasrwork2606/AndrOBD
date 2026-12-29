@@ -207,10 +207,37 @@ final class BenchLink implements TelegramWriter
 	/** a second computer on the bus answers the detection as well */
 	private boolean twoComputers;
 
+	/** the address of the engine computer on this bus, as the adapter writes it */
+	private String ownAddress = "7E8";
+
+	/** the address of the second computer on this bus */
+	private String otherAddress = "7E9";
+
 	/** a second computer on the bus answers the detection as well */
 	void answerDetectionFromTwoComputers()
 	{
 		twoComputers = true;
+	}
+
+	/**
+	 * His point 3: his Honda is ISO15765-4 on 29 bit, with the engine at 18DAF110
+	 * and a second computer at 18DAF11D, so the bench has to be able to play that bus
+	 * as well as the 11 bit one.
+	 *
+	 * @param engine the engine computer's address, eight hex digits on 29 bit
+	 * @param other the second computer's address
+	 */
+	void answerDetectionFromTwoComputers(String engine, String other)
+	{
+		twoComputers = true;
+		ownAddress = engine;
+		otherAddress = other;
+	}
+
+	/** @return the address the engine computer of this bus answers from */
+	String ownAddress()
+	{
+		return ownAddress;
 	}
 
 	/**
@@ -564,7 +591,8 @@ final class BenchLink implements TelegramWriter
 		}
 		String reply = replyTo(sent.command);
 		prot.handleTelegram(reply.toCharArray());
-		boolean otherHeard = filterAddress == 0 || filterAddress == 0x7E9;
+		boolean otherHeard = filterAddress == 0
+			|| filterAddress == Integer.parseInt(otherAddress, 16);
 		if (twoComputers && otherHeard && headersOn
 			&& ("0100".equals(upper) || "0120".equals(upper)))
 		{
@@ -572,8 +600,9 @@ final class BenchLink implements TelegramWriter
 			// address and its own bit field
 			// the other computer answers with its own address and its own bit field,
 			// the way an adapter with the headers on writes it
-			prot.handleTelegram(("0120".equals(upper)
-				? "7E9 06 41 20 80 00 00 00" : "7E9 06 41 00 08 00 00 00").toCharArray());
+			prot.handleTelegram((("0120".equals(upper)
+				? otherAddress + " 06 41 20 80 00 00 00"
+				: otherAddress + " 06 41 00 08 00 00 00")).toCharArray());
 		}
 		if (reply.startsWith("41") && sent.reading)
 		{
@@ -609,7 +638,8 @@ final class BenchLink implements TelegramWriter
 		}
 		int bytes = payload.length() / 2;
 		// a real adapter writes the address as a word of its own, then the frame length
-		return "7E8 " + String.format(Locale.US, "%02X", Integer.valueOf(bytes)) + payload;
+		return ownAddress + " " + String.format(Locale.US, "%02X", Integer.valueOf(bytes))
+			+ payload;
 	}
 
 	/** @return what this adapter answers to a command */

@@ -100,9 +100,28 @@ public class PageSequenceTest
 	 */
 	private void runThePages(boolean twoComputers, boolean refuseFilter)
 	{
+		runThePages(twoComputers, refuseFilter, 0x7E8, 0x7E9);
+	}
+
+	/**
+	 * @param engine the engine computer's address on this bus
+	 * @param other the second computer's address on this bus
+	 */
+	private void runThePages(boolean twoComputers, boolean refuseFilter, int engine, int other)
+	{
 		if (twoComputers)
 		{
-			link.answerDetectionFromTwoComputers();
+			if (engine > 0x7FF)
+			{
+				// his point 3: his Honda is 29 bit, engine at 18DAF110
+				link.answerDetectionFromTwoComputers(
+					String.format("%08X", Integer.valueOf(engine)),
+					String.format("%08X", Integer.valueOf(other)));
+			}
+			else
+			{
+				link.answerDetectionFromTwoComputers();
+			}
 			if (refuseFilter)
 			{
 				// a filterless adapter cannot tell the computers apart: the answers
@@ -114,12 +133,12 @@ public class PageSequenceTest
 			}
 			else
 			{
-				link.answerForComputer(0x7E8, "03", "43010133");
-				link.answerForComputer(0x7E9, "03", "43010171");
-				link.answerForComputer(0x7E8, "0900", "490014000000");
-				link.answerForComputer(0x7E9, "0900", "490004000000");
-				link.answerForComputer(0x7E8, "0904", "4904014C4743");
-				link.answerForComputer(0x7E9, "0906", "49060141424344");
+				link.answerForComputer(engine, "03", "43010133");
+				link.answerForComputer(other, "03", "43010171");
+				link.answerForComputer(engine, "0900", "490014000000");
+				link.answerForComputer(other, "0900", "490004000000");
+				link.answerForComputer(engine, "0904", "4904014C4743");
+				link.answerForComputer(other, "0906", "49060141424344");
 			}
 		}
 		else
@@ -201,6 +220,23 @@ public class PageSequenceTest
 		runThePages(true, false);
 		assertTrue("two computers: the filter is set: " + link.sent(), count("ATCRA") > 0);
 		assertEquals("and it ends on the engine: " + link.sent(), 0x7E8, link.filterAddress());
+	}
+
+	@Test
+	public void theHondaOn29BitWithAnAdapterWhichAcceptsTheFilter()
+	{
+		runThePages(true, false, 0x18DAF110, 0x18DAF11D);
+		assertTrue("the filter goes to the engine of the 29 bit bus: " + filtersOf(),
+			filtersOf().contains("ATCRA18DAF110"));
+		assertEquals("and it ends there: " + filtersOf(), 0x18DAF110, link.filterAddress());
+	}
+
+	@Test
+	public void theHondaOn29BitWithAnAdapterWhichRefusesTheFilter()
+	{
+		runThePages(true, true, 0x18DAF110, 0x18DAF11D);
+		assertEquals("a refused filter leaves the adapter unfiltered: " + filtersOf(),
+			0, link.filterAddress());
 	}
 
 	@Test
