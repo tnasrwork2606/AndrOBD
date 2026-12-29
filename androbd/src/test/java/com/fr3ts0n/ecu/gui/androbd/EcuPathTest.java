@@ -170,4 +170,53 @@ public class EcuPathTest
 		assertTrue("and the filter follows it: " + link.sent(), count("ATCRA7E9") == 1);
 		assertTrue("the BMW is not affected", selection != null);
 	}
+
+	/**
+	 * His K5 review, item 3: the engine the app picks by itself is not his choice,
+	 * so the sweep still asks every computer. Only an address he chose is remembered
+	 * as his.
+	 */
+	@Test
+	public void theEngineTheAppPicksIsNotHisChoice()
+	{
+		ObdProt.setCanProtocol(true);
+		EcuPath.select(prot, addresses(0x7E8, 0x7E9), HONDA, selection);
+
+		// the choice is read before the line is driven: a connection reset clears it
+		assertEquals("the engine is not remembered as his choice", 0,
+			prot.getOwnChoiceAddress());
+		link.advance(20000L);
+		assertEquals("the engine is filtered in all the same: " + link.sent(), 1,
+			count("ATCRA7E8"));
+	}
+
+	@Test
+	public void anAddressHeChoseIsRememberedAsHis()
+	{
+		ObdProt.setCanProtocol(true);
+		EcuChoiceMemo memo = new EcuChoiceMemo(new EcuChoiceMemo.Meta()
+		{
+			private final java.util.Map<String, String> values =
+				new java.util.HashMap<String, String>();
+
+			@Override
+			public String get(String key)
+			{
+				return values.get(key);
+			}
+
+			@Override
+			public void set(String key, String value)
+			{
+				values.put(key, value);
+			}
+		});
+		memo.remember(HONDA, 0x7E9);
+		EcuPath.select(prot, addresses(0x7E8, 0x7E9), HONDA, new EcuSelection(memo));
+
+		assertEquals("his own choice is remembered as his", 0x7E9,
+			prot.getOwnChoiceAddress());
+		link.advance(20000L);
+		assertEquals("and filtered in: " + link.sent(), 1, count("ATCRA7E9"));
+	}
 }

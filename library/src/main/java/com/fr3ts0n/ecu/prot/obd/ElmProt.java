@@ -767,15 +767,46 @@ public class ElmProt
 		return groupComputer;
 	}
 
+	/**
+	 * His own choice of computer. It is remembered as his, so the sweep asks only that
+	 * one and the engine filter stands aside.
+	 *
+	 * @param ecuAddress the address he chose, 0 to clear the filter
+	 */
 	public void setEcuAddress(int ecuAddress)
 	{
-		log.info(String.format("Set ECU address: 0x%x", ecuAddress));
 		selectedEcuAddress = ecuAddress;
+		applyFilter(ecuAddress);
+	}
+
+	/**
+	 * His K5 review, item 3: the engine the app picks by itself is not his choice.
+	 * The filter is applied the same way, but the address is not remembered as his,
+	 * so the sweep still asks every computer and the engine filter keeps its own way.
+	 *
+	 * @param ecuAddress the address the app picked
+	 */
+	public void setEcuAddressAutomatic(int ecuAddress)
+	{
+		applyFilter(ecuAddress);
+	}
+
+	/** @return the address he chose himself, 0 when the app chose it */
+	public int getOwnChoiceAddress()
+	{
+		return selectedEcuAddress;
+	}
+
+	/**
+	 * @param ecuAddress the address to filter to, 0 to clear the filter
+	 */
+	private void applyFilter(int ecuAddress)
+	{
+		log.info(String.format("Set ECU address: 0x%x", ecuAddress));
 		// ensure headers are off
 		pushCommand(CMD.SETHEADER, 0);
 		// set/clear RX filter
-		pushCommand((selectedEcuAddress != 0) ? CMD.SETCANRXFLT : CMD.CLRCANRXFLT,
-			selectedEcuAddress);
+		pushCommand((ecuAddress != 0) ? CMD.SETCANRXFLT : CMD.CLRCANRXFLT, ecuAddress);
 		/* His K5: the commands are on the queue and must go out now. Without this they
 		   sat there until some other answer happened to flush the queue, which is the
 		   same fault the engine filter and the next computer's filter had. */

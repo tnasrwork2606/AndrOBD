@@ -23,6 +23,33 @@ final class EcuPath
 	}
 
 	/**
+	 * His K5 review, item 3: the engine the app picks itself is applied as the app's
+	 * choice, not as his, so the sweep still asks every computer. Only an address he
+	 * chose, by hand or from what this car remembers, is remembered as his.
+	 *
+	 * @param elm the protocol of this connection
+	 * @param detected the addresses the detection found
+	 * @param chosen the address which is listened to
+	 * @param selection the choice of this connection
+	 */
+	private static void apply(ElmProt elm, Set<Integer> detected, int chosen,
+	                          EcuSelection selection)
+	{
+		if (chosen == 0 || !EcuFilter.maySend(detected.size(), ObdProt.isCanProtocol()))
+		{
+			return;
+		}
+		if (selection.isHisChoice(chosen))
+		{
+			elm.setEcuAddress(chosen);
+		}
+		else
+		{
+			elm.setEcuAddressAutomatic(chosen);
+		}
+	}
+
+	/**
 	 * The computers were detected: choose one, and send a filter command only when
 	 * there are two computers on a CAN bus.
 	 *
@@ -39,10 +66,7 @@ final class EcuPath
 			return 0;
 		}
 		int chosen = selection.chooseFor(detected, carId);
-		if (chosen != 0 && EcuFilter.maySend(detected.size(), ObdProt.isCanProtocol()))
-		{
-			elm.setEcuAddress(chosen);
-		}
+		apply(elm, detected, chosen, selection);
 		return chosen;
 	}
 
@@ -64,10 +88,7 @@ final class EcuPath
 			return 0;
 		}
 		int chosen = selection.carKnown(carId, detected);
-		if (chosen != 0 && EcuFilter.maySend(detected.size(), ObdProt.isCanProtocol()))
-		{
-			elm.setEcuAddress(chosen);
-		}
+		apply(elm, detected, chosen, selection);
 		return chosen;
 	}
 }

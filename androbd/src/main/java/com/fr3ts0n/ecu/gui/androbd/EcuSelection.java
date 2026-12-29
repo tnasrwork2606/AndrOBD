@@ -102,6 +102,26 @@ final class EcuSelection
 		return false;
 	}
 
+	/**
+	 * His K5 review, item 3: the address the app picked by itself is not his choice.
+	 *
+	 * @param address the computer which is listened to
+	 * @return true when that address is his own choice for this connection, either
+	 *         chosen by hand here or saved for this car
+	 */
+	boolean isHisChoice(int address)
+	{
+		if (address == 0)
+		{
+			return false;
+		}
+		if (handChoice == address)
+		{
+			return true;
+		}
+		return memo != null && memo.savedFor(carId) == address;
+	}
+
 	/** @return the car this connection is on */
 	long getCarId()
 	{
