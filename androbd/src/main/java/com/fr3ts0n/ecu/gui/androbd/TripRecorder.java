@@ -61,6 +61,25 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	private final TripStore store;
 	private final TripLogic logic = new TripLogic();
 	private final SampleMeter meter = new SampleMeter();
+
+	/**
+	 * The rate the last tick measured, where the Stall log can read it: the stall
+	 * log opens its own store, so the value kept in the running trip's store was
+	 * never the one it showed.
+	 */
+	private static volatile double measuredRate;
+
+	/** @return answers a second the adapter delivered on the running trip, 0 when none */
+	static double measuredRate()
+	{
+		return measuredRate;
+	}
+
+	/** @param rate answers a second, for the stall log */
+	static void setMeasuredRate(double rate)
+	{
+		measuredRate = rate;
+	}
 	private final ConcurrentLinkedQueue<Sample> samples = new ConcurrentLinkedQueue<Sample>();
 	/** moments to save, filled from the protocol thread and written on this one */
 	private final ConcurrentLinkedQueue<TripMark> marks = new ConcurrentLinkedQueue<TripMark>();
@@ -309,7 +328,9 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		writeNewPidItems();
 		drainSamples();
 		logic.tick(now);
-		store.setMeasuredRate(meter.perSecond(now));
+		double rate = meter.perSecond(now);
+		store.setMeasuredRate(rate);
+		setMeasuredRate(rate);
 		if (now - lastFlushMs >= FLUSH_INTERVAL_MS)
 		{
 			store.flush();

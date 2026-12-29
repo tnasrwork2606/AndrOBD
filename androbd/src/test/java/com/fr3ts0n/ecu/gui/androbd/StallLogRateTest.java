@@ -26,6 +26,17 @@ public class StallLogRateTest
 	}
 
 	@Test
+	public void theLineShowsTheRateTheRunningTripMeasured()
+	{
+		// the stall log opens its own store, so the rate has to come from the
+		// recorder which measures it, not from a fresh store (which is always 0.0)
+		TripRecorder.setMeasuredRate(8.9);
+		assertEquals("8.9 answers a second", StallLog.rateLine(TripRecorder.measuredRate()));
+		TripRecorder.setMeasuredRate(0.0);
+		assertEquals("0.0 answers a second", StallLog.rateLine(TripRecorder.measuredRate()));
+	}
+
+	@Test
 	public void noAnswersShowsZero()
 	{
 		assertEquals("0.0 answers a second", StallLog.rateLine(0.0));

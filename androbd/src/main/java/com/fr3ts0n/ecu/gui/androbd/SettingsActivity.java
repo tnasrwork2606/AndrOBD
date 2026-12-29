@@ -533,8 +533,9 @@ public class SettingsActivity extends AppCompatActivity
 			try
 			{
 				store = new TripStore(requireContext(), demo);
-				// what the adapter really delivered, above the events
-				rate = StallLog.rateLine(store.getMeasuredRate());
+				// what the adapter really delivered, above the events: the rate the
+				// running trip measured, not the one a fresh store would have
+				rate = StallLog.rateLine(TripRecorder.measuredRate());
 				text = StallLog.text(store.lastStallEvents(20));
 			}
 			catch (RuntimeException e)
