@@ -1018,6 +1018,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 			}
 			if (!connected)
 			{
+				// his K5 review, item 11: the next connection knows no car yet
+				LiveValues.forgetCar();
 				updateNotification(getString(R.string.yaris_notif_disconnected));
 			}
 		}

@@ -126,4 +126,72 @@ public class EcuSelectionTest
 		assertEquals("the only computer", 0x7E9, selection.chooseFor(addresses(0x7E9), BMW));
 		assertEquals("nothing to listen to", 0, selection.chooseFor(addresses(), BMW));
 	}
+
+	/**
+	 * His K5 review, item 11: no car is known at the start, so a choice made before
+	 * that is never saved under the wrong car, and a car which changes in one session
+	 * brings its own choice with it.
+	 */
+	@Test
+	public void noCarIsKnownUntilOneIsSet()
+	{
+		long was = LiveValues.getCarId();
+		LiveValues.forgetCar();
+		assertFalse("no car is known at the start of a connection", LiveValues.isCarKnown());
+		LiveValues.setCarId(BMW);
+		assertTrue("and it is known once it is recognised", LiveValues.isCarKnown());
+		LiveValues.setCarId(was);
+	}
+
+	@Test
+	public void aChoiceMadeBeforeTheCarIsKnownIsNotSavedForAnotherCar()
+	{
+		FakeMeta meta = new FakeMeta();
+		EcuChoiceMemo memo = new EcuChoiceMemo(meta);
+		EcuSelection selection = new EcuSelection(memo);
+
+		// the car is not known yet: this connection listens to his choice, nothing is
+		// written for a car
+		selection.handChoice(0x7E9, LiveValues.UNKNOWN_CAR);
+		assertEquals("this connection listens to it", 0x7E9,
+			selection.chooseFor(addresses(0x7E8, 0x7E9), LiveValues.UNKNOWN_CAR));
+		assertTrue("and no car has it yet", meta.values.isEmpty());
+
+		// then the car is recognised as the BMW
+		selection.carKnown(BMW, addresses(0x7E8, 0x7E9));
+		assertEquals("now the BMW has it", 0x7E9, memo.savedFor(BMW));
+		assertEquals("and the Honda still has nothing", 0, memo.savedFor(HONDA));
+	}
+
+	@Test
+	public void theBmwThenTheHondaInOneSessionEachBringTheirOwnChoice()
+	{
+		FakeMeta meta = new FakeMeta();
+		EcuChoiceMemo memo = new EcuChoiceMemo(meta);
+		memo.remember(BMW, 0x7E9);
+
+		EcuSelection session = new EcuSelection(memo);
+		assertEquals("the BMW brings its choice", 0x7E9,
+			session.chooseFor(addresses(0x7E8, 0x7E9), BMW));
+		// the same app session, another car
+		assertEquals("the Honda has none, so the engine", 0x7E8,
+			session.chooseFor(addresses(0x7E8, 0x7E9), HONDA));
+		assertEquals("and the BMW again", 0x7E9,
+			session.chooseFor(addresses(0x7E8, 0x7E9), BMW));
+	}
+
+	@Test
+	public void aReconnectToTheSameCarFindsItsChoiceAgain()
+	{
+		FakeMeta meta = new FakeMeta();
+		EcuChoiceMemo memo = new EcuChoiceMemo(meta);
+		EcuSelection first = new EcuSelection(memo);
+		first.carKnown(BMW, addresses(0x7E8, 0x7E9));
+		first.handChoice(0x7E9, BMW);
+
+		// a new connection to the same car: a new session, the same meta
+		EcuSelection second = new EcuSelection(new EcuChoiceMemo(meta));
+		assertEquals("the choice is still there", 0x7E9,
+			second.chooseFor(addresses(0x7E8, 0x7E9), BMW));
+	}
 }

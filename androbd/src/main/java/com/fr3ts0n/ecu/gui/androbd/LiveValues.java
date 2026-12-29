@@ -30,8 +30,30 @@ public final class LiveValues
 	/** the PIDs that are requested continuously and are shown as live */
 	private static final int[] FAST_PIDS = {0x0C, 0x0D, 0x10, 0x11, 0x47};
 
+	/**
+	 * His K5 review, item 11: no car is known until the fingerprint matches or he
+	 * answers. Starting with the Yaris made a choice made before that look like the
+	 * Yaris's choice.
+	 */
+	public static final long UNKNOWN_CAR = 0L;
+
 	/** the car the pages are showing, so a reading only one car has is not asked for */
-	private static volatile long carId = CarProfile.YARIS;
+	private static volatile long carId = UNKNOWN_CAR;
+
+	/** @return true once the car of this connection is recognised or answered */
+	public static boolean isCarKnown()
+	{
+		return carId != UNKNOWN_CAR;
+	}
+
+	/**
+	 * His K5 review, item 11: a new connection knows no car until this one is
+	 * recognised or answered, so nothing is remembered for the car before it.
+	 */
+	public static void forgetCar()
+	{
+		carId = UNKNOWN_CAR;
+	}
 
 	/** @param id the car the pages are showing */
 	public static void setCarId(long id)
