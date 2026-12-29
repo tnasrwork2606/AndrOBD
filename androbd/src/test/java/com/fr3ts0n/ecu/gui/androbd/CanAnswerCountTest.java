@@ -277,4 +277,35 @@ public class CanAnswerCountTest
 		assertTrue("the count is tried again on the new connection: " + link.sent(),
 			countedAfter(0));
 	}
+
+	/** @return how many counted requests are in the list */
+	private int countedTotal()
+	{
+		int found = 0;
+		for (String command : link.sent())
+		{
+			if (carriesCount(command))
+			{
+				found++;
+			}
+		}
+		return found;
+	}
+
+	@Test
+	public void oneStoppedDoesNotDropTheCount()
+	{
+		liveData();
+		// two hundred good answers with the count
+		link.advance(115000L);
+		assertTrue("two hundred counted answers: " + countedTotal(), countedTotal() >= 200);
+		// the adapter is interrupted once, as a knock on the connector does: the
+		// STOPPED arrives as the answer to the counted request on the line
+		prot.handleTelegram("STOPPED".toCharArray());
+		prot.handleTelegram(">".toCharArray());
+		int from = link.sent().size();
+		link.advance(5000L);
+		assertTrue("the count is still in use after one STOPPED: " + link.sent(),
+			countedAfter(from));
+	}
 }

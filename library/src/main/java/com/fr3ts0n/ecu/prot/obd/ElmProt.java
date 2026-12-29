@@ -1770,8 +1770,14 @@ public class ElmProt
 					case STOPPED:
 						// was already handled before prompt
 					case QMARK:
-						// "?" is not an answer either
-						answerCount.onAnswer(false, outstandingRequest());
+						// Only a real "?" is the adapter refusing the count. STOPPED means
+						// the adapter was interrupted, MODEL and SEARCH that it is still
+						// busy: none of them says the car does not know the count, so none
+						// of them may drop it.
+						if (getResponseId(lastRxMsg) == RSP_ID.QMARK)
+						{
+							answerCount.onAnswer(false, outstandingRequest());
+						}
 						// last command stays ignored
 					
 					case OK:
