@@ -41,8 +41,14 @@ public final class TripSeries
 	 */
 	public static final long MAX_GAP_MS = 15000L;
 
+	/** his K7: a gap is never shorter than this, so a fast link joins a late answer */
+	public static final long MIN_GAP_MS = 3000L;
+
 	/** a gap is this many times the variable's normal interval */
 	public static final double GAP_FACTOR = 3.0;
+
+	/** his K7: for a slow variable the cap is this many times its usual distance */
+	public static final double WIDE_FACTOR = 1.5;
 
 	/** one stored reading */
 	public static final class Sample
@@ -243,8 +249,14 @@ public final class TripSeries
 				// too few readings to measure it: the widest join his rule allows
 				return MAX_GAP_MS;
 			}
-			long limit = (long) Math.ceil(GAP_FACTOR * normal);
-			return Math.min(MAX_GAP_MS, limit);
+			/* His K7, in his own formula:
+			   limit = max(3 s, min(3 x usual, max(15 s, 1.5 x usual)))
+			   At his 0.25 s that is 3 s, so one late answer of two seconds is still
+			   joined and eleven seconds is a gap; at 2 s it is 6 s; at 11 s it is
+			   16.5 s; at 30 s it is 45 s. */
+			long threeTimes = (long) Math.ceil(GAP_FACTOR * normal);
+			long wide = Math.max(MAX_GAP_MS, (long) Math.ceil(WIDE_FACTOR * normal));
+			return Math.max(MIN_GAP_MS, Math.min(threeTimes, wide));
 		}
 
 		/**

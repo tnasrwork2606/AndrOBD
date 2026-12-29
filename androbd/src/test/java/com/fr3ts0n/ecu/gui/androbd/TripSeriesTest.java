@@ -104,11 +104,10 @@ public class TripSeriesTest
 		List<TripSeries.Sample> samples = fast(10, 200L, START);
 		TripSeries.Variable speed = variable(samples, 0x0D, 0);
 		long limit = speed.gapMs();
-		/* His K7 changed this rule: the readings are joined up to three times the
-		   usual distance of this variable in this trip, and never further than 15 s.
-		   The old floor of three seconds is gone, so this test now checks the rule
-		   itself instead of the floor: a 200 ms trip joins up to 600 ms. */
-		assertEquals("three times the usual distance", 600L, limit);
+		/* His K7 formula, in his numbers: at a usual distance of 200 ms, three times
+		   is 600 ms, the cap is max(15 s, 300 ms) = 15 s, so the inner part is 600 ms
+		   and the floor of three seconds wins. */
+		assertEquals("the floor of three seconds", 3000L, limit);
 
 		TripSeries.ValueAt fresh = speed.valueAt(START + 9 * 200L + limit - 1L);
 		assertFalse("just inside the limit is still shown", fresh.stale);
@@ -158,23 +157,87 @@ public class TripSeriesTest
 		assertEquals("every reading is in exactly one column", 100, total);
 	}
 
-	@Test
-	public void aSilenceOfOneSecondOnAFastLinkIsABreak()
+	/** a series of ten readings every step, then one silence, then ten more */
+	private static TripSeries.Variable withSilence(long step, long silenceMs)
 	{
-		/* His K7: join up to three times the usual distance, and at most 15 s. On his
-		   ~4 answers/s link the usual distance is 250 ms, so three times is 750 ms and
-		   a one second silence is a break. The old rule had a floor of three seconds
-		   and joined it - that floor is what he asked to remove. */
-		List<TripSeries.Sample> samples = fast(10, 250L, START);
-		long resume = START + 9 * 250L + 1000L;
+		List<TripSeries.Sample> samples = fast(10, step, START);
+		long resume = START + 9 * step + silenceMs;
 		for (int i = 0; i < 10; i++)
 		{
-			samples.add(new TripSeries.Sample(resume + i * 250L, 0x0D, 0, 50.0));
+			samples.add(new TripSeries.Sample(resume + i * step, 0x0D, 0, 50.0));
 		}
-		TripSeries.Variable speed = variable(samples, 0x0D, 0);
-		assertEquals("three times 250 ms is 750 ms", 750L, speed.gapMs());
-		assertEquals("so a one second silence breaks the line", 2,
-			speed.segments(START, resume + 3000L).size());
+		return variable(samples, 0x0D, 0);
+	}
+
+	@Test
+	public void hisNumbersForAFastLinkOfAQuarterOfASecond()
+	{
+		/* His K7 table, first line: usual 0.25 s gives a limit of 3 s. One late
+		   answer after 2 s is joined; 11 s, 30 s and 60 s are gaps. */
+		assertEquals("limit at 250 ms", 3000L, withSilence(250L, 0L).gapMs());
+		assertEquals("one late answer of two seconds is joined", 1,
+			withSilence(250L, 2000L).segments(START, START + 60000L).size());
+		assertEquals("eleven seconds is a gap", 2,
+			withSilence(250L, 11000L).segments(START, START + 60000L).size());
+		assertEquals("thirty seconds is a gap", 2,
+			withSilence(250L, 30000L).segments(START, START + 90000L).size());
+		assertEquals("sixty seconds is a gap", 2,
+			withSilence(250L, 60000L).segments(START, START + 120000L).size());
+	}
+
+	@Test
+	public void hisNumbersForATwoSecondVariable()
+	{
+		// second line: usual 2 s gives 6 s, so 5 s is joined and 7 s is a gap
+		assertEquals("limit at 2 s", 6000L, withSilence(2000L, 0L).gapMs());
+		assertEquals("five seconds is joined", 1,
+			withSilence(2000L, 5000L).segments(START, START + 60000L).size());
+		assertEquals("seven seconds is a gap", 2,
+			withSilence(2000L, 7000L).segments(START, START + 60000L).size());
+	}
+
+	@Test
+	public void hisNumbersForAnElevenSecondVariable()
+	{
+		// third line: usual 11 s gives max(15 s, 16.5 s) = 16.5 s, so 11 s is joined
+		// and a silence of 60 s is a gap
+		assertEquals("limit at 11 s", 16500L, withSilence(11000L, 0L).gapMs());
+		assertEquals("its own readings are joined", 1,
+			withSilence(11000L, 0L).segments(START, START + 120000L).size());
+		assertEquals("a silence of a minute is a gap", 2,
+			withSilence(11000L, 60000L).segments(START, START + 240000L).size());
+	}
+
+	@Test
+	public void hisNumbersForAThirtySecondVariable()
+	{
+		// fourth line: usual 30 s gives max(15 s, 45 s) = 45 s, so 30 s is joined
+		assertEquals("limit at 30 s", 45000L, withSilence(30000L, 0L).gapMs());
+		assertEquals("its own readings are joined", 1,
+			withSilence(30000L, 0L).segments(START, START + 300000L).size());
+		assertEquals("a silence of a minute is a gap", 2,
+			withSilence(30000L, 60000L).segments(START, START + 300000L).size());
+	}
+
+	@Test
+	public void aRegularSeriesIsNeverCutWhateverItsSpacing()
+	{
+		/* The Honda question, with numbers: the limit is a multiple of this
+		   variable's own usual distance, and a usual distance is at most the spacing
+		   it is measured from, so a regular series can never be cut by any of these
+		   rules - not by 2.5 x with a three second floor either. A line cut into
+		   dashes therefore means the readings of that variable were NOT regular: some
+		   silence between them was longer than the limit. */
+		long[] spacings = {250L, 1000L, 2500L, 5000L, 11000L, 30000L};
+		for (long spacing : spacings)
+		{
+			TripSeries.Variable regular = withSilence(spacing, 0L);
+			assertEquals("a regular series every " + spacing + " ms is one line", 1,
+				regular.segments(START, START + 20 * spacing).size());
+		}
+		// and an uneven series is what cuts: mostly 250 ms with a four second silence
+		assertEquals("uneven readings are cut", 2,
+			withSilence(250L, 4000L).segments(START, START + 60000L).size());
 	}
 
 	@Test
