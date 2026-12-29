@@ -1,0 +1,99 @@
+/*
+ * Yaris Monitor - what a new trip starts with, and what the answers per second count
+ * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
+ */
+
+package com.fr3ts0n.ecu.gui.androbd;
+
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.io.File;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+
+/**
+ * His review of 1383992a, point 3b and 3c, on the path the app really takes. The
+ * trip store needs the phone's database, so what can be checked here is that its own
+ * two lines are there: a new trip clears the save rule of the trip before it, and
+ * every answer is counted whether or not it is written down.
+ */
+public class SaveCountingPathTest
+{
+	private static final long START = 1_700_000_000_000L;
+
+	private static String source(String path)
+	{
+		File file = new File(path);
+		if (!file.isFile())
+		{
+			file = new File("../" + path);
+		}
+		try
+		{
+			return new String(Files.readAllBytes(file.toPath()), Charset.forName("UTF-8"));
+		}
+		catch (java.io.IOException failure)
+		{
+			throw new IllegalStateException("cannot read " + file.getAbsolutePath(), failure);
+		}
+	}
+
+	private static String tripStore()
+	{
+		return source("androbd/src/main/java/com/fr3ts0n/ecu/gui/androbd/TripStore.java");
+	}
+
+	/** @return the text of the method which starts where this signature starts */
+	private static String method(String text, String signature)
+	{
+		int from = text.indexOf(signature);
+		assertTrue(signature + " is in the store", from >= 0);
+		int to = text.indexOf("\n\t}", from);
+		return text.substring(from, to < 0 ? text.length() : to);
+	}
+
+	/**
+	 * Point 3b: the windows of the trip before it are not this trip's. Without this
+	 * only the first trip of a session kept its readings around a fault.
+	 */
+	@Test
+	public void aNewTripClearsTheSaveRuleOfTheTripBefore()
+	{
+		String start = method(tripStore(),
+			"public synchronized long startTrip(long timestampMs, String protocol, String adapter)");
+		assertTrue("the save rule is cleared when a trip starts: " + start,
+			start.contains("saveThrottle.reset()"));
+	}
+
+	/** and the rule really starts again: the fault window opens once per trip */
+	@Test
+	public void theSaveRuleStartsAgainForTheNextTrip()
+	{
+		SaveThrottle throttle = new SaveThrottle();
+		assertTrue("the first trip opens the window of its fault",
+			throttle.openFaultWindow(START));
+		// the trip ends, the next one starts
+		throttle.reset();
+		assertTrue("the next trip opens the window of its own fault",
+			throttle.openFaultWindow(START + 60L * 60L * 1000L));
+	}
+
+	/**
+	 * Point 3c: nTotal counts every answer, as b13 did, so the answers per second on
+	 * the Trips page do not fall when fewer rows are written down.
+	 */
+	@Test
+	public void everyAnswerIsCountedAndNotOnlyTheSavedOne()
+	{
+		String add = method(tripStore(),
+			"public synchronized void addReading(long timestampMs, int pid, int ofs, double value)");
+		int counted = add.indexOf("nTotal++;");
+		int saved = add.indexOf("if (saveThrottle.shouldSave(");
+		assertTrue("the answer is counted: " + add, counted >= 0);
+		assertTrue("the saving rule is asked: " + add, saved >= 0);
+		assertTrue("the answer is counted before the saving rule decides, so every "
+			+ "answer is counted: " + add, counted < saved);
+	}
+}

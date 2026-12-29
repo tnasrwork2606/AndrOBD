@@ -222,6 +222,9 @@ public class TripStore implements CarAnswerStore
 		tripId = -1L;
 		startedMs = timestampMs;
 		totals.reset();
+		/* His review of 1383992a, point 3b: the windows and the fault flag belong to
+		   the trip which opened them, so a new trip starts without them. */
+		saveThrottle.reset();
 		nTotal = 0;
 		nFast = 0;
 		nMed = 0;
@@ -274,13 +277,16 @@ public class TripStore implements CarAnswerStore
 		reading.pid = pid;
 		reading.ofs = ofs;
 		reading.value = value;
+		/* His review of 1383992a, point 3c: nTotal counts every answer, as b13 did,
+		   so the answers per second on the Trips page do not fall when fewer rows are
+		   written. What is written down is the save rule's business alone. */
+		nTotal++;
 		/* His point 9: the rule decides what is written down. The totals below are
 		   fed every answer whatever the rule says, so the gauges and the trip totals
 		   do not change; a K-line car keeps every reading, as b13 did. */
 		if (saveThrottle.shouldSave(isCanCar(), pid, timestampMs))
 		{
 			buffer.add(reading);
-			nTotal++;
 		}
 
 		switch (PollPlanner.groupOf(pid))

@@ -43,6 +43,19 @@ final class SaveThrottle
 	private boolean faultWindowOpened;
 
 	/**
+	 * His review of 1383992a, point 3b: a new trip starts with no window of the trip
+	 * before it. Without this the fault window of the first trip stayed open for ever,
+	 * so only that trip kept its readings around a fault and every later trip lost
+	 * them.
+	 */
+	void reset()
+	{
+		lastSaved.clear();
+		windows.clear();
+		faultWindowOpened = false;
+	}
+
+	/**
 	 * His rule for a fault: only around the first moment it is seen in a trip, so a
 	 * fault which stays set does not keep the whole trip.
 	 *
