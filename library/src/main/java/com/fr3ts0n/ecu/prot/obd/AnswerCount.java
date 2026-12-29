@@ -43,6 +43,8 @@ public final class AnswerCount
 	private boolean dropped;
 	/** how many computers answered the detection on this connection */
 	private int computers;
+	/** the request which carries the count and has not been answered yet */
+	private String countedRequest;
 
 	/** a new connection starts from nothing */
 	public synchronized void reset()
@@ -53,6 +55,7 @@ public final class AnswerCount
 		working = false;
 		dropped = false;
 		computers = 0;
+		countedRequest = null;
 	}
 
 	/**
@@ -120,7 +123,34 @@ public final class AnswerCount
 		}
 		String counted = request.substring(0, end) + COUNT + request.substring(end);
 		tried = true;
+		countedRequest = counted.trim().toUpperCase(Locale.US);
 		return counted;
+	}
+
+	/**
+	 * @param good true when the counted request answered as it should
+	 * @param request the request the answer belongs to
+	 */
+	public synchronized void onAnswer(boolean good, String request)
+	{
+		if (!tried || countedRequest == null || request == null)
+		{
+			return;
+		}
+		if (!countedRequest.equals(request.trim().toUpperCase(Locale.US)))
+		{
+			// an answer which is not the counted request's own: it says nothing about
+			// the count, so it neither keeps it nor throws it away
+			return;
+		}
+		countedRequest = null;
+		if (good)
+		{
+			working = true;
+			return;
+		}
+		working = false;
+		dropped = true;
 	}
 
 	/**

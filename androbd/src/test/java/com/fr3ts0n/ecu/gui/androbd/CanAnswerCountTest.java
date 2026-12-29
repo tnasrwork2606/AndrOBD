@@ -72,6 +72,59 @@ public class CanAnswerCountTest
 	}
 
 	@Test
+	public void aNoDataForAnotherRequestKeepsTheCount()
+	{
+		// the lamp (0101) is asked without the count and this car has no value for
+		// it: its NO DATA says nothing about the counted live requests
+		link.noDataFor("0101");
+		// with the planner on, as the trip recorder runs it, the lamp comes back
+		// every ten seconds: that is where its NO DATA meets a counted request
+		PollPlanner.setEnabled(true);
+		PollPlanner.setPairEnabled(true);
+		PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
+		PollPlanner.reset();
+		liveData();
+		link.advance(20000L);
+		List<String> sent = link.sent();
+		sent = link.sent();
+		// the lamp answer which meets a count already in use: that is the one whose
+		// NO DATA must not touch the count
+		int lamp = -1;
+		for (int i = 0; i < sent.size(); i++)
+		{
+			if (!"0101".equals(sent.get(i)))
+			{
+				continue;
+			}
+			boolean countedBefore = false;
+			for (int k = 0; k < i; k++)
+			{
+				if (carriesCount(sent.get(k)))
+				{
+					countedBefore = true;
+					break;
+				}
+			}
+			if (countedBefore)
+			{
+				lamp = i;
+				break;
+			}
+		}
+		assertTrue("the lamp was asked while the count was in use: " + sent, lamp >= 0);
+		boolean countedAfter = false;
+		for (int i = lamp + 1; i < sent.size(); i++)
+		{
+			if (carriesCount(sent.get(i)))
+			{
+				countedAfter = true;
+				break;
+			}
+		}
+		assertTrue("the count survives a NO DATA which was not its own: " + sent, countedAfter);
+	}
+
+	@Test
 	public void twoComputersKeepTheNormalRequest()
 	{
 		// his Honda rule: with two computers a single counted answer cannot be

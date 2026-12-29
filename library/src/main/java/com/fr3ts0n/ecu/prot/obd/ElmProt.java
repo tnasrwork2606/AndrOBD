@@ -1132,6 +1132,12 @@ public class ElmProt
 			pid == null ? 0 : pid.intValue());
 	}
 
+	/** @return the command which is on the line, as the answer will report it */
+	private String outstandingRequest()
+	{
+		return lastCommand == null ? null : new String(lastCommand);
+	}
+
 	/** put exactly one request on the line, if the line is free */
 	private synchronized void pumpOne(long nowMs)
 	{
@@ -1695,8 +1701,9 @@ public class ElmProt
 
 					case NODATA:
 						// the counted request answered nothing: the normal request for the
-						// rest of this connection
-						answerCount.onAnswer(false);
+						// rest of this connection - but only when the answer belongs to
+						// the counted request itself
+						answerCount.onAnswer(false, outstandingRequest());
 						if (isSetupPhase() && isSearchOnTheLine())
 						{
 							// no car answered the search: the same waiting as above
@@ -1733,7 +1740,7 @@ public class ElmProt
 						// was already handled before prompt
 					case QMARK:
 						// "?" is not an answer either
-						answerCount.onAnswer(false);
+						answerCount.onAnswer(false, outstandingRequest());
 						// last command stays ignored
 					
 					case OK:
@@ -1743,7 +1750,7 @@ public class ElmProt
 						{
 							result = handleDataMessage(lastRxMsg);
 							// a counted request answered as it should: it stays in use
-							answerCount.onAnswer(true);
+							answerCount.onAnswer(true, outstandingRequest());
 						}
 						
 						// queued commands will be sent first
