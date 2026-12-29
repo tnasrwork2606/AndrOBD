@@ -308,4 +308,11 @@ public class CanAnswerCountTest
 		assertTrue("the count is still in use after one STOPPED: " + link.sent(),
 			countedAfter(from));
 	}
+
+	@Test
+	public void theVehicleInfoParseKnowsWhetherTheLinkIsCan()
+	{
+		liveData();
+		assertTrue("a CAN connection", ObdProt.isCanProtocol());
+	}
 }

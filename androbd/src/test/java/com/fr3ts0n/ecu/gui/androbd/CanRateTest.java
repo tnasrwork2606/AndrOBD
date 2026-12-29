@@ -588,5 +588,7 @@ public class CanRateTest
 		{
 			assertFalse("no count on the K-line: " + sent, car.counted(command));
 		}
+		assertFalse("and the vehicle info parse leaves the K-line payload alone",
+			ObdProt.isCanProtocol());
 	}
 }

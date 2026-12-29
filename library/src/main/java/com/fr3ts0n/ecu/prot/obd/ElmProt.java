@@ -1554,6 +1554,8 @@ public class ElmProt
 				adapterProtocol = reported;
 				// a CAN protocol may take the expected number of answers on a request
 				answerCount.onProtocol(reported);
+				// the vehicle info parse takes the item count out on CAN only
+				ObdProt.setCanProtocol(answerCount.isCan());
 				// a benign answer, so that what follows it is treated as it was
 				lastRxMsg = "OK";
 			}

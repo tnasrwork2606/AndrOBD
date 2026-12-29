@@ -63,6 +63,21 @@ public class ObdProt extends ProtoHeader
     public static final int OBD_SVC_PENDINGCODES = 0x07;
     public static final int OBD_SVC_CTRL_MODE = 0x08;
     public static final int OBD_SVC_VEH_INFO = 0x09;
+
+    /** true when the adapter reported a CAN protocol on this connection */
+    private static volatile boolean canProtocol;
+
+    /** @param can true when the adapter reported a CAN protocol */
+    public static void setCanProtocol(boolean can)
+    {
+        canProtocol = can;
+    }
+
+    /** @return true when the adapter reported a CAN protocol on this connection */
+    public static boolean isCanProtocol()
+    {
+        return canProtocol;
+    }
     public static final int OBD_SVC_PERMACODES = 0x0A;
 
     /** negative response ID */
@@ -909,11 +924,22 @@ public class ObdProt extends ProtoHeader
                                 break;
 
                             default:
+                                /* Yaris Monitor: on CAN the first data byte of a 09 answer
+                                   is the number of items, not data. Read as data it shows
+                                   up as a first value (his BMW: 5134, which is 0x140E with
+                                   0x14 the item count, twenty), so it is taken out here
+                                   before the items are parsed. */
+                                String infoPayload = String.valueOf(getPayLoad(buffer));
+                                if (canProtocol)
+                                {
+                                    // only CAN announces the item count in the first byte;
+                                    // on K-line the payload is left exactly as it arrives
+                                    infoPayload = CanFrames.withoutCountHex(infoPayload, msgService);
+                                }
                                 long updatePeriod =
                                     dataItems.updateDataItems(msgService,
                                                                 msgPid,
-                                                                hexToBytes(String.valueOf(
-                                                                        getPayLoad(buffer))));
+                                                                hexToBytes(infoPayload));
                                 /* Update expected request timestamp for PID */
                                 synchronized (PID_LOCK)
                                 {
