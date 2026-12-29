@@ -25,10 +25,12 @@ public class EstimatedDotsTest
 		List<TripSeries.Point> points = new ArrayList<TripSeries.Point>();
 		for (int i = 0; i < 20; i++)
 		{
-			// a steady value, with one estimate far above it in the middle
+			/* His K7: a value the scale cannot show is not drawn at all, so the
+			   estimate here is inside the scale the real readings set, and one test
+			   below is about the estimate which is outside it. */
 			boolean estimated = estimateInTheMiddle && i == 10;
-			points.add(new TripSeries.Point(START + i * STEP, estimated ? 9.9 : 0.85,
-				estimated));
+			double value = estimated ? 0.85 : 0.80 + (i % 3) * 0.05;
+			points.add(new TripSeries.Point(START + i * STEP, value, estimated));
 		}
 		return TripSeries.variable(ThrottleSensorDifference.SYNTHETIC_PID, 0, "ΔTP", "V",
 			points);
@@ -440,32 +442,29 @@ public class EstimatedDotsTest
 	}
 
 	@Test
-	public void anEstimateOutsideTheScaleIsDrawnAtTheEdgeOfThePlot()
+	public void anEstimateOutsideTheScaleIsNotDrawnAtAll()
 	{
+		/* His K7, and this test used to assert the opposite: an estimate whose value
+		   the scale cannot show was drawn on the edge of the plot and read as a real
+		   reading there (his 0.80 V). It is not drawn now. */
 		List<TripSeries.Point> points = new ArrayList<TripSeries.Point>();
 		for (int i = 0; i < 20; i++)
 		{
 			// the readings stay low, and one estimate is far above them all
-			points.add(new TripSeries.Point(START + i * STEP, i == 10 ? 5.0 : 0.85,
+			points.add(new TripSeries.Point(START + i * STEP, i == 10 ? 9.9 : 0.85,
 				i == 10));
 		}
 		GraphPainter.Request request = request(TripSeries.variable(
 			ThrottleSensorDifference.SYNTHETIC_PID, 0, "ΔTP", "V", points));
 
-		List<GraphPainter.Primitive> dots = new ArrayList<GraphPainter.Primitive>();
+		int dots = 0;
 		for (GraphPainter.Primitive shape : GraphPainter.paint(request))
 		{
 			if (shape.kind == GraphPainter.DOT)
 			{
-				dots.add(shape);
+				dots++;
 			}
 		}
-		assertEquals(1, dots.size());
-		float top = GraphPainter.AXIS_DP;
-		float band = GraphPainter.headerOf(request, request.strips.get(0), 1f);
-		float drawTop = top + band + GraphPainter.MARK_DP;
-		assertEquals("the dot sits on the edge of the plot", drawTop, dots.get(0).y1, 0.01f);
-		assertTrue("and never in the band of words",
-			dots.get(0).y1 - dots.get(0).width >= top + band - 0.01f);
+		assertEquals("no dot for a value the scale cannot show", 0, dots);
 	}
 }
