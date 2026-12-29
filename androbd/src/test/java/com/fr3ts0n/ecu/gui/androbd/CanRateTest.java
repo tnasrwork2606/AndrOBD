@@ -146,6 +146,8 @@ public class CanRateTest
 		boolean headers = true;
 		/** the app asked for headers */
 		boolean headersOn;
+		/** this adapter does not take the receive filter and answers "?" to it */
+		boolean refuseFilter;
 
 		Car(ElmProt prot, Clock clock)
 		{
@@ -232,6 +234,11 @@ public class CanRateTest
 			{
 				return "6";
 			}
+			if (refuseFilter && command.startsWith("ATCRA") && command.length() > 5)
+			{
+				// an adapter which does not take the filter: the app must give it up
+				return "?";
+			}
 			if (command.startsWith("AT"))
 			{
 				return "OK";
@@ -315,6 +322,9 @@ public class CanRateTest
 	 * @param computers     how many computers answer the detection
 	 * @param knowsCount    false for an adapter which does not know the count
 	 */
+	/** the adapter of this test does not take the receive filter */
+	private boolean refuseFilter;
+
 	private void connect(boolean learnProtocol, boolean bit29, int computers, boolean knowsCount,
 		boolean kwp)
 	{
@@ -330,6 +340,7 @@ public class CanRateTest
 		car.knowsCount = knowsCount;
 		car.kwp = kwp;
 		car.headers = !kwp;
+		car.refuseFilter = refuseFilter;
 		pids.clear();
 		prot.reset();
 		run(20000L);
@@ -515,6 +526,11 @@ public class CanRateTest
 	@Test
 	public void twoComputersKeepTheRateTheyHad()
 	{
+		// his Honda rule, kept for the case he named: the adapter refuses the filter,
+		// so both computers are heard and the request stays uncounted
+		// his Honda rule for the case he named: the adapter refuses the filter, so
+		// both computers are heard and the request stays uncounted
+		refuseFilter = true;
 		connect(false, false, 2, true, false);
 		double[] before = measure(10000L);
 		connect(true, false, 2, true, false);

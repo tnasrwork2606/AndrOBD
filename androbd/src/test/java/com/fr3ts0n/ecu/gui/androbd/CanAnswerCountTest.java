@@ -127,10 +127,13 @@ public class CanAnswerCountTest
 	@Test
 	public void twoComputersKeepTheNormalRequest()
 	{
-		// his Honda rule: with two computers a single counted answer cannot be
-		// attributed to the engine computer, so the normal request stays
+		/* his Honda rule, kept for the case he named: the adapter refuses the filter,
+		   so both computers are heard again, a single counted answer cannot be
+		   attributed to the engine computer and the normal request stays. With the
+		   filter accepted the counted request is used, which FilterTest covers. */
 		link.answerWithHeaders(true);
 		link.answerDetectionFromTwoComputers();
+		link.questionFor("ATCRA7E8");
 		liveData();
 		List<String> sent = link.sent();
 		for (String command : sent)

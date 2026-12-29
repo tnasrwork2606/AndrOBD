@@ -137,6 +137,19 @@ public class ElmProt
 	 * selected ECU address
 	 */
 	private int selectedEcuAddress = 0;
+
+	/** His K5: the receive filter is on the engine computer, the other one is not heard */
+	private boolean engineFilterSet;
+
+	/**
+	 * His K5: the adapter said OK to the filter. Only then is one computer heard, and
+	 * only then may the counted request be used: a filter which is merely queued
+	 * hides nothing yet.
+	 */
+	private boolean filterAccepted;
+
+	/** His K5: the adapter refused the filter command ("?"), so the filter is not used */
+	private boolean filterRefused;
 	/**
 	 * custom ELM initialisation commands
 	 */
@@ -521,6 +534,75 @@ public class ElmProt
 	 *
 	 * @param ecuAddress ECU address to be filtered / 0 = clear address filter
 	 */
+	/**
+	 * His K5: with two computers on a CAN bus and none chosen by the user, the filter
+	 * is set to the engine computer once the detection is done. Only the engine is
+	 * heard then, the counted live request is safe again and no header command is
+	 * needed. With one computer no filter command is sent at all, as before.
+	 */
+	private void applyEngineFilter()
+	{
+		if (!ObdProt.isCanProtocol() || filterRefused || engineFilterSet
+			|| selectedEcuAddress != 0 || ecuAddresses.size() < 2)
+		{
+			return;
+		}
+		Integer engine = engineAddress();
+		if (engine == null)
+		{
+			return;
+		}
+		log.info(String.format("two computers: the filter goes to the engine 0x%x", engine));
+		// the filter alone hides the other computer: no header command is needed
+		pushCommand(CMD.SETCANRXFLT, engine.intValue());
+		engineFilterSet = true;
+		// the filter must be on before the next request goes out
+		sendQueuedTelegram();
+	}
+
+	/**
+	 * @return the address of the engine computer among the ones the detection found
+	 */
+	private Integer engineAddress()
+	{
+		for (Integer one : ecuAddresses)
+		{
+			if (ObdProt.isEngineAddress(String.format("%X", one)))
+			{
+				return one;
+			}
+		}
+		// no known engine address: the first one the detection found carries it
+		return ecuAddresses.isEmpty() ? null : ecuAddresses.first();
+	}
+
+	/**
+	 * @return true when the adapter said OK to the filter, so only one computer is
+	 *         heard and the counted request may be used
+	 */
+	public boolean isEngineFiltered()
+	{
+		return filterAccepted && !filterRefused;
+	}
+
+	/**
+	 * @return true when the adapter refused the filter command on this connection
+	 */
+	public boolean isFilterRefused()
+	{
+		return filterRefused;
+	}
+
+	/**
+	 * @return true when only one computer is heard, so the counted request is safe
+	 */
+	private boolean oneComputerHeard()
+	{
+		// his rule: only after the adapter said OK to the filter, never while the
+		// command is still only queued
+		return filterAccepted && !filterRefused;
+	}
+
 	public void setEcuAddress(int ecuAddress)
 	{
 		log.info(String.format("Set ECU address: 0x%x", ecuAddress));
@@ -1139,7 +1221,9 @@ public class ElmProt
 		Integer pid = getNextSupportedPid();
 		lastRequestedPid = pid == null ? -1 : pid.intValue();
 		// two computers on the bus: a single counted answer could be the other one's
-		answerCount.onComputers(ecuAddresses.size());
+		// His K5: with the filter on one computer only that one is heard, so the
+		// counted request is safe; without a filter both computers answer
+		answerCount.onComputers(oneComputerHeard() ? 1 : ecuAddresses.size());
 		char[] command = createTelegram(emptyBuffer, service, pid);
 		return answerCount.apply(String.valueOf(command), service,
 			pid == null ? 0 : pid.intValue());
@@ -1216,7 +1300,9 @@ public class ElmProt
 		// the PID of the request on the line, so a probe can ask the same one
 		lastRequestedPid = id instanceof Integer ? ((Integer) id).intValue() : -1;
 		// two computers on the bus: a single counted answer could be the other one's
-		answerCount.onComputers(ecuAddresses.size());
+		// His K5: with the filter on one computer only that one is heard, so the
+		// counted request is safe; without a filter both computers answer
+		answerCount.onComputers(oneComputerHeard() ? 1 : ecuAddresses.size());
 		String request = answerCount.apply(String.valueOf(command), type,
 			id instanceof Integer ? ((Integer) id).intValue() : 0);
 		if (isLineBusy())
@@ -1369,6 +1455,10 @@ public class ElmProt
 		// set status to ECU detection
 		setStatus(STAT.ECU_DETECT);
 		
+		// His K5: a new connection starts with no filter of its own
+		engineFilterSet = false;
+		filterAccepted = false;
+		filterRefused = false;
 		// clear all identified ECU addresses
 		ecuAddresses.clear();
 		// clear selected ECU
@@ -1562,6 +1652,10 @@ public class ElmProt
 				answerCount.onProtocol(reported);
 				// the vehicle info parse takes the item count out on CAN only
 				ObdProt.setCanProtocol(answerCount.isCan());
+				/* His K5: the protocol answer is what says the bus is CAN. With two
+				   computers found by the detection, the filter goes to the engine now
+				   that the bus is known to be CAN. */
+				applyEngineFilter();
 				// a benign answer, so that what follows it is treated as it was
 				lastRxMsg = "OK";
 			}
@@ -1575,6 +1669,20 @@ public class ElmProt
 				setStatus(status != STAT.ECU_DETECT ? STAT.CONNECTING : status);
 				// NO break here
 			case QMARK:
+				if (lastCommand != null
+					&& new String(lastCommand).trim().toUpperCase(java.util.Locale.US)
+						.startsWith(CMD.SETCANRXFLT.toString()))
+				{
+					/* His K5: this adapter does not take the filter. It is cleared, the
+					   connection goes on the way it does today and the count of one is
+					   not used, because both computers answer again. */
+					log.info("the adapter refused the filter: it is not used on this connection");
+					filterRefused = true;
+					engineFilterSet = false;
+					filterAccepted = false;
+					pushCommand(CMD.CLRCANRXFLT, 0);
+				}
+				// NO break here
 			case NODATA:
 			case OK:
 			case ERROR:
@@ -1593,6 +1701,20 @@ public class ElmProt
 				// remember this as last received message
 				// do NOT respond immediately
 				lastRxMsg = bufferStr;
+				if ("OK".equalsIgnoreCase(bufferStr.trim()) && lastCommand != null)
+				{
+					String asked = new String(lastCommand).trim().toUpperCase(java.util.Locale.US);
+					if (asked.startsWith(CMD.SETCANRXFLT.toString()))
+					{
+						// His K5: the adapter said OK, so only one computer is heard now
+						// and the counted request may be used
+						filterAccepted = true;
+					}
+					else if (asked.startsWith(CMD.CLRCANRXFLT.toString()))
+					{
+						filterAccepted = false;
+					}
+				}
 				break;
 
 			case STOPPED:
@@ -1825,7 +1947,13 @@ public class ElmProt
 							}
 							
 							// all queued commands are sent -> we are done detecting ECUs
-							setStatus(status == STAT.ECU_DETECT ? STAT.ECU_DETECTED : status);
+							boolean doneDetecting = status == STAT.ECU_DETECT;
+							setStatus(doneDetecting ? STAT.ECU_DETECTED : status);
+							if (doneDetecting)
+							{
+								// two computers: only the engine is heard from now on
+								applyEngineFilter();
+							}
 							
 							switch (service)
 							{
