@@ -211,4 +211,16 @@ public class FilterTest
 		assertTrue("the filter moves to the second computer: " + link.sent(),
 			sent("ATCRA7E9"));
 	}
+
+	@Test
+	public void hisChoiceGoesOutAtOnce()
+	{
+		link.answerDetectionFromTwoComputers();
+		connectOnCan();
+		// he picks a computer on the page: the filter command must leave the queue at
+		// once, not wait for some other answer to flush it
+		prot.setEcuAddress(0x7E9);
+		assertTrue("the filter of the chosen computer went out: " + link.sent(),
+			sent("ATCRA7E9"));
+	}
 }

@@ -755,6 +755,10 @@ public class ElmProt
 		// set/clear RX filter
 		pushCommand((selectedEcuAddress != 0) ? CMD.SETCANRXFLT : CMD.CLRCANRXFLT,
 			selectedEcuAddress);
+		/* His K5: the commands are on the queue and must go out now. Without this they
+		   sat there until some other answer happened to flush the queue, which is the
+		   same fault the engine filter and the next computer's filter had. */
+		sendQueuedTelegram();
 	}
 	
 	/**
