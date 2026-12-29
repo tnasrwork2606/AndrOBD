@@ -12,6 +12,8 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.List;
+
 /**
  * His K5: the detection answers arrive in more than one form - with and without the
  * spaces an adapter may ignore being told to drop - and on the K-line as before. The
@@ -137,11 +139,22 @@ public class DetectionFormsTest
 			link.sent().toString().contains("ATCRA"));
 	}
 
-	/*
-	 * A K-line answer WITH spaces ("48 6B 10 41 00 BE 3E B8 11") is not covered here:
-	 * it throws NumberFormatException in the ISO multi line branch of ElmProt, which
-	 * reads the first two characters as a hex number. That branch is untouched by this
-	 * work and b12 has the same code, so it is an older defect of its own and is
-	 * reported rather than papered over with a test that cannot pass.
-	 */
+	@Test
+	public void theKlineFormWithSpacesIsReadLikeTheOneWithout()
+	{
+		/* His K5 follow-up: an adapter which ignores ATS0 writes spaces between the
+		   bytes. That form threw NumberFormatException in the ISO handling; it must
+		   go through the same path and send the same commands as the form without. */
+		detecting("48 6B 10 41 00 BE 3E B8 11");
+		List<String> spaced = new java.util.ArrayList<String>(link.sent());
+
+		setUp();
+		detecting("486B104100BE3EB811");
+		List<String> plain = link.sent();
+
+		assertEquals("the same commands go out: " + spaced + " against " + plain,
+			plain, spaced);
+		assertFalse("and no CAN filter command on the K-line: " + spaced,
+			spaced.toString().contains("ATCRA"));
+	}
 }

@@ -2173,6 +2173,17 @@ public class ElmProt
 					answerMatched = false;
 					return result;
 				}
+				if (bufferStr.indexOf(' ') >= 0 && !CanFrames.hasHeader(bufferStr))
+				{
+					/* His K5 follow-up: an adapter which ignores the command to drop the
+					   spaces writes them between the bytes, and the ISO and K-line
+					   handling below reads them as data - a spaced K-line answer threw
+					   NumberFormatException while its address was read. They are taken
+					   out here, so the form with spaces goes through exactly the same
+					   path as the form without. */
+					bufferStr = withoutSpaces(bufferStr);
+					buffer = bufferStr.toCharArray();
+				}
 				// if we are still initializing check for address entries
 				switch (status)
 				{
