@@ -191,6 +191,22 @@ public final class CanFrames
 	}
 
 	/**
+	 * His K5: the protocol hands the bytes after the service and the PID to the parse,
+	 * and on CAN the first of them is the number of items. This drops that byte.
+	 *
+	 * @param payloadHex the bytes after the service and the PID, hex digits
+	 * @return the same bytes without the leading item count
+	 */
+	public static String withoutLeadingCountHex(String payloadHex)
+	{
+		if (payloadHex == null || payloadHex.length() < 4)
+		{
+			return payloadHex;
+		}
+		return payloadHex.substring(2);
+	}
+
+	/**
 	 * @param payloadHex the payload of an answer as the protocol holds it, hex digits
 	 * @param service the service it belongs to
 	 * @return the same payload without the announced item count, ready to be parsed

@@ -159,6 +159,14 @@ public class ObdProt extends ProtoHeader
         {
             return false;
         }
+        // an engine address which is really there wins over the fallback
+        for (String one : known)
+        {
+            if (one != null && ("7E8".equalsIgnoreCase(one) || "18DAF110".equalsIgnoreCase(one)))
+            {
+                return false;
+            }
+        }
         // no engine address seen: the first one which answered carries the engine
         for (String one : known)
         {
@@ -1142,9 +1150,13 @@ public class ObdProt extends ProtoHeader
                                 String infoPayload = String.valueOf(getPayLoad(buffer));
                                 if (canProtocol)
                                 {
-                                    // only CAN announces the item count in the first byte;
-                                    // on K-line the payload is left exactly as it arrives
-                                    infoPayload = CanFrames.withoutCountHex(infoPayload, msgService);
+                                    /* only CAN announces the item count in the first byte,
+                                       and the protocol hands the bytes after the service
+                                       and the PID here, so that byte is the first one:
+                                       read as data it showed up as a value of its own
+                                       (his BMW: 0x14 read as twenty). On K-line the
+                                       payload is left exactly as it arrives. */
+                                    infoPayload = CanFrames.withoutLeadingCountHex(infoPayload);
                                 }
                                 // kept per computer: the engine's answer must not be
                                 // overwritten by the transmission computer's
