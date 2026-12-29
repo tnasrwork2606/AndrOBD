@@ -2300,7 +2300,26 @@ public class ElmProt
 											break;
 										}
 									}
-									// no break here ...
+									// no break here: the vehicle info asks its PIDs like
+									// the live data does. Nothing may be inserted between
+									// these two cases - his review of 1383992a found the
+									// codes block there, which ended the vehicle info page
+									// after one request.
+								case OBD_SVC_DATA:
+								case OBD_SVC_FREEZEFRAME:
+								{
+									if (service == OBD_SVC_FREEZEFRAME && pidsWrapped)
+									{
+										// His K8 follow-up: the frame's values have all been
+										// asked once, so this page is done as well
+										pageValuesRead = true;
+									}
+									// otherwise the next PID will be requested
+									writeTelegram(emptyBuffer, service, getNextSupportedPid());
+									// reduce OBD timeout towards minimum limit
+									mAdaptiveTiming.adapt(false);
+								}
+								break;
 								case OBD_SVC_READ_CODES:
 								case OBD_SVC_PENDINGCODES:
 								case OBD_SVC_PERMACODES:
@@ -2315,21 +2334,6 @@ public class ElmProt
 										break;
 									}
 									pageValuesRead = true;
-								}
-								break;
-								case OBD_SVC_DATA:
-								case OBD_SVC_FREEZEFRAME:
-								{
-									if (service == OBD_SVC_FREEZEFRAME && pidsWrapped)
-									{
-										// His K8 follow-up: the frame's values have all been
-										// asked once, so this page is done as well
-										pageValuesRead = true;
-									}
-									// otherwise the next PID will be requested
-									writeTelegram(emptyBuffer, service, getNextSupportedPid());
-									// reduce OBD timeout towards minimum limit
-									mAdaptiveTiming.adapt(false);
 								}
 								break;
 								
