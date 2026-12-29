@@ -182,6 +182,19 @@ public final class CanFrames
 		return text.substring(0, 4) + text.substring(6);
 	}
 
+
+	/**
+	 * @param address the computer which sent the answer
+	 * @param payloadHex the payload of the whole answer, hex digits
+	 * @param service the service it belongs to
+	 * @return the answer, with the number of items it announces when it announces one
+	 */
+	public static CanFrames of(String address, String payloadHex, int service)
+	{
+		byte[] data = bytes(normalise(payloadHex));
+		return new CanFrames(address, data, countOf(data, service));
+	}
+
 	private static String normalise(String line)
 	{
 		if (line == null)
