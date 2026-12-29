@@ -526,6 +526,13 @@ public class MainActivity extends PluginManager
                             {
                                 ab.hide();
                             }
+                            /* His review of 1383992a: the padding of the page was
+                               computed with the action bar's height, and hiding or
+                               showing the bar does not start an inset pass by itself, so
+                               the page kept an empty band the height of the bar after it
+                               hid. The pass is asked for here, and the height is read
+                               fresh in it. */
+                            requestPageInsets();
                         }
                         break;
                 }
@@ -966,6 +973,9 @@ public class MainActivity extends PluginManager
      */
     private void applyPageInsets(final View page)
     {
+        // the page whose padding is kept clear of the bars, so a hidden action bar can
+        // have it computed again
+        insetPage = page;
         final int baseLeft = page.getPaddingLeft();
         final int baseTop = page.getPaddingTop();
         final int baseRight = page.getPaddingRight();
@@ -987,6 +997,21 @@ public class MainActivity extends PluginManager
                 }
             });
         ViewCompat.requestApplyInsets(page);
+    }
+
+    /** the page whose padding keeps clear of the bars */
+    private View insetPage;
+
+    /**
+     * His review of 1383992a: the padding is computed again, so the empty band the
+     * action bar left behind when it hid goes away and comes back when it shows.
+     */
+    private void requestPageInsets()
+    {
+        if (insetPage != null)
+        {
+            ViewCompat.requestApplyInsets(insetPage);
+        }
     }
 
     /** @return the height of the action bar of this page, 0 when it has none */

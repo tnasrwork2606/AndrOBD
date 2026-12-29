@@ -6,8 +6,11 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+
+import java.io.File;
 
 /**
  * His K8: the page starts at the top of the screen, under the status bar and the
@@ -39,6 +42,51 @@ public class PageInsetsTest
 	{
 		assertEquals("no status bar, no action bar", 0, PageInsets.top(0, 0, 0));
 		assertEquals("no navigation bar", 0, PageInsets.bottom(0, 0));
+	}
+
+	/**
+	 * His review of 1383992a: when the action bar hides, the empty band it leaves has
+	 * to go, and it has to come back when the bar shows. The padding is computed again
+	 * for both, with the bar's height read fresh, so the page's own padding and the
+	 * status bar stay.
+	 */
+	@Test
+	public void theEmptyBandGoesWhenTheActionBarHidesAndComesBackWhenItShows()
+	{
+		int withTheBar = PageInsets.top(4, 100, 175);
+		int withoutTheBar = PageInsets.top(4, 100, 0);
+		assertEquals("the band is the action bar's height", 175, withTheBar - withoutTheBar);
+		assertEquals("the status bar and the page's own padding stay", 104, withoutTheBar);
+		assertEquals("and the band is back with the bar", withTheBar, PageInsets.top(4, 100, 175));
+	}
+
+	/**
+	 * And the app asks for that computation: hiding or showing the action bar starts an
+	 * inset pass, which it did not before, so the band stayed.
+	 */
+	@Test
+	public void theAppAsksForTheInsetsWhenTheActionBarHides()
+	{
+		File file = new File("androbd/src/main/java/com/fr3ts0n/ecu/gui/androbd/MainActivity.java");
+		if (!file.isFile())
+		{
+			file = new File("../androbd/src/main/java/com/fr3ts0n/ecu/gui/androbd/MainActivity.java");
+		}
+		String text;
+		try
+		{
+			text = new String(java.nio.file.Files.readAllBytes(file.toPath()),
+				java.nio.charset.Charset.forName("UTF-8"));
+		}
+		catch (java.io.IOException failure)
+		{
+			throw new IllegalStateException("cannot read " + file.getAbsolutePath(), failure);
+		}
+		int hide = text.indexOf("ab.hide();");
+		int ask = text.indexOf("requestPageInsets();", hide);
+		assertTrue("the inset pass is asked for after the bar hides", hide > 0 && ask > hide);
+		assertTrue("and the page's padding is computed again there",
+			text.contains("ViewCompat.requestApplyInsets(insetPage)"));
 	}
 
 	@Test
