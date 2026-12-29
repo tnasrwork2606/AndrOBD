@@ -756,7 +756,8 @@ public class ElmProt
 	 * order the page asks them. They are pushed, so they come out stored, pending,
 	 * permanent.
 	 */
-	private void queueCodeRequests()
+	@Override
+	protected void queueCodeRequests()
 	{
 		pushTelegram(String.format(java.util.Locale.US, "%02X", Integer.valueOf(OBD_SVC_PERMACODES)));
 		pushTelegram(String.format(java.util.Locale.US, "%02X", Integer.valueOf(OBD_SVC_PENDINGCODES)));
@@ -2341,8 +2342,14 @@ public class ElmProt
 							{
 								// set status to initialized
 								setStatus(STAT.INITIALIZED);
-								// push custom init commands
-								cmdStack.addAll(customInitCommands);
+								/* his point 8: the custom commands go on the queue the
+								   same way as every other command, so the kinds stay in
+								   step with the queue; the list is kept reversed and the
+								   queue is a stack, so they come out in the order set */
+								for (String custom : customInitCommands)
+								{
+									pushTelegram(custom);
+								}
 								// initiate query of connected ECUs
 								queryEcus();
 								break;

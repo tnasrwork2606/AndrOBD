@@ -1674,6 +1674,18 @@ public class ObdProt extends ProtoHeader
         }
     }
 
+    /**
+     * His review of 1383992a, point 8: the three code requests go on the queue through
+     * one method, so a command and its kind stay in one place. The protocol which knows
+     * the kinds overrides this; here the plain queue is enough.
+     */
+    protected void queueCodeRequests()
+    {
+        cmdStack.add(String.format("%02X", OBD_SVC_READ_CODES));
+        cmdStack.add(String.format("%02X", OBD_SVC_PENDINGCODES));
+        cmdStack.add(String.format("%02X", OBD_SVC_PERMACODES));
+    }
+
     /** his review of 1383992a, point 7: the car answered the freeze frame request */
     private static volatile boolean freezeFrameAnswered;
 
@@ -1751,9 +1763,7 @@ public class ObdProt extends ProtoHeader
             case OBD_SVC_PERMACODES:
                 numCodes = 0;
                 // Queue requests for reading all trouble codes
-                cmdStack.add(String.format("%02X", OBD_SVC_READ_CODES));
-                cmdStack.add(String.format("%02X", OBD_SVC_PENDINGCODES));
-                cmdStack.add(String.format("%02X", OBD_SVC_PERMACODES));
+                queueCodeRequests();
                 // read PID number of codes ...
                 writeTelegram(emptyBuffer, OBD_SVC_DATA, 1);
                 break;
