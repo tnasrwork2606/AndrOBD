@@ -63,8 +63,42 @@ final class ComputerRows
 	 */
 	static List<Row> rows()
 	{
+		return rows(null);
+	}
+
+	/**
+	 * @param detected the addresses the detection found, or null when they are not
+	 *                 known here; a computer which answered nothing still gets a row,
+	 *                 so the page can say "No answer" under its name
+	 * @return one row per computer, engine first
+	 */
+	static List<Row> rows(java.util.Set<Integer> detected)
+	{
 		List<Row> out = new ArrayList<Row>();
-		for (String address : ObdProt.getVehicleInfoAddresses())
+		java.util.List<String> addresses = new ArrayList<String>(ObdProt.getVehicleInfoAddresses());
+		if (detected != null)
+		{
+			for (Integer one : detected)
+			{
+				String text = addressText(one.intValue());
+				if (!addresses.contains(text))
+				{
+					addresses.add(text);
+				}
+			}
+		}
+		java.util.Collections.sort(addresses, new java.util.Comparator<String>()
+		{
+			@Override
+			public int compare(String one, String other)
+			{
+				boolean first = ObdProt.isEngineAddress(one);
+				boolean second = ObdProt.isEngineAddress(other);
+				return first == second ? String.valueOf(one).compareTo(String.valueOf(other))
+					: (first ? -1 : 1);
+			}
+		});
+		for (String address : addresses)
 		{
 			ObdProt.LampReport lamp = null;
 			for (ObdProt.LampReport one : ObdProt.getLampReports())
@@ -79,6 +113,17 @@ final class ComputerRows
 				text(address, PID_VIN), text(address, PID_CALIBRATION), lamp));
 		}
 		return out;
+	}
+
+	/**
+	 * @param address the address of a computer
+	 * @return the address as the detection writes it: three hex digits on 11 bit,
+	 *         eight on 29 bit
+	 */
+	static String addressText(int address)
+	{
+		return address > 0x7FF ? String.format("%08X", Integer.valueOf(address))
+			: String.format("%03X", Integer.valueOf(address));
 	}
 
 	/**

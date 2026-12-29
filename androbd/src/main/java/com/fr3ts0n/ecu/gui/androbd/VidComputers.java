@@ -1,0 +1,88 @@
+/*
+ * Yaris Monitor - the vehicle info page with more than one computer on the bus
+ * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
+ */
+
+package com.fr3ts0n.ecu.gui.androbd;
+
+import com.fr3ts0n.ecu.EcuDataPv;
+import com.fr3ts0n.pvs.PvList;
+
+import java.util.List;
+
+/**
+ * His K5: with two computers on the bus the vehicle info of one overwrote the
+ * other's. This builds the page's list with one block per computer, the engine
+ * first, each under its own name; a computer which did not answer says so and the
+ * page carries on with the next one.
+ */
+final class VidComputers
+{
+	/** what the page says under a computer which reported nothing */
+	static final String NO_ANSWER = "No answer";
+
+	private VidComputers()
+	{
+	}
+
+	/**
+	 * @param rows the computers, engine first, as ComputerRows gives them
+	 * @return the list the vehicle info page shows, one block per computer
+	 */
+	static PvList build(List<ComputerRows.Row> rows)
+	{
+		PvList list = new PvList();
+		int index = 0;
+		for (ComputerRows.Row row : rows)
+		{
+			list.put(Integer.valueOf(index), heading(index, row.name));
+			index++;
+			list.put(Integer.valueOf(index), line(index, "VIN", text(row.vin)));
+			index++;
+			list.put(Integer.valueOf(index),
+				line(index, "Calibration ID", text(row.calibration)));
+			index++;
+			if (row.lamp != null)
+			{
+				String lamp = row.lamp.lampOn
+					? "Lamp on, " + row.lamp.codeCount + " code(s)"
+					: "Lamp off, " + row.lamp.codeCount + " code(s)";
+				list.put(Integer.valueOf(index), line(index, "Lamp", lamp));
+				index++;
+			}
+		}
+		return list;
+	}
+
+	/**
+	 * @param rows the computers, engine first
+	 * @return true when the page has more than one computer to show
+	 */
+	static boolean several(List<ComputerRows.Row> rows)
+	{
+		return rows != null && rows.size() > 1;
+	}
+
+	private static String text(String value)
+	{
+		return (value == null || value.isEmpty()) ? NO_ANSWER : value;
+	}
+
+	private static EcuDataPv heading(int index, String name)
+	{
+		EcuDataPv pv = new EcuDataPv();
+		pv.put((int) EcuDataPv.FID_PID, (Object) Integer.valueOf(index));
+		pv.put((int) EcuDataPv.FID_DESCRIPT, (Object) name);
+		pv.put((int) EcuDataPv.FID_VALUE, (Object) "");
+		return pv;
+	}
+
+	private static EcuDataPv line(int index, String name, String value)
+	{
+		EcuDataPv pv = new EcuDataPv();
+		pv.put((int) EcuDataPv.FID_PID, (Object) Integer.valueOf(index));
+		pv.put((int) EcuDataPv.FID_DESCRIPT, (Object) name);
+		pv.put((int) EcuDataPv.FID_VALUE, (Object) value);
+		return pv;
+	}
+}

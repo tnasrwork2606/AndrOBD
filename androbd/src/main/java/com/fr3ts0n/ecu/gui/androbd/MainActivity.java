@@ -228,6 +228,10 @@ public class MainActivity extends PluginManager
      */
     private static ObdItemAdapter mPidAdapter;
     private static VidItemAdapter mVidAdapter;
+
+    /** His K5: the vehicle info page with more than one computer on the bus */
+    private static VidItemAdapter mVidComputersAdapter;
+    private static final PvList mVidComputersList = new PvList();
     private static TidItemAdapter mTidAdapter;
     private static DfcItemAdapter mDfcAdapter;
     private static PluginDataAdapter mPluginDataAdapter;
@@ -592,6 +596,7 @@ public class MainActivity extends PluginManager
         // Set up all data adapters
         mPidAdapter = new ObdItemAdapter(this, R.layout.obd_item, ObdProt.PidPvs);
         mVidAdapter = new VidItemAdapter(this, R.layout.obd_item, ObdProt.VidPvs);
+        mVidComputersAdapter = new VidItemAdapter(this, R.layout.obd_item, mVidComputersList);
         mTidAdapter = new TidItemAdapter(this, R.layout.obd_item, ObdProt.VidPvs);
         mDfcAdapter = new DfcItemAdapter(this, R.layout.obd_item, ObdProt.tCodes);
         mPluginDataAdapter = new PluginDataAdapter(this, R.layout.obd_item, mPluginPvs);
@@ -2672,7 +2677,29 @@ public class MainActivity extends PluginManager
                 setContentView(R.layout.startup_layout);
                 // intentionally no break to initialize adapter
             case ObdProt.OBD_SVC_VEH_INFO:
+                /* His K5: one computer keeps the page exactly as it is; two computers
+                   each get their own block, the engine first, and a computer which did
+                   not answer says so instead of leaving the page empty. Anything which
+                   goes wrong falls back to the list of today. */
                 currDataAdapter = mVidAdapter;
+                try
+                {
+                    java.util.List<ComputerRows.Row> rows =
+                        ComputerRows.rows(CommService.elm.getEcuAddresses());
+                    if (VidComputers.several(rows))
+                    {
+                        mVidComputersList.clear();
+                        mVidComputersList.putAll(VidComputers.build(rows));
+                        currDataAdapter = mVidComputersAdapter;
+                    }
+                }
+                catch (RuntimeException e)
+                {
+                    // a page which cannot be built is the page of today, never a crash
+                    android.util.Log.w("YarisMonitor",
+                        "vehicle info page of the computers failed, using the plain list", e);
+                    currDataAdapter = mVidAdapter;
+                }
                 break;
         }
 
