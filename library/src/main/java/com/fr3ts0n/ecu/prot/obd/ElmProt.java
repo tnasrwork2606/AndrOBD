@@ -735,6 +735,35 @@ public class ElmProt
 	}
 
 	/**
+	 * His review of 1383992a, point 5: the question which waited for the filter's OK. A
+	 * page of codes asks three questions of each computer, the other pages ask for the
+	 * next PID.
+	 */
+	private void queueTheWaitingRequest()
+	{
+		if (service == OBD_SVC_READ_CODES || service == OBD_SVC_PENDINGCODES
+			|| service == OBD_SVC_PERMACODES)
+		{
+			queueCodeRequests();
+			sendQueuedTelegram();
+			return;
+		}
+		pushTelegram(nextRequestTelegram());
+	}
+
+	/**
+	 * His review of 1383992a, point 5: the three code requests of one computer, in the
+	 * order the page asks them. They are pushed, so they come out stored, pending,
+	 * permanent.
+	 */
+	private void queueCodeRequests()
+	{
+		pushTelegram(String.format(java.util.Locale.US, "%02X", Integer.valueOf(OBD_SVC_PERMACODES)));
+		pushTelegram(String.format(java.util.Locale.US, "%02X", Integer.valueOf(OBD_SVC_PENDINGCODES)));
+		pushTelegram(String.format(java.util.Locale.US, "%02X", Integer.valueOf(OBD_SVC_READ_CODES)));
+	}
+
+	/**
 	 * His K5: the requests of a group go out only once the filter for that computer is
 	 * in place and the adapter has said OK to it. Until then the filter command is on
 	 * its way and the request waits, so no answer of the other computer can be taken
@@ -2068,7 +2097,7 @@ public class ElmProt
 						{
 							// the request which was waiting for this OK goes out now
 							groupRequestDue = false;
-							pushTelegram(nextRequestTelegram());
+							queueTheWaitingRequest();
 						}
 					}
 					else if (commandKindOnLine == KIND_FILTER_CLEAR)
@@ -2359,11 +2388,17 @@ public class ElmProt
 								case OBD_SVC_PERMACODES:
 								{
 									/* His K5 review, item 10: the codes of this computer
-									   are in, so the same question goes to the next one
+									   are in, so the same questions go to the next one
 									   before the page is done. Without this the codes of
 									   the second computer were never asked at all. */
 									if (advanceToNextComputer())
 									{
+										/* His review of 1383992a, point 5: the second
+										   computer was asked only 03, because only the
+										   first computer's three requests were queued
+										   when the page opened. Its three requests wait
+										   for the filter of that computer and then go out
+										   together, stored, pending and permanent. */
 										writeTelegram(emptyBuffer, service, 0);
 										break;
 									}
