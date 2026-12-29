@@ -356,6 +356,24 @@ public final class PollPlanner
 		   and the slow group took the fourth. The medium group is exempt from that
 		   rule now: when one of them is due it is served, and the fast readings keep
 		   their own rate because they are still served first whenever they are due. */
+		/* His review of 1383992a, point 4: on a car without the throttle pair the medium
+		   readings were almost never chosen. A slow reading which is merely old is more
+		   overdue than a medium one which is due, so the medium exemption came too late
+		   and 49, 4A and 4C reached 4.1 s, at worst 8.1 s, at his 45 PIDs and 19.2
+		   answers a second. When a fast reading has gone out since the last other one
+		   and a medium reading is past its period, the most overdue medium goes now, and
+		   the run of fast readings is not reset, so the fast four keep their own rate. */
+		boolean mediumByHisRule = false;
+		if (!pairEnabled && fastRun >= 1)
+		{
+			Integer mediumPick = mostOverdueMedium(supported, now);
+			if (mediumPick != null)
+			{
+				chosen = mediumPick;
+				mediumByHisRule = true;
+			}
+		}
+
 		boolean medium = groupOf(chosen.intValue()) == GROUP_MEDIUM;
 		if (!pairEnabled && !isFast(chosen.intValue()) && !medium && fastRun < 3)
 		{
@@ -368,7 +386,11 @@ public final class PollPlanner
 			}
 		}
 		lastRequest.put(chosen, Long.valueOf(now));
-		notePick(chosen.intValue());
+		if (!mediumByHisRule)
+		{
+			// his point 4: a medium taken by that rule does not end the run of fast ones
+			notePick(chosen.intValue());
+		}
 		wrapped = allRequested(supported);
 
 		if (pairEnabled && chosen.intValue() == PID_TP && hasPid(supported, PID_TP_B))
@@ -382,6 +404,38 @@ public final class PollPlanner
 	private static void notePick(int pid)
 	{
 		fastRun = isFast(pid) ? fastRun + 1 : 0;
+	}
+
+	/**
+	 * His review of 1383992a, point 4: the medium reading which is past its period and
+	 * has waited longest.
+	 *
+	 * @param supported the readings the car supports
+	 * @param now the moment
+	 * @return that reading, or null when no medium reading is past its period
+	 */
+	private static Integer mostOverdueMedium(Collection<ObdPid> supported, long now)
+	{
+		Integer best = null;
+		long bestOverdue = 0L;
+		for (ObdPid obdPid : supported)
+		{
+			int code = obdPid.intValue();
+			if (groupOf(code) != GROUP_MEDIUM)
+			{
+				continue;
+			}
+			Long last = lastRequest.get(Integer.valueOf(code));
+			long period = periodOf(code);
+			long overdue = (last == null)
+				? Long.MAX_VALUE / 4 : now - last.longValue() - period;
+			if (overdue > bestOverdue)
+			{
+				bestOverdue = overdue;
+				best = Integer.valueOf(code);
+			}
+		}
+		return best;
 	}
 
 	/**
