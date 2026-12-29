@@ -223,4 +223,31 @@ public class FilterTest
 		assertTrue("the filter of the chosen computer went out: " + link.sent(),
 			sent("ATCRA7E9"));
 	}
+
+	/**
+	 * His K5 review, blocker 1: the clear command and the set command are the same
+	 * text, so a "?" to the clear used to be read as a refused set and the clear was
+	 * sent again and again. It is sent once, and the connection goes on without a
+	 * filter.
+	 */
+	@Test
+	public void aRefusedClearIsSentOnceAndNotTakenForARefusedSet()
+	{
+		link.answerDetectionFromTwoComputers();
+		link.questionFor("ATCRA");
+		connectOnCan();
+
+		prot.setEcuAddress(0);
+		link.advance(20000L);
+
+		int clears = 0;
+		for (String command : link.sent())
+		{
+			if ("ATCRA".equals(command))
+			{
+				clears++;
+			}
+		}
+		assertEquals("the clear is sent once, not for ever: " + link.sent(), 1, clears);
+	}
 }

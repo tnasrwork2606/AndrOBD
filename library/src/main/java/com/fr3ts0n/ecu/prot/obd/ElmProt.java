@@ -842,6 +842,8 @@ public class ElmProt
 		{
 			// get last cmd stack element
 			String cmd = cmdStack.pop();
+			commandKindOnLine = cmdKinds.isEmpty() ? KIND_OTHER
+				: cmdKinds.pop().intValue();
 			// send the telegram
 			sendTelegram(cmd.toCharArray());
 		}
@@ -1064,6 +1066,7 @@ public class ElmProt
 	private void haltLine(long nowMs, String why)
 	{
 		cmdStack.clear();
+		cmdKinds.clear();
 		clearOutstandingCommand();
 		halted = true;
 		haltedAtMs = nowMs;
@@ -1083,6 +1086,7 @@ public class ElmProt
 		// the line was quiet for a second: whatever was on it is lost
 		clearOutstandingCommand();
 		cmdStack.clear();
+		cmdKinds.clear();
 		if (service == OBD_SVC_NONE)
 		{
 			return false;
@@ -1439,8 +1443,40 @@ public class ElmProt
 	private void pushCommand(CMD cmdID, int param)
 	{
 		String cmd = createCommand(cmdID, param);
-		pushTelegram(cmd);
+		pushTelegram(cmd, kindOf(cmdID));
 	}
+
+	/** no command kind worth remembering */
+	private static final int KIND_OTHER = 0;
+	/** the command on the line sets the receive filter */
+	private static final int KIND_FILTER_SET = 1;
+	/** the command on the line clears the receive filter */
+	private static final int KIND_FILTER_CLEAR = 2;
+
+	/**
+	 * His K5 review: SETCANRXFLT and CLRCANRXFLT are the same text, "CRA", and differ
+	 * only in whether an address is passed, so the answer cannot be attributed by
+	 * reading the command text. Every queued command therefore carries what it is,
+	 * and the kind of the command which is on the line is remembered when it is sent.
+	 */
+	private static int kindOf(CMD cmdID)
+	{
+		if (cmdID == CMD.SETCANRXFLT)
+		{
+			return KIND_FILTER_SET;
+		}
+		if (cmdID == CMD.CLRCANRXFLT)
+		{
+			return KIND_FILTER_CLEAR;
+		}
+		return KIND_OTHER;
+	}
+
+	/** the kind of the command which is on the line now */
+	private volatile int commandKindOnLine = KIND_OTHER;
+
+	/** the kinds of the queued commands, in step with the queue itself */
+	private final java.util.ArrayDeque<Integer> cmdKinds = new java.util.ArrayDeque<Integer>();
 
 	/**
 	 * queue generic telegram buffer to command stack
@@ -1448,7 +1484,20 @@ public class ElmProt
 	 */
 	private void pushTelegram(String tgm)
 	{
-		if (tgm != null && !tgm.isEmpty()) { cmdStack.push(tgm); }
+		pushTelegram(tgm, KIND_OTHER);
+	}
+
+	/**
+	 * @param tgm the command
+	 * @param kind what it is, so its answer can be attributed without reading it
+	 */
+	private void pushTelegram(String tgm, int kind)
+	{
+		if (tgm != null && !tgm.isEmpty())
+		{
+			cmdStack.push(tgm);
+			cmdKinds.push(Integer.valueOf(kind));
+		}
 	}
 	
 	/**
@@ -1844,9 +1893,7 @@ public class ElmProt
 				setStatus(status != STAT.ECU_DETECT ? STAT.CONNECTING : status);
 				// NO break here
 			case QMARK:
-				if (lastCommand != null
-					&& new String(lastCommand).trim().toUpperCase(java.util.Locale.US)
-						.startsWith(CMD.SETCANRXFLT.toString()))
+				if (commandKindOnLine == KIND_FILTER_SET)
 				{
 					/* His K5: this adapter does not take the filter. It is cleared, the
 					   connection goes on the way it does today and the count of one is
@@ -1878,8 +1925,7 @@ public class ElmProt
 				lastRxMsg = bufferStr;
 				if ("OK".equalsIgnoreCase(bufferStr.trim()) && lastCommand != null)
 				{
-					String asked = new String(lastCommand).trim().toUpperCase(java.util.Locale.US);
-					if (asked.startsWith(CMD.SETCANRXFLT.toString()))
+					if (commandKindOnLine == KIND_FILTER_SET)
 					{
 						// His K5: the adapter said OK, so only one computer is heard now
 						// and the counted request may be used
@@ -1891,7 +1937,7 @@ public class ElmProt
 							pushTelegram(nextRequestTelegram());
 						}
 					}
-					else if (asked.startsWith(CMD.CLRCANRXFLT.toString()))
+					else if (commandKindOnLine == KIND_FILTER_CLEAR)
 					{
 						filterAccepted = false;
 					}
