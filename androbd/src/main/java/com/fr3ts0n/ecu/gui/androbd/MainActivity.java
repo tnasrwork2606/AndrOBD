@@ -861,6 +861,13 @@ public class MainActivity extends PluginManager
             carQuestionStore.close();
             carQuestionStore = null;
         }
+        // and so is the one the computer choice is kept in
+        if (ecuStore != null)
+        {
+            ecuStore.close();
+            ecuStore = null;
+            ecuSelection = null;
+        }
 
         // the message check must not outlive the page
         mHandler.removeCallbacks(messageCheck);
@@ -1799,12 +1806,56 @@ public class MainActivity extends PluginManager
                     {
                         int address = addrArray[which];
                         CommService.elm.setEcuAddress(address);
-                        prefs.edit().putInt(PRESELECT.LAST_ECU_ADDRESS.toString(), address)
-                                .apply();
+                        // his K5 correction: the choice belongs to this car, kept in the
+                        // trips' meta under ecu_choice_<car id>. Before the car is known
+                        // it is this connection's choice and is saved once it is known.
+                        ecuSelection().handChoice(address, LiveValues.getCarId());
                     }
                 })
                 .show();
     }
+
+    /** the computer choice of this connection, and the store it is kept in */
+    private EcuSelection ecuSelection;
+    private TripStore ecuStore;
+
+    /** @return the choice of this connection, kept per car in the trips' meta */
+    private EcuSelection ecuSelection()
+    {
+        boolean demo = TripService.isDemoRecording();
+        if (ecuStore != null && ecuStore.isDemo() != demo)
+        {
+            ecuStore.close();
+            ecuStore = null;
+            ecuSelection = null;
+        }
+        if (ecuSelection == null)
+        {
+            if (ecuStore == null)
+            {
+                ecuStore = new TripStore(this, demo);
+            }
+            final TripStore store = ecuStore;
+            ecuSelection = new EcuSelection(new EcuChoiceMemo(new EcuChoiceMemo.Meta()
+            {
+                @Override
+                public String get(String key)
+                {
+                    return store.getMeta(key);
+                }
+
+                @Override
+                public void set(String key, String value)
+                {
+                    store.setMeta(key, value);
+                }
+            }));
+        }
+        return ecuSelection;
+    }
+
+    /** the car the choice was last looked up for, so a new car is noticed */
+    private long ecuCarId;
 
     private void selectEcu(final Set<Integer> ecuAdresses)
     {
@@ -1812,10 +1863,33 @@ public class MainActivity extends PluginManager
         {
             return;
         }
-        int saved = istRestoreWanted(PRESELECT.LAST_ECU_ADDRESS)
-            ? prefs.getInt(PRESELECT.LAST_ECU_ADDRESS.toString(), 0)
-            : 0;
-        int chosen = EcuChoice.choose(ecuAdresses, saved);
+        ecuCarId = LiveValues.getCarId();
+        int chosen = ecuSelection().chooseFor(ecuAdresses, ecuCarId);
+        if (chosen != 0)
+        {
+            CommService.elm.setEcuAddress(chosen);
+        }
+    }
+
+    /**
+     * His K5 correction: the car is recognised, or he answered the question, while
+     * the connection runs. The choice of that car is used from now on, and a hand
+     * choice made before the car was known is saved for it.
+     */
+    private void recheckEcuForTheCar()
+    {
+        long carId = LiveValues.getCarId();
+        if (carId == ecuCarId || CommService.elm == null)
+        {
+            return;
+        }
+        Set<Integer> detected = CommService.elm.getEcuAddresses();
+        if (detected == null || detected.isEmpty())
+        {
+            return;
+        }
+        ecuCarId = carId;
+        int chosen = ecuSelection().carKnown(carId, detected);
         if (chosen != 0)
         {
             CommService.elm.setEcuAddress(chosen);
@@ -1907,6 +1981,7 @@ public class MainActivity extends PluginManager
         public void run()
         {
             showStallMessage();
+            recheckEcuForTheCar();
             mHandler.postDelayed(this, MESSAGE_CHECK_MS);
         }
     };
