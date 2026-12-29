@@ -1453,6 +1453,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 			supervisor.setServiceLimitMs(LiveDataPolicy.OTHER_SERVICE_LIMIT_MS);
 		}
 
+		/* His K8 follow-up: freeze frame and vehicle information tell the supervisor
+		   when they are done - every value asked once, or ten seconds without a new
+		   answer - so the live data comes back without the old one minute wait. */
+		supervisor.notePageProgress(CommService.elm.hasPageValuesRead(),
+			ObdProt.getLastRxMs());
+
 		ServiceSupervisor.Step step = supervisor.update(service,
 			!ObdProt.isBusy(), ObdProt.isAnswerComplete(),
 			adapterReady, ObdProt.getLastLiveAnswerMs(), linkUp, recorder.isRecording(), now);

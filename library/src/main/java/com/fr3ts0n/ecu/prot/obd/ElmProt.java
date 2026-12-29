@@ -72,6 +72,19 @@ public class ElmProt
 	private final AnswerCount answerCount = new AnswerCount();
 	/** a normal request for the same PID is on the line, judging the count */
 	private boolean probePending;
+	/**
+	 * His K8 follow-up: true once the page which is open has been asked for all its
+	 * values once. Freeze frame and vehicle information give the live data back on
+	 * this, instead of holding it for a minute.
+	 */
+	private volatile boolean pageValuesRead;
+
+	/** @return true when the open page has read all its values once */
+	public boolean hasPageValuesRead()
+	{
+		return pageValuesRead;
+	}
+
 	/** the telegram of that probe, built when the NO DATA arrived */
 	private String probeTelegram;
 	/** the PID of the last live request, so a probe can ask the same one */
@@ -2133,6 +2146,10 @@ public class ElmProt
 										// the next one before the loop ends
 										if (!advanceToNextComputer())
 										{
+											// His K8 follow-up: every computer has now been
+											// asked everything once, so the page is done and
+											// the live data may come back
+											pageValuesRead = true;
 											// ... terminate service loop
 											break;
 										}
@@ -2141,6 +2158,12 @@ public class ElmProt
 								case OBD_SVC_DATA:
 								case OBD_SVC_FREEZEFRAME:
 								{
+									if (service == OBD_SVC_FREEZEFRAME && pidsWrapped)
+									{
+										// His K8 follow-up: the frame's values have all been
+										// asked once, so this page is done as well
+										pageValuesRead = true;
+									}
 									// otherwise the next PID will be requested
 									writeTelegram(emptyBuffer, service, getNextSupportedPid());
 									// reduce OBD timeout towards minimum limit
@@ -2676,6 +2699,8 @@ public class ElmProt
 		{
 			log.info("OBD Service: " + this.service + "->" + service);
 			this.service = service;
+			// his K8 follow-up: a new page starts from nothing
+			pageValuesRead = false;
 			
 			// send corresponding command(s)
 			switch (service)
