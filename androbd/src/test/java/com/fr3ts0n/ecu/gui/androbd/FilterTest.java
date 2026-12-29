@@ -177,4 +177,38 @@ public class FilterTest
 		assertEquals("no vehicle info request goes out before the filter is accepted: "
 			+ link.sent(), -1, firstStartingWith("09"));
 	}
+
+	@Test
+	public void hisOwnChoiceWinsOverTheSweep()
+	{
+		link.answerDetectionFromTwoComputers();
+		link.answerFor("0900", "49000800000000");
+		link.answerFor("0904", "49040141424344");
+		// he chose the second computer before the connection was made
+		prot.setEcuAddress(0x7E9);
+		connectOnCan();
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		link.advance(8000L);
+		// his choice is the computer the group asks: the filter goes to it, and the
+		// group's question follows it
+		int chosen = link.sent().indexOf("ATCRA7E9");
+		assertTrue("the filter goes to the computer he chose: " + link.sent(), chosen >= 0);
+		assertTrue("and the group's question follows it: " + link.sent(),
+			firstStartingWith("09") > chosen);
+	}
+
+	@Test
+	public void theSecondComputerGetsTheSameQuestions()
+	{
+		link.answerDetectionFromTwoComputers();
+		// a car with one vehicle info PID: 0900 announces PID 04 and nothing more,
+		// 0904 answers with a calibration ID, so the group runs and then wraps
+		link.answerFor("0900", "490010000000");
+		link.answerFor("0904", "4904014C4743");
+		connectOnCan();
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		link.advance(40000L);
+		assertTrue("the filter moves to the second computer: " + link.sent(),
+			sent("ATCRA7E9"));
+	}
 }

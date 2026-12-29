@@ -599,6 +599,71 @@ public class ElmProt
 	/** a request of the group is waiting for the adapter's OK to the filter */
 	private boolean groupRequestDue;
 
+	/** the computers to ask, engine first; his own choice leaves only that one in it */
+	private final java.util.List<Integer> sweep = new java.util.ArrayList<Integer>();
+
+	/** which of them is being asked now */
+	private int sweepAt;
+
+	/** the service the sweep was built for */
+	private int sweepService = -1;
+
+	/**
+	 * His K5: the same group of questions goes to each computer in turn, the engine
+	 * first. His own choice of a computer wins: then only that one is in the sweep.
+	 */
+	private void buildSweep()
+	{
+		sweep.clear();
+		sweepAt = 0;
+		sweepService = service;
+		if (selectedEcuAddress != 0)
+		{
+			sweep.add(Integer.valueOf(selectedEcuAddress));
+			return;
+		}
+		java.util.List<Integer> found = new java.util.ArrayList<Integer>(ecuAddresses);
+		Integer engine = engineAddress();
+		if (engine != null)
+		{
+			found.remove(engine);
+			sweep.add(engine);
+		}
+		sweep.addAll(found);
+	}
+
+	/**
+	 * His K5: the group of this computer is answered; the next computer is asked the
+	 * same questions, and the filter moves to it before its first request.
+	 *
+	 * @return true when there is another computer to ask
+	 */
+	private boolean advanceToNextComputer()
+	{
+		if (sweepService != service)
+		{
+			// the group which just ended is this service's: its list of computers is
+			// built now if no request of it had to wait for a filter
+			buildSweep();
+		}
+		if (sweep.isEmpty())
+		{
+			return false;
+		}
+		if (sweepAt + 1 >= sweep.size())
+		{
+			// every computer has been asked: the group is done
+			return false;
+		}
+		sweepAt++;
+		groupComputer = sweep.get(sweepAt).intValue();
+		filterAccepted = false;
+		engineFilterSet = false;
+		ObdProt.restartPidRun();
+		log.info(String.format("the same questions go to the next computer 0x%x", groupComputer));
+		return true;
+	}
+
 	/**
 	 * @return true when this service asks each computer in turn: the vehicle info,
 	 *         the codes and the freeze frames
@@ -630,10 +695,11 @@ public class ElmProt
 			// one computer: no filter command at all, as before
 			return true;
 		}
-		if (groupComputer == 0)
+		if (sweepService != service)
 		{
-			Integer engine = engineAddress();
-			groupComputer = engine == null ? 0 : engine.intValue();
+			// a new page, a new group: the engine is asked first again
+			buildSweep();
+			groupComputer = sweep.isEmpty() ? 0 : sweep.get(0).intValue();
 		}
 		if (filterAccepted && !filterRefused)
 		{
@@ -643,6 +709,8 @@ public class ElmProt
 		{
 			groupRequestDue = true;
 			pushCommand(CMD.SETCANRXFLT, groupComputer);
+			// the filter must be on the line now, or the request waits for ever
+			sendQueuedTelegram();
 		}
 		return false;
 	}
@@ -2049,8 +2117,13 @@ public class ElmProt
 									// if all pid's have been read once ...
 									if (pidsWrapped)
 									{
-										// ... terminate service loop
-										break;
+										// His K5: two computers - the same questions go to
+										// the next one before the loop ends
+										if (!advanceToNextComputer())
+										{
+											// ... terminate service loop
+											break;
+										}
 									}
 									// no break here ...
 								case OBD_SVC_DATA:

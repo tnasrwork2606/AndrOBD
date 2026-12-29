@@ -381,6 +381,19 @@ public class ObdProt extends ProtoHeader
     private static int currSupportedPid = 0;
     static boolean pidsWrapped = false;
 
+    /**
+     * His K5: with two computers the same questions are asked to each of them in
+     * turn, so the list of PIDs runs from the beginning again for the next one.
+     */
+    static void restartPidRun()
+    {
+        synchronized (PID_LOCK)
+        {
+            currSupportedPid = 0;
+        }
+        pidsWrapped = false;
+    }
+
     /** content of last sent message */
     static String lastTxMsg = "";
     /** content of last received message */
