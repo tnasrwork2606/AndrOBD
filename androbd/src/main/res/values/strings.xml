@@ -478,7 +478,7 @@ period of time while the ECU recalibrates itself.
     <string name="graph_no_marks">No moments saved</string>
     <string name="graph_mark_now">Mark the moment</string>
     <string name="cockpit_mark_moment">Mark the moment</string>
-    <string name="graph_lamp_at_start">The lamp was on from the start of the trip</string>
+    <string name="graph_lamp_at_start">The engine computer reports the lamp on, from the start of the trip</string>
     <string name="graph_seen_later">The mark is when the app saw the change. The fault itself can be a few seconds earlier.</string>
     <string name="graph_per_minute">Per minute data</string>
     <string name="graph_note">Note</string>
@@ -493,7 +493,7 @@ period of time while the ECU recalibrates itself.
     <string name="graph_no_data">This trip has no readings</string>
     <string name="graph_saved">Saved</string>
     <string name="graph_save_failed">The file could not be saved</string>
-    <string name="graph_lamp_on">Lamp on</string>
+    <string name="graph_lamp_on">The engine computer reports the lamp on</string>
     <string name="graph_codes_up">Code count went up</string>
     <plurals name="graph_codes">
         <item quantity="one">(%1$d code)</item>

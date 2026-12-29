@@ -6,6 +6,7 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
 import com.fr3ts0n.ecu.EcuDataPv;
+import com.fr3ts0n.ecu.prot.obd.ObdProt;
 import com.fr3ts0n.pvs.PvList;
 
 import java.util.List;
@@ -63,14 +64,28 @@ final class VidComputers
 			index++;
 			if (row.lamp != null)
 			{
-				String lamp = row.lamp.lampOn
-					? "Lamp on, " + row.lamp.codeCount + " code(s)"
-					: "Lamp off, " + row.lamp.codeCount + " code(s)";
-				list.put(Integer.valueOf(index), line(index, "Lamp", lamp));
+				list.put(Integer.valueOf(index), line(index, "Lamp", lampText(row.lamp)));
 				index++;
 			}
 		}
 		return list;
+	}
+
+	/**
+	 * His point 8: the page says who reports the lamp, not just that it is on, and
+	 * says it the way he wrote it.
+	 *
+	 * @param lamp the lamp the computer reported
+	 * @return the sentence the Vehicle Info page shows
+	 */
+	static String lampText(ObdProt.LampReport lamp)
+	{
+		if (lamp == null)
+		{
+			return "";
+		}
+		return (lamp.lampOn ? "The computer reports the lamp on, "
+			: "The computer reports the lamp off, ") + lamp.codeCount + " code(s)";
 	}
 
 	/**

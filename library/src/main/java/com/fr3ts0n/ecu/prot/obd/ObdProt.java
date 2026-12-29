@@ -112,7 +112,7 @@ public class ObdProt extends ProtoHeader
         /** the number of codes it reported */
         public final int codeCount;
 
-        LampReport(String address, boolean lampOn, int codeCount)
+        public LampReport(String address, boolean lampOn, int codeCount)
         {
             this.address = address;
             this.lampOn = lampOn;
