@@ -47,6 +47,8 @@ public class CanRateTest
 	private Car car;
 	/** true when the planner runs as the trip recorder runs it */
 	private boolean plannerOn;
+	/** true for a car with the throttle pair (the Yaris), false for the others */
+	private boolean pairOn = true;
 	/** how long the adapter takes for an answer in this run */
 	private long readyMs = READY_MS;
 	/** and how much longer when the request does not say how many */
@@ -335,7 +337,7 @@ public class CanRateTest
 			// the trip recorder does this when a trip starts: the planner on, the
 			// throttle pair on for the Yaris, and the normal group periods
 			PollPlanner.setEnabled(true);
-			PollPlanner.setPairEnabled(true);
+			PollPlanner.setPairEnabled(pairOn);
 			PollPlanner.setGroupPeriods(0L, 1000L, 5000L);
 			PollPlanner.reset();
 		}
@@ -462,8 +464,10 @@ public class CanRateTest
 		waitMs = 235L;
 		connect(true, false, 1, true, false);
 		twoWindows("one computer, 25 ms");
-		// two computers: the count is not used, an answer every 250 ms
+		// two computers: the count is not used, an answer every 250 ms, and the car
+		// has no throttle pair (the Honda)
 		plannerOn = true;
+		pairOn = false;
 		readyMs = 250L;
 		waitMs = 0L;
 		connect(false, false, 2, true, false);

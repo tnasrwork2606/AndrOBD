@@ -96,6 +96,16 @@ public final class PollPlanner
 	public static final long FAST_URGENT_MS = 2500L;
 
 	private static final Map<Integer, Long> lastRequest = new HashMap<Integer, Long>();
+
+	/**
+	 * The last four picks, each true when it was a fast reading. On a car without
+	 * the throttle pair the slow groups would otherwise take half the line at the
+	 * four answers a second an ELM link really gives, so the fast group is held to
+	 * at least three of every four requests.
+	 */
+	private static final boolean[] recentFast = new boolean[4];
+	private static int recentCount;
+	private static int recentIndex;
 	private static boolean pairPending = false;
 	private static boolean wrapped = false;
 
@@ -110,6 +120,8 @@ public final class PollPlanner
 		lastRequest.clear();
 		pairPending = false;
 		wrapped = false;
+		recentCount = 0;
+		recentIndex = 0;
 	}
 
 	/** switch planning on or off; off restores the original round robin */
@@ -281,6 +293,7 @@ public final class PollPlanner
 			if (pairEnabled && hasPid(supported, PID_TP_B))
 			{
 				lastRequest.put(Integer.valueOf(PID_TP_B), Long.valueOf(now));
+				notePick(PID_TP_B);
 				return Integer.valueOf(PID_TP_B);
 			}
 		}
@@ -340,7 +353,18 @@ public final class PollPlanner
 			return null;
 		}
 
+		if (!pairEnabled && !isFast(chosen.intValue()) && fastShareShort())
+		{
+			// three of every four requests must be fast ones on the cars without the
+			// throttle pair: take the oldest fast reading instead of this one
+			Integer fastPick = oldestFast(supported, now);
+			if (fastPick != null)
+			{
+				chosen = fastPick;
+			}
+		}
 		lastRequest.put(chosen, Long.valueOf(now));
+		notePick(chosen.intValue());
 		wrapped = allRequested(supported);
 
 		if (pairEnabled && chosen.intValue() == PID_TP && hasPid(supported, PID_TP_B))
@@ -348,6 +372,62 @@ public final class PollPlanner
 			pairPending = true;
 		}
 		return chosen;
+	}
+
+	/** @param pid the reading which was just picked */
+	private static void notePick(int pid)
+	{
+		recentFast[recentIndex] = isFast(pid);
+		recentIndex = (recentIndex + 1) % recentFast.length;
+		if (recentCount < recentFast.length)
+		{
+			recentCount++;
+		}
+	}
+
+	/** @return true when fewer than three of the last four picks were fast readings */
+	private static boolean fastShareShort()
+	{
+		if (recentCount < recentFast.length)
+		{
+			return false;
+		}
+		int fast = 0;
+		for (boolean one : recentFast)
+		{
+			if (one)
+			{
+				fast++;
+			}
+		}
+		return fast < 3;
+	}
+
+	/**
+	 * @param supported the readings the car supports
+	 * @param now the moment
+	 * @return the fast reading which has waited longest, or null when there is none
+	 */
+	private static Integer oldestFast(Collection<ObdPid> supported, long now)
+	{
+		Integer oldest = null;
+		long oldestAge = Long.MIN_VALUE;
+		for (ObdPid obdPid : supported)
+		{
+			int code = obdPid.intValue();
+			if (!isFast(code))
+			{
+				continue;
+			}
+			Long last = lastRequest.get(Integer.valueOf(code));
+			long age = (last == null) ? Long.MAX_VALUE : now - last.longValue();
+			if (oldest == null || age > oldestAge)
+			{
+				oldest = Integer.valueOf(code);
+				oldestAge = age;
+			}
+		}
+		return oldest;
 	}
 
 	private static boolean allRequested(Collection<ObdPid> supported)
