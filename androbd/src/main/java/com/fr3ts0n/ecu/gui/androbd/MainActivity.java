@@ -63,6 +63,9 @@ import android.window.OnBackInvokedCallback;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.ActivityCompat;
+import androidx.core.view.OnApplyWindowInsetsListener;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.content.FileProvider;
 
 import com.fr3ts0n.androbd.plugin.Plugin;
@@ -949,6 +952,61 @@ public class MainActivity extends PluginManager
     {
         super.setContentView(view);
         getListView().setOnTouchListener(toolbarAutoHider);
+        applyPageInsets(view);
+    }
+
+    /**
+     * His K8: every page is drawn edge to edge, so the page itself has to keep clear
+     * of the status bar, the action bar and the navigation bar. The padding is
+     * computed from the page's own padding on every inset pass, so it does not grow
+     * when a page is set again - on app start, on a service switch, on a return from
+     * the cockpit and on a rotation.
+     */
+    private void applyPageInsets(final View page)
+    {
+        final int baseLeft = page.getPaddingLeft();
+        final int baseTop = page.getPaddingTop();
+        final int baseRight = page.getPaddingRight();
+        final int baseBottom = page.getPaddingBottom();
+        ViewCompat.setOnApplyWindowInsetsListener(page,
+            new OnApplyWindowInsetsListener()
+            {
+                @Override
+                public WindowInsetsCompat onApplyWindowInsets(View v, WindowInsetsCompat insets)
+                {
+                    androidx.core.graphics.Insets bars = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout());
+                    v.setPadding(PageInsets.side(baseLeft, bars.left),
+                        PageInsets.top(baseTop, bars.top, actionBarHeight()),
+                        PageInsets.side(baseRight, bars.right),
+                        PageInsets.bottom(baseBottom, bars.bottom));
+                    return insets;
+                }
+            });
+        ViewCompat.requestApplyInsets(page);
+    }
+
+    /** @return the height of the action bar of this page, 0 when it has none */
+    private int actionBarHeight()
+    {
+        ActionBar bar = getSupportActionBar();
+        if (bar == null)
+        {
+            return 0;
+        }
+        int height = bar.getHeight();
+        if (height > 0)
+        {
+            return height;
+        }
+        android.util.TypedValue value = new android.util.TypedValue();
+        if (getTheme().resolveAttribute(android.R.attr.actionBarSize, value, true))
+        {
+            return android.util.TypedValue.complexToDimensionPixelSize(value.data,
+                getResources().getDisplayMetrics());
+        }
+        return 0;
     }
 
     /**
