@@ -741,6 +741,14 @@ public class ElmProt
 	/**
 	 * @return the computer whose answers the running group collects, 0 when none
 	 */
+	/**
+	 * @return the computers this car's detection found, as a copy
+	 */
+	public java.util.Set<Integer> getEcuAddresses()
+	{
+		return new TreeSet<Integer>(ecuAddresses);
+	}
+
 	public int getGroupComputer()
 	{
 		return groupComputer;

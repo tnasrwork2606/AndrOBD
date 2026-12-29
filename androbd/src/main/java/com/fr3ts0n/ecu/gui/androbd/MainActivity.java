@@ -1071,6 +1071,11 @@ public class MainActivity extends PluginManager
         }
 
         int id = item.getItemId();
+        if (id == R.id.select_ecu)
+        {
+            chooseEcuManually();
+            return true;
+        }
         {
             // Display and UI Management
             if(id == R.id.day_night_mode) {
@@ -1753,50 +1758,62 @@ public class MainActivity extends PluginManager
      *
      * @param ecuAdresses List of available ECUs
      */
+    /**
+     * His K5: with two computers on the bus the app listens to the engine and does not
+     * ask. His own choice is used when it is one of this car's computers; a choice
+     * saved for another car is not used, and neither is an address this car does not
+     * have. The automatic question is gone: a two computer car was asked every time.
+     */
+    /**
+     * His K5: the way to choose another computer by hand, from the menu. The choice is
+     * remembered, and EcuChoice only uses it on a car which really has that address.
+     */
+    private void chooseEcuManually()
+    {
+        final Set<Integer> reported = CommService.elm.getEcuAddresses();
+        if (reported == null || reported.isEmpty())
+        {
+            Toast.makeText(this, R.string.no_ecu_address_yet, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Integer[] addrArray = reported.toArray(new Integer[0]);
+        final CharSequence[] entries = new CharSequence[addrArray.length];
+        for (int i = 0; i < addrArray.length; i++)
+        {
+            String desc = describeEcuAddress(addrArray[i]);
+            entries[i] = desc.isEmpty()
+                    ? String.format("0x%X", addrArray[i])
+                    : String.format("0x%X — %s", addrArray[i], desc);
+        }
+        dlgBuilder
+                .setTitle(R.string.select_ecu_addr)
+                .setItems(entries, new DialogInterface.OnClickListener()
+                {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which)
+                    {
+                        int address = addrArray[which];
+                        CommService.elm.setEcuAddress(address);
+                        prefs.edit().putInt(PRESELECT.LAST_ECU_ADDRESS.toString(), address)
+                                .apply();
+                    }
+                })
+                .show();
+    }
+
     private void selectEcu(final Set<Integer> ecuAdresses)
     {
-        // if more than one ECUs available ...
-        if (ecuAdresses.size() > 1)
+        if (ecuAdresses == null || ecuAdresses.isEmpty())
         {
-            int preferredAddress = prefs.getInt(PRESELECT.LAST_ECU_ADDRESS.toString(), 0);
-            // check if last preferred address matches any of the reported addresses
-            if (istRestoreWanted(PRESELECT.LAST_ECU_ADDRESS)
-                    && ecuAdresses.contains(preferredAddress))
-            {
-                // set address
-                CommService.elm.setEcuAddress(preferredAddress);
-            } else
-            {
-                // NO match with preference -> allow selection
-
-                // .. allow selection of single ECU address ...
-                final Integer[] addrArray = ecuAdresses.toArray(new Integer[0]);
-                final CharSequence[] entries = new CharSequence[addrArray.length];
-                for (int i = 0; i < addrArray.length; i++)
-                {
-                    String desc = describeEcuAddress(addrArray[i]);
-                    entries[i] = desc.isEmpty()
-                            ? String.format("0x%X", addrArray[i])
-                            : String.format("0x%X — %s", addrArray[i], desc);
-                }
-                // show dialog ...
-                dlgBuilder
-                        .setTitle(R.string.select_ecu_addr)
-                        .setItems(entries, new DialogInterface.OnClickListener()
-                        {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which)
-                            {
-                                int address = addrArray[which];
-                                // set address
-                                CommService.elm.setEcuAddress(address);
-                                // set this as preference (preference change will trigger ELM command)
-                                prefs.edit().putInt(PRESELECT.LAST_ECU_ADDRESS.toString(), address)
-                                        .apply();
-                            }
-                        })
-                        .show();
-            }
+            return;
+        }
+        int saved = istRestoreWanted(PRESELECT.LAST_ECU_ADDRESS)
+            ? prefs.getInt(PRESELECT.LAST_ECU_ADDRESS.toString(), 0)
+            : 0;
+        int chosen = EcuChoice.choose(ecuAdresses, saved);
+        if (chosen != 0)
+        {
+            CommService.elm.setEcuAddress(chosen);
         }
     }
 
