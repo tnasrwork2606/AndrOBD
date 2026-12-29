@@ -100,4 +100,42 @@ public class ComputerRowsTest
 		assertTrue("its lamp is on", rows.get(1).lamp.lampOn);
 		assertEquals("and it has three codes", 3, rows.get(1).lamp.codeCount);
 	}
+
+	/**
+	 * His K5 review, item 8: an answer stored without an address and the engine
+	 * address are one computer, so a one-computer car never gets the two-computer
+	 * page on its second opening.
+	 */
+	@Test
+	public void anAnswerWithoutAnAddressIsTheSameComputerAsTheEngine()
+	{
+		// the VIN arrived before the address was known, and the detection found 7E8
+		ObdProt.setAnswerAddress("");
+		prot.handleTelegram("4902014C4743".toCharArray());
+
+		java.util.Set<Integer> detected = new java.util.HashSet<Integer>();
+		detected.add(Integer.valueOf(0x7E8));
+		List<ComputerRows.Row> rows = ComputerRows.rows(detected);
+
+		assertEquals("one computer, one row", 1, rows.size());
+		assertEquals("named as the engine", "Engine (7E8)", rows.get(0).name);
+		assertEquals("and the value it read is still shown", "4C4743", rows.get(0).vin);
+		assertTrue("so the page of today is kept", !VidComputers.several(rows));
+	}
+
+	@Test
+	public void twoRealComputersAreStillTwo()
+	{
+		ObdProt.setAnswerAddress("");
+		prot.handleTelegram("4902014C4743".toCharArray());
+		answered("7E9", ComputerRows.PID_VIN, "490201414142");
+
+		java.util.Set<Integer> detected = new java.util.HashSet<Integer>();
+		detected.add(Integer.valueOf(0x7E8));
+		detected.add(Integer.valueOf(0x7E9));
+		List<ComputerRows.Row> rows = ComputerRows.rows(detected);
+
+		assertEquals("two computers", 2, rows.size());
+		assertTrue("and the two-computer page is used", VidComputers.several(rows));
+	}
 }

@@ -87,6 +87,13 @@ final class ComputerRows
 				}
 			}
 		}
+		/* His K5 review, item 8: an answer stored without an address and the engine
+		   address are the same computer, not two. With one computer the page keeps the
+		   list of today, so the empty address is dropped when a real one is there. */
+		if (addresses.contains("") && addresses.size() > 1)
+		{
+			addresses.remove("");
+		}
 		java.util.Collections.sort(addresses, new java.util.Comparator<String>()
 		{
 			@Override
@@ -152,6 +159,12 @@ final class ComputerRows
 	private static String text(String address, int pid)
 	{
 		String payload = ObdProt.getVehicleInfo(address, pid);
+		if (payload == null && address != null && !address.isEmpty())
+		{
+			// his item 8: a value which arrived before the address was known sits
+			// under the empty address, and it belongs to this one computer
+			payload = ObdProt.getVehicleInfo("", pid);
+		}
 		if (payload == null)
 		{
 			return "";
