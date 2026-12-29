@@ -1300,7 +1300,10 @@ public class ObdProt extends ProtoHeader
                                 }
                             }
                         }
-                        if (nCodes == 0)
+                        /* His review of 1383992a, point 6: "No trouble codes set" is only
+                           true when no computer reported a code. A computer which has none
+                           must not put that line beside another computer's real code. */
+                        if (nCodes == 0 && !hasRealCodes())
                         {
                             tCodes.put(0, new ObdCodeItem(0, Messages.getString(
                                     "no.trouble.codes.set")));
@@ -1662,6 +1665,24 @@ public class ObdProt extends ProtoHeader
                 VidPvs.clear();
                 break;
         }
+    }
+
+    /**
+     * His review of 1383992a, point 6: a real code sits in its own row, the line which
+     * says that there are none sits in row 0.
+     *
+     * @return true when a computer reported a real code for this car
+     */
+    private static boolean hasRealCodes()
+    {
+        for (Object row : tCodes.keySet())
+        {
+            if (row instanceof Integer && ((Integer) row).intValue() != 0)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -75,6 +75,28 @@ public class CodeServicesPageTest
 	}
 
 	/**
+	 * His point 6: "No trouble codes set" must not stand beside a real code. The second
+	 * computer has none, and its empty answer used to put that line on the page next to
+	 * the engine's real code.
+	 */
+	@Test
+	public void noTroubleCodesSetIsNotShownBesideARealCode()
+	{
+		link.answerDetectionFromTwoComputers();
+		link.answerForComputer(0x7E8, "03", "43010133");
+		link.answerForComputer(0x7E9, "03", "4300");
+		connectOnCan();
+		ObdProt.tCodes.clear();
+		prot.setService(ObdProt.OBD_SVC_READ_CODES);
+		link.advance(200000L);
+
+		String page = page().toString();
+		assertTrue("the engine's real code is on the page: " + page, page.contains("Engine P0133"));
+		assertTrue("and the line which says there are none is not: " + page,
+			!page.contains(CodePage.NO_CODES));
+	}
+
+	/**
 	 * The second computer has no stored code, one pending code and one permanent code.
 	 * Before the change only 03 was asked of it, so its two other codes were missing.
 	 */
