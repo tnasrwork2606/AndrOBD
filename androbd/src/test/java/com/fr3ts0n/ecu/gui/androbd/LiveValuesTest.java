@@ -54,10 +54,21 @@ public class LiveValuesTest
 	@Test
 	public void everyFastReadingUsesTheSameLimit()
 	{
-		for (int pid : new int[]{0x0C, 0x0D, 0x10, 0x11, 0x47})
+		/* His K5 review, item 11: no car is known at the start any more, and PID 47 is
+		   a fast reading on the Yaris only, so this test says which car it means. */
+		long was = LiveValues.getCarId();
+		LiveValues.setCarId(CarProfile.YARIS);
+		try
 		{
-			assertTrue("pid " + pid, LiveValues.isFast(pid));
-			assertEquals(LiveValues.FAST_MAX_AGE_MS, LiveValues.limitFor(pid));
+			for (int pid : new int[]{0x0C, 0x0D, 0x10, 0x11, 0x47})
+		{
+				assertTrue("pid " + pid, LiveValues.isFast(pid));
+				assertEquals(LiveValues.FAST_MAX_AGE_MS, LiveValues.limitFor(pid));
+			}
+		}
+		finally
+		{
+			LiveValues.setCarId(was);
 		}
 	}
 
