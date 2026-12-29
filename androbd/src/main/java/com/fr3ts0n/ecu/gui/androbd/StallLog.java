@@ -208,6 +208,18 @@ final class StallLog
 	 * @param events the lines, newest first
 	 * @return the text shown on the screen and copied by the button, oldest first
 	 */
+	/**
+	 * The measured request rate, shown above the events: what the adapter really
+	 * delivered, not what the app asked for.
+	 *
+	 * @param rate answers a second
+	 * @return the line as the stall log shows it
+	 */
+	static String rateLine(double rate)
+	{
+		return String.format(Locale.US, "%.1f answers a second", Double.valueOf(rate));
+	}
+
 	static String text(List<Event> events)
 	{
 		if (events == null || events.isEmpty())

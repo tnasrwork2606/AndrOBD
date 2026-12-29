@@ -299,6 +299,12 @@ public class TripStore implements CarAnswerStore
 		measuredRate = rate;
 	}
 
+	/** @return answers a second the adapter really delivered on this trip */
+	public synchronized double getMeasuredRate()
+	{
+		return measuredRate;
+	}
+
 	/** note that the adapter connection dropped */
 	public synchronized void noteDisconnected(long timestampMs)
 	{

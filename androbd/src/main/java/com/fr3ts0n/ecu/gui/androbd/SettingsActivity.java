@@ -528,10 +528,13 @@ public class SettingsActivity extends AppCompatActivity
 			boolean demo = StoreChoice.useDemoStore(TripService.isRunning(),
 				TripService.isDemoRecording(), CommService.medium == CommService.MEDIUM.DEMO);
 			String text;
+			String rate = "";
 			TripStore store = null;
 			try
 			{
 				store = new TripStore(requireContext(), demo);
+				// what the adapter really delivered, above the events
+				rate = StallLog.rateLine(store.getMeasuredRate());
 				text = StallLog.text(store.lastStallEvents(20));
 			}
 			catch (RuntimeException e)
@@ -548,6 +551,10 @@ public class SettingsActivity extends AppCompatActivity
 			if (text.length() == 0)
 			{
 				text = getString(R.string.stall_log_empty);
+			}
+			if (rate.length() > 0)
+			{
+				text = rate + "\n\n" + text;
 			}
 			final String shown = text;
 			new AlertDialog.Builder(requireContext())
