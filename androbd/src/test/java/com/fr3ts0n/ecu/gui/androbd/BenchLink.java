@@ -70,6 +70,23 @@ final class BenchLink implements TelegramWriter
 		answers.put(command.toUpperCase(Locale.US), reply);
 	}
 
+	/** answers served in the order the computers are asked, for an adapter without a filter */
+	private final java.util.Map<String, java.util.List<String>> inOrder =
+		new java.util.HashMap<String, java.util.List<String>>();
+
+	/**
+	 * His K5 review: an adapter which refuses the filter cannot tell the computers
+	 * apart, so the bench answers in the order the app asks them.
+	 *
+	 * @param command the request, for example "03"
+	 * @param replies the answers, first the engine's
+	 */
+	void answerInOrder(String command, String... replies)
+	{
+		inOrder.put(command.toUpperCase(Locale.US),
+			new java.util.ArrayList<String>(java.util.Arrays.asList(replies)));
+	}
+
 	/** answers which belong to one computer of the bus, keyed by its address */
 	private final java.util.Map<String, String> computerAnswers =
 		new java.util.HashMap<String, String>();
@@ -606,6 +623,13 @@ final class BenchLink implements TelegramWriter
 			return carOffText;
 		}
 		String upper = command.toUpperCase(Locale.US);
+		java.util.List<String> ordered = inOrder.get(upper);
+		if (ordered != null && !ordered.isEmpty())
+		{
+			// the next answer of the list, so a filterless adapter still gives each
+			// computer its own answers in the order they are asked
+			return ordered.remove(0);
+		}
 		String forComputer = computerAnswers.get(
 			Integer.toHexString(filterAddress).toUpperCase(Locale.US) + ":" + upper);
 		if (forComputer != null)

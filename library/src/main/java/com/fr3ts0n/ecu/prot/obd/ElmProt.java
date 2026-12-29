@@ -588,6 +588,12 @@ public class ElmProt
 		{
 			return;
 		}
+		if (filterAddress == 0 && !engineFilterSet)
+		{
+			// no filter is on the line: a car with one computer never gets one, and
+			// b13 sent none there either
+			return;
+		}
 		int wanted = selectedEcuAddress;
 		if (wanted == 0)
 		{
