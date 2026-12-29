@@ -270,17 +270,36 @@ public class TripGraphActivity extends AppCompatActivity
 		}
 	}
 
-	private String nameOf(int pid)
+	/**
+	 * His point 2: the window wrote "PID 1F" where the PID table has a name, so the
+	 * table fills in whatever the app's own names leave out, and PID 01 takes the
+	 * table's two rows ("Lamp: on/off", "Stored codes: n").
+	 */
+	private String nameOf(int pid, int ofs)
 	{
-		String name = names.get(Integer.valueOf(pid));
-		return (name == null) ? String.format(Locale.US, "PID %02X", Integer.valueOf(pid))
-			: name;
+		return GraphNames.nameOf(pid, ofs, names);
 	}
 
-	private String unitsOf(int pid)
+	/** the name of a variable the graph holds by PID alone */
+	private String nameOf(int pid)
+	{
+		return nameOf(pid, 0);
+	}
+
+	private String unitsOf(int pid, int ofs)
 	{
 		String unit = units.get(Integer.valueOf(pid));
-		return (unit == null) ? "" : unit;
+		if (unit != null && unit.length() > 0)
+		{
+			return unit;
+		}
+		return GraphNames.unitsOf(pid, ofs);
+	}
+
+	/** the unit of a variable the graph holds by PID alone */
+	private String unitsOf(int pid)
+	{
+		return unitsOf(pid, 0);
 	}
 
 	/** the names the graph and the series use */
@@ -289,13 +308,13 @@ public class TripGraphActivity extends AppCompatActivity
 		@Override
 		public String mnemonicOf(int pid, int ofs)
 		{
-			return nameOf(pid);
+			return nameOf(pid, ofs);
 		}
 
 		@Override
 		public String unitsOf(int pid, int ofs)
 		{
-			return TripGraphActivity.this.unitsOf(pid);
+			return TripGraphActivity.this.unitsOf(pid, ofs);
 		}
 	};
 
