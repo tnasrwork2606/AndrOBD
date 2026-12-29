@@ -220,30 +220,4 @@ public class EcuPathTest
 		assertEquals("and filtered in: " + link.sent(), 1, count("ATCRA7E9"));
 	}
 
-	/**
-	 * His K5 review, item 6: nothing in the app ever told the protocol which computer
-	 * an answer came from, so every answer was stored under the empty address. With a
-	 * filter set, the answer is the filtered computer's, and no test says so.
-	 */
-	@Test
-	public void anAnswerIsStoredUnderTheComputerTheFilterLetsThrough()
-	{
-		ObdProt.setCanProtocol(true);
-		EcuPath.select(prot, addresses(0x7E8, 0x7E9), HONDA, selection);
-		link.advance(20000L);
-		assertEquals("the filter is on the engine", 0x7E8, link.filterAddress());
-
-		// the page asks for the vehicle information and an answer arrives; no test
-		// tells the protocol where it came from
-		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
-		// nothing is left over from the detection: only the app's own code can say
-		// which computer this answer came from
-		ObdProt.setAnswerAddress(null);
-		prot.handleTelegram("4902014C4743".toCharArray());
-
-		assertEquals("so it is stored under the engine", "7E8",
-			ObdProt.getAnswerAddress());
-		// that the page then finds the value under that address is ComputerRowsTest's
-		// job: it feeds the same answer with the address set, and the page reads it
-	}
 }

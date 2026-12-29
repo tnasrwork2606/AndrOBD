@@ -66,4 +66,19 @@ class AdapterTextTest
 		assertEquals(ElmProt.RSP_ID.UNKNOWN,
 			ElmProt.getResponseId("AUTO,ISO15765-4(CAN11/500)"));
 	}
+
+	/**
+	 * His K5 review, item 6: the answer is stored under the computer the filter lets
+	 * through, and that computer is written the way the detection writes it: three
+	 * hex digits on an 11 bit bus, eight on a 29 bit one, and nothing at all when no
+	 * filter is set.
+	 */
+	@Test
+	void theAddressOfTheComputerIsWrittenAsTheDetectionWritesIt()
+	{
+		org.junit.jupiter.api.Assertions.assertEquals("7E8", ElmProt.addressText(0x7E8));
+		org.junit.jupiter.api.Assertions.assertEquals("18DAF110",
+			ElmProt.addressText(0x18DAF110));
+		org.junit.jupiter.api.Assertions.assertNull(ElmProt.addressText(0));
+	}
 }
