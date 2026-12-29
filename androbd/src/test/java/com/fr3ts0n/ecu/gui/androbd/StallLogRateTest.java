@@ -37,6 +37,15 @@ public class StallLogRateTest
 	}
 
 	@Test
+	public void theLastLineNamesTheCarAndTheMoment()
+	{
+		long at = 1_766_000_000_000L;
+		String line = StallLog.lastLine(new String[]{"38.1", "BMW", String.valueOf(at)});
+		assertTrue("starts with Last: " + line, line.startsWith("Last: 38.1 answers a second, BMW, "));
+		assertTrue("and the moment: " + line, line.length() > "Last: 38.1 answers a second, BMW, ".length());
+	}
+
+	@Test
 	public void noAnswersShowsZero()
 	{
 		assertEquals("0.0 answers a second", StallLog.rateLine(0.0));

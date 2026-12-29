@@ -69,6 +69,9 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	 */
 	private static volatile double measuredRate;
 
+	/** when the last rate was written to the store, 0 for never */
+	private long lastRateSavedAtMs;
+
 	/** @return answers a second the adapter delivered on the running trip, 0 when none */
 	static double measuredRate()
 	{
@@ -208,6 +211,37 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		Log.i(TAG, "recorder started, demo=" + store.isDemo());
 	}
 
+	/**
+	 * @param rate answers a second
+	 * @param now the moment
+	 */
+	private void saveLastRate(double rate, long now)
+	{
+		try
+		{
+			store.saveLastRate(rate, carName(), now);
+			lastRateSavedAtMs = now;
+		}
+		catch (RuntimeException failure)
+		{
+			Log.w(TAG, "the rate could not be kept: " + failure.getMessage());
+		}
+	}
+
+	/** @return the name of the car this trip belongs to, or an empty text */
+	private String carName()
+	{
+		try
+		{
+			long tripId = store.getTripId();
+			return store.carName(store.carIdOfTrip(tripId));
+		}
+		catch (RuntimeException failure)
+		{
+			return "";
+		}
+	}
+
 	/** detach and close, saving whatever is left */
 	public void stop()
 	{
@@ -216,6 +250,12 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 			return;
 		}
 		ObdProt.setPidDataListener(null);
+		// the connection is ending: keep the rate of it for the stall log
+		double rate = measuredRate();
+		if (rate > 0.0 && !databaseDown)
+		{
+			saveLastRate(rate, System.currentTimeMillis());
+		}
 		if (logic.isRecording())
 		{
 			store.endTrip(System.currentTimeMillis(), TripLogic.REASON_STOPPED_BY_USER);
@@ -331,6 +371,12 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		double rate = meter.perSecond(now);
 		store.setMeasuredRate(rate);
 		setMeasuredRate(rate);
+		// the last value is kept for the stall log, at most once a minute and never
+		// a zero, so it survives a restart of the app
+		if (rate > 0.0 && RateMemo.due(now, lastRateSavedAtMs))
+		{
+			saveLastRate(rate, now);
+		}
 		if (now - lastFlushMs >= FLUSH_INTERVAL_MS)
 		{
 			store.flush();

@@ -533,9 +533,18 @@ public class SettingsActivity extends AppCompatActivity
 			try
 			{
 				store = new TripStore(requireContext(), demo);
-				// what the adapter really delivered, above the events: the rate the
-				// running trip measured, not the one a fresh store would have
-				rate = StallLog.rateLine(TripRecorder.measuredRate());
+				// what the adapter really delivered, above the events: the rate of now
+				// while a connection runs, and otherwise the last one this store kept,
+				// with its car and its moment. A store which never measured one shows
+				// no line at all.
+				if (TripService.isRunning())
+				{
+					rate = StallLog.rateLine(TripRecorder.measuredRate());
+				}
+				else
+				{
+					rate = StallLog.lastLine(store.getLastRate());
+				}
 				text = StallLog.text(store.lastStallEvents(20));
 			}
 			catch (RuntimeException e)

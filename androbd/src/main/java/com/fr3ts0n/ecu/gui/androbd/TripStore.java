@@ -1619,6 +1619,9 @@ public class TripStore implements CarAnswerStore
 	/** key of the trips whose car he has not said yet */
 	public static final String META_CAR_QUESTION = "car_question";
 
+	/** the last rate the adapter delivered, kept so it outlives a restart */
+	public static final String META_LAST_RATE = RateMemo.KEY;
+
 	@Override
 	public long runningTripId()
 	{
@@ -1669,6 +1672,42 @@ public class TripStore implements CarAnswerStore
 	 * @param key meta key
 	 * @return the stored value, or null
 	 */
+	/** @return the memo of the last rate, kept in this store's meta */
+	private RateMemo rateMemo()
+	{
+		return new RateMemo(new RateMemo.Meta()
+		{
+			@Override
+			public String get(String key)
+			{
+				return getMeta(key);
+			}
+
+			@Override
+			public void set(String key, String value)
+			{
+				setMeta(key, value);
+			}
+		});
+	}
+
+	/**
+	 * @param rate answers a second
+	 * @param car the car the readings belong to
+	 * @param atMs the moment
+	 * @return true when it was written; a zero is never written
+	 */
+	public synchronized boolean saveLastRate(double rate, String car, long atMs)
+	{
+		return rateMemo().save(rate, car, atMs);
+	}
+
+	/** @return rate, car and moment of the last measurement, or null when none */
+	public synchronized String[] getLastRate()
+	{
+		return rateMemo().read();
+	}
+
 	public synchronized String getMeta(String key)
 	{
 		Cursor cursor = db().rawQuery(

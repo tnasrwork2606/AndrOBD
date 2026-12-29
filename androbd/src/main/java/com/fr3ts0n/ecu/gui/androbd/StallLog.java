@@ -220,6 +220,35 @@ final class StallLog
 		return String.format(Locale.US, "%.1f answers a second", Double.valueOf(rate));
 	}
 
+	/**
+	 * The last rate that was measured before this connection, as the stall log
+	 * shows it when nothing is running: "Last: 38.1 answers a second, BMW, 29 Dec
+	 * 18:42". A store which never measured one shows no line at all.
+	 *
+	 * @param saved rate, car and moment, as RateMemo.read returns them
+	 * @return the line, or an empty string when there is nothing to show
+	 */
+	static String lastLine(String[] saved)
+	{
+		if (saved == null || saved.length != 3)
+		{
+			return "";
+		}
+		long atMs;
+		try
+		{
+			atMs = Long.parseLong(saved[2]);
+		}
+		catch (NumberFormatException notANumber)
+		{
+			return "";
+		}
+		String car = saved[1] == null ? "" : saved[1].trim();
+		String when = new SimpleDateFormat("d MMM HH:mm", Locale.US).format(new Date(atMs));
+		return "Last: " + saved[0] + " answers a second"
+			+ (car.length() == 0 ? "" : ", " + car) + ", " + when;
+	}
+
 	static String text(List<Event> events)
 	{
 		if (events == null || events.isEmpty())
