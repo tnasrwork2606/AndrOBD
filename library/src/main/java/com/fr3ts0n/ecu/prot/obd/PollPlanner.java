@@ -351,7 +351,13 @@ public final class PollPlanner
 			return null;
 		}
 
-		if (!pairEnabled && !isFast(chosen.intValue()) && fastRun < 3)
+		/* His point 7: on a CAN car the medium readings - 49, 4A and 4C - were
+		   seven seconds old, because the fast group took three of every four turns
+		   and the slow group took the fourth. The medium group is exempt from that
+		   rule now: when one of them is due it is served, and the fast readings keep
+		   their own rate because they are still served first whenever they are due. */
+		boolean medium = groupOf(chosen.intValue()) == GROUP_MEDIUM;
+		if (!pairEnabled && !isFast(chosen.intValue()) && !medium && fastRun < 3)
 		{
 			// three of every four requests must be fast ones on the cars without the
 			// throttle pair: take the oldest fast reading instead of this one
