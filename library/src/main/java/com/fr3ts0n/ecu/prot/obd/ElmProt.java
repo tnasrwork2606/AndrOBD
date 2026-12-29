@@ -593,6 +593,73 @@ public class ElmProt
 		return filterRefused;
 	}
 
+	/** the computer whose answers the running service group collects, 0 = none yet */
+	private int groupComputer;
+
+	/** a request of the group is waiting for the adapter's OK to the filter */
+	private boolean groupRequestDue;
+
+	/**
+	 * @return true when this service asks each computer in turn: the vehicle info,
+	 *         the codes and the freeze frames
+	 */
+	private boolean perComputerService()
+	{
+		return service == ObdProt.OBD_SVC_VEH_INFO || service == ObdProt.OBD_SVC_READ_CODES
+			|| service == ObdProt.OBD_SVC_PENDINGCODES || service == ObdProt.OBD_SVC_PERMACODES
+			|| service == ObdProt.OBD_SVC_FREEZEFRAME;
+	}
+
+	/**
+	 * His K5: the requests of a group go out only once the filter for that computer is
+	 * in place and the adapter has said OK to it. Until then the filter command is on
+	 * its way and the request waits, so no answer of the other computer can be taken
+	 * for this one's.
+	 *
+	 * @return true when the group's requests may go out now
+	 */
+	private boolean filterReadyForGroup()
+	{
+		if (!ObdProt.isCanProtocol() || !perComputerService())
+		{
+			// the K-line, or a service which does not ask per computer
+			return true;
+		}
+		if (ecuAddresses.size() < 2 && groupComputer == 0)
+		{
+			// one computer: no filter command at all, as before
+			return true;
+		}
+		if (groupComputer == 0)
+		{
+			Integer engine = engineAddress();
+			groupComputer = engine == null ? 0 : engine.intValue();
+		}
+		if (filterAccepted && !filterRefused)
+		{
+			return true;
+		}
+		if (groupComputer != 0)
+		{
+			groupRequestDue = true;
+			pushCommand(CMD.SETCANRXFLT, groupComputer);
+		}
+		return false;
+	}
+
+	/**
+	 * His K5: the next request of the running service, queued behind the filter of the
+	 * computer whose answers this group collects.
+	 */
+	private void queueNextRequest()
+	{
+		if (!filterReadyForGroup())
+		{
+			return;
+		}
+		pushTelegram(nextRequestTelegram());
+	}
+
 	/**
 	 * @return true when only one computer is heard, so the counted request is safe
 	 */
@@ -601,6 +668,14 @@ public class ElmProt
 		// his rule: only after the adapter said OK to the filter, never while the
 		// command is still only queued
 		return filterAccepted && !filterRefused;
+	}
+
+	/**
+	 * @return the computer whose answers the running group collects, 0 when none
+	 */
+	public int getGroupComputer()
+	{
+		return groupComputer;
 	}
 
 	public void setEcuAddress(int ecuAddress)
@@ -919,7 +994,7 @@ public class ElmProt
 		{
 			return false;
 		}
-		pushTelegram(nextRequestTelegram());
+		queueNextRequest();
 		sendQueuedTelegram();
 		return isCommandOutstanding();
 	}
@@ -1244,7 +1319,7 @@ public class ElmProt
 		}
 		if (cmdStack.isEmpty() && service != OBD_SVC_NONE)
 		{
-			pushTelegram(nextRequestTelegram());
+			queueNextRequest();
 		}
 		sendQueuedTelegram();
 	}
@@ -1296,6 +1371,13 @@ public class ElmProt
 	@Override
 	public synchronized int writeTelegram(char[] buffer, int type, Object id)
 	{
+		/* His K5: a request of a group which asks each computer in turn waits until the
+		   filter for that computer is in place and the adapter said OK to it. This is
+		   the path the pages and the service loop use, so the gate sits here too. */
+		if (!filterReadyForGroup())
+		{
+			return buffer.length;
+		}
 		char[] command = createTelegram(buffer, type, id);
 		// the PID of the request on the line, so a probe can ask the same one
 		lastRequestedPid = id instanceof Integer ? ((Integer) id).intValue() : -1;
@@ -1709,6 +1791,12 @@ public class ElmProt
 						// His K5: the adapter said OK, so only one computer is heard now
 						// and the counted request may be used
 						filterAccepted = true;
+						if (groupRequestDue)
+						{
+							// the request which was waiting for this OK goes out now
+							groupRequestDue = false;
+							pushTelegram(nextRequestTelegram());
+						}
 					}
 					else if (asked.startsWith(CMD.CLRCANRXFLT.toString()))
 					{
@@ -1882,7 +1970,7 @@ public class ElmProt
 						// re-queue next data item
 						if (service != OBD_SVC_NONE)
 						{
-							pushTelegram(nextRequestTelegram());
+							queueNextRequest();
 						}
 						if (probePending && probeTelegram != null)
 						{

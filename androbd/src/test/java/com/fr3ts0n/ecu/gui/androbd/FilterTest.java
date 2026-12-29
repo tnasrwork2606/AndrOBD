@@ -1,5 +1,6 @@
 package com.fr3ts0n.ecu.gui.androbd;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -134,5 +135,46 @@ public class FilterTest
 		link.advance(5000L);
 		assertFalse("so the counted request is not used: " + link.sent(),
 			sent("010C1"));
+	}
+
+	/** @return the position of the first command which starts with this prefix, -1 */
+	private int firstStartingWith(String prefix)
+	{
+		java.util.List<String> sent = link.sent();
+		for (int i = 0; i < sent.size(); i++)
+		{
+			if (sent.get(i).trim().toUpperCase(java.util.Locale.US).startsWith(prefix))
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	@Test
+	public void theGroupGoesOutAfterTheFiltersOk()
+	{
+		link.answerDetectionFromTwoComputers();
+		connectOnCan();
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		link.advance(5000L);
+		int filter = link.sent().indexOf("ATCRA7E8");
+		int request = firstStartingWith("09");
+		assertTrue("the filter went out: " + link.sent(), filter >= 0);
+		assertTrue("and the vehicle info request follows it: " + link.sent(),
+			request > filter);
+	}
+
+	@Test
+	public void noGroupRequestWithoutTheFiltersOk()
+	{
+		link.answerDetectionFromTwoComputers();
+		// the adapter never says OK to the filter
+		link.noDataFor("ATCRA7E8");
+		connectOnCan();
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		link.advance(5000L);
+		assertEquals("no vehicle info request goes out before the filter is accepted: "
+			+ link.sent(), -1, firstStartingWith("09"));
 	}
 }
