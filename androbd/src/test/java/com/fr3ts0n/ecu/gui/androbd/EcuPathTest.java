@@ -220,4 +220,32 @@ public class EcuPathTest
 		assertEquals("and filtered in: " + link.sent(), 1, count("ATCRA7E9"));
 	}
 
+
+	/**
+	 * His K5 review, item 5: after the sweep the filter was left on the last computer
+	 * asked, so the live data was answered by the transmission and the engine's
+	 * requests came back NO DATA. It goes back to the engine before the live data.
+	 */
+	@Test
+	public void theFilterGoesBackToTheEngineBeforeTheLiveData()
+	{
+		ObdProt.setCanProtocol(true);
+		// the detection found two computers, and the sweep has moved the filter on
+		prot.handleTelegram("7E8 06 41 00 BE 3E A8 13".toCharArray());
+		prot.handleTelegram("7E9 06 41 00 88 18 00 11".toCharArray());
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		// the sweep asks the second computer: this is not his own choice
+		prot.setEcuAddressAutomatic(0x7E9);
+		link.advance(20000L);
+		assertEquals("the filter is on the transmission after the sweep",
+			0x7E9, link.filterAddress());
+
+		// and the live data is asked for again
+		prot.setService(ObdProt.OBD_SVC_DATA);
+		link.advance(20000L);
+
+		assertEquals("computers found: " + prot.getEcuAddresses()
+			+ ", the filter is back on the engine: " + link.sent(),
+			0x7E8, link.filterAddress());
+	}
 }

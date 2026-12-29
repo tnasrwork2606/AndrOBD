@@ -574,6 +574,36 @@ public class ElmProt
 	}
 
 	/**
+	 * His K5 review, item 5: after the sweep the filter was left on the last computer
+	 * asked, so the live data was answered by the transmission and the engine's
+	 * requests came back NO DATA. Before the live data starts the filter goes back to
+	 * the engine, or to his own choice, and the adapter says OK to it first.
+	 */
+	private void returnTheFilterToTheEngine()
+	{
+		if (filterRefused || !ObdProt.isCanProtocol())
+		{
+			return;
+		}
+		int wanted = selectedEcuAddress;
+		if (wanted == 0)
+		{
+			Integer engine = engineAddress();
+			wanted = engine == null ? 0 : engine.intValue();
+		}
+		if (wanted == 0 || wanted == groupComputer)
+		{
+			return;
+		}
+		groupComputer = wanted;
+		engineFilterSet = false;
+		filterAccepted = false;
+		log.info(String.format("the filter goes back to 0x%x before the live data", wanted));
+		pushCommand(CMD.SETCANRXFLT, wanted);
+		sendQueuedTelegram();
+	}
+
+	/**
 	 * @return the address of the engine computer among the ones the detection found
 	 */
 	private Integer engineAddress()
@@ -2814,9 +2844,16 @@ public class ElmProt
 		if (service != this.service)
 		{
 			log.info("OBD Service: " + this.service + "->" + service);
+			boolean leftAPage = perComputerService();
 			this.service = service;
 			// his K8 follow-up: a new page starts from nothing
 			pageValuesRead = false;
+			// his K5 review, item 5: the filter goes back to the engine before the
+			// live data starts, also when the page is left early
+			if (leftAPage && (service == OBD_SVC_DATA || service == OBD_SVC_NONE))
+			{
+				returnTheFilterToTheEngine();
+			}
 			
 			// send corresponding command(s)
 			switch (service)
