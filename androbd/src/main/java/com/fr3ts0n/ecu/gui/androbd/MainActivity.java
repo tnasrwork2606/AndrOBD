@@ -432,6 +432,8 @@ public class MainActivity extends PluginManager
 
                     case MESSAGE_UPDATE_VIEW:
                         getListView().invalidateViews();
+                        // his point 7: the freeze frame page keeps its line up to date
+                        showFreezeFrameLine();
                         break;
 
                     // handle state change in OBD protocol
@@ -1873,6 +1875,31 @@ public class MainActivity extends PluginManager
                 .show();
     }
 
+    /** when the freeze frame page asked the car for its frame, 0 when it did not */
+    private long freezeFrameAskedMs;
+
+    /**
+     * His review of 1383992a, point 7: the Freeze Frames page says "No freeze frame
+     * stored" when the car answered and has none, "No answer" when it said nothing at
+     * all, and "Reading..." until one of those is known. The line goes where the page's
+     * own title is shown, so it is on the page and not in a passing message.
+     */
+    private void showFreezeFrameLine()
+    {
+        if (obdService != ObdProt.OBD_SVC_FREEZEFRAME || CommService.elm == null)
+        {
+            return;
+        }
+        final ActionBar ab = getSupportActionBar();
+        if (ab == null)
+        {
+            return;
+        }
+        String line = FreezeFramePage.line(!ObdProt.PidPvs.isEmpty(),
+            ObdProt.isFreezeFrameAnswered(), freezeFrameAskedMs, System.currentTimeMillis());
+        ab.setSubtitle(line.length() == 0 ? null : line);
+    }
+
     /** the computer choice of this connection, and the store it is kept in */
     private EcuSelection ecuSelection;
     private TripStore ecuStore;
@@ -2809,6 +2836,12 @@ public class MainActivity extends PluginManager
         ff_selector.setAdapter(mDfcAdapter);
         ff_selector.setVisibility(
                 newObdService == ObdProt.OBD_SVC_FREEZEFRAME ? View.VISIBLE : View.GONE);
+        // his point 7: the freeze frame page says what it found, or that it found nothing
+        if (newObdService == ObdProt.OBD_SVC_FREEZEFRAME)
+        {
+            freezeFrameAskedMs = System.currentTimeMillis();
+            showFreezeFrameLine();
+        }
         // set corresponding list adapter
         switch (newObdService)
         {

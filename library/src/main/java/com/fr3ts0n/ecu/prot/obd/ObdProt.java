@@ -1115,6 +1115,9 @@ public class ObdProt extends ProtoHeader
                 {
                     // OBD Data frame
                     case OBD_SVC_FREEZEFRAME:
+                        // his point 7: the car answered, so a frame is there
+                        noteFreezeFrameAnswer(true);
+                        // no break here
                     case OBD_SVC_DATA:
                         msgPid = (Integer) getParamValue(ID_OBD_PID, buffer);
                         switch (msgPid)
@@ -1649,6 +1652,8 @@ public class ObdProt extends ProtoHeader
                     pidSupported.clear();
                 }
                 PidPvs.clear();
+                // his point 7: a new look at the frame starts from nothing
+                freezeFrameAnswered = false;
                 break;
 
             case OBD_SVC_READ_CODES:
@@ -1664,7 +1669,30 @@ public class ObdProt extends ProtoHeader
                 pidSupported.clear();
                 VidPvs.clear();
                 break;
+
+
         }
+    }
+
+    /** his review of 1383992a, point 7: the car answered the freeze frame request */
+    private static volatile boolean freezeFrameAnswered;
+
+    /**
+     * His review of 1383992a, point 7: the page says "No freeze frame stored" when the
+     * car answered and has none, and "No answer" when it said nothing at all.
+     *
+     * @param answered true when the car answered the freeze frame request, NO DATA
+     *                 included, because that answer says the frame is not stored
+     */
+    public static void noteFreezeFrameAnswer(boolean answered)
+    {
+        freezeFrameAnswered = answered;
+    }
+
+    /** @return true when the car answered the freeze frame request */
+    public static boolean isFreezeFrameAnswered()
+    {
+        return freezeFrameAnswered;
     }
 
     /**

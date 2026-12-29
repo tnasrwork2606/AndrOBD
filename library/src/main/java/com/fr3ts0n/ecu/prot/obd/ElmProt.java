@@ -2086,6 +2086,18 @@ public class ElmProt
 				// remember this as last received message
 				// do NOT respond immediately
 				lastRxMsg = bufferStr;
+				/* His review of 1383992a, point 7: NO DATA to the freeze frame request is
+				   an answer - the car has no frame stored - and the page says so instead
+				   of saying that the car did not answer. */
+				if ("NO DATA".equalsIgnoreCase(bufferStr.trim())
+					&& service == OBD_SVC_FREEZEFRAME)
+				{
+					ObdProt.noteFreezeFrameAnswer(true);
+					/* His review of 1383992a, point 7: the page repeats its 0200 request once
+					   a second while the car has no frame, and the ten second rule is what
+					   ends it: FreezeFramePageTextTest measures both, so the answer he asked
+					   for comes from a run and not from reading the code. */
+				}
 				if ("OK".equalsIgnoreCase(bufferStr.trim()) && lastCommand != null)
 				{
 					if (commandKindOnLine == KIND_FILTER_SET)
@@ -2377,6 +2389,7 @@ public class ElmProt
 										// asked once, so this page is done as well
 										pageValuesRead = true;
 									}
+
 									// otherwise the next PID will be requested
 									writeTelegram(emptyBuffer, service, getNextSupportedPid());
 									// reduce OBD timeout towards minimum limit
