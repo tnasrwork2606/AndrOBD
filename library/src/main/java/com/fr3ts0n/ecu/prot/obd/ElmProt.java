@@ -1534,7 +1534,7 @@ public class ElmProt
 	 *
 	 * @param response clear text response from ELM adapter
 	 */
-	private static RSP_ID getResponseId(String response)
+	static RSP_ID getResponseId(String response)
 	{
 		RSP_ID result = RSP_ID.UNKNOWN;
 		// adapters write the same answer with and without spaces: a real ELM327
