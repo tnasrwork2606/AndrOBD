@@ -42,6 +42,30 @@ public final class CanFrames
 	}
 
 	/**
+	 * @param line one answer line as the adapter sends it
+	 * @return the address of the computer which sent it, or null when it carries none
+	 */
+	public static String address(String line)
+	{
+		return addressOf(line);
+	}
+
+	/**
+	 * @param line one answer line as the adapter sends it
+	 * @return its payload as hex text, without the address and the frame length byte
+	 */
+	public static String payloadHex(String line)
+	{
+		byte[] data = parse(line, -1).payload;
+		StringBuilder out = new StringBuilder(data.length * 2);
+		for (byte one : data)
+		{
+			out.append(String.format("%02X", one & 0xFF));
+		}
+		return out.toString();
+	}
+
+	/**
 	 * The adapter writes the address as its own word in front of the frame: three
 	 * hex digits on 11 bit, eight on 29 bit, then a space and the frame.
 	 *

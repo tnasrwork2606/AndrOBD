@@ -1021,13 +1021,19 @@ public class ElmProt
 		// with 41, 02 with 42, 09 with 49. A PID which is not the one on the line
 		// belongs to an earlier request.
 		String positive = String.format("%02X", Integer.parseInt(command.substring(0, 2), 16) + 0x40);
-		int at = answer.indexOf(positive);
-		if (at < 0 || answer.length() < at + 4)
+		/* His K5: a CAN answer carries its address in front of the service and the
+		   adapter puts spaces between the bytes. Compared as it arrives,
+		   "7E9 06 41 00 ..." reads as an answer with no PID at all and the second
+		   computer's detection answer is thrown away, so the service and the PID are
+		   looked for in the answer without its spaces. */
+		String plain = withoutSpaces(answer).toUpperCase(java.util.Locale.US);
+		String wanted = positive + command.substring(2);
+		int at = plain.indexOf(positive);
+		if (at < 0 || plain.length() < at + 4)
 		{
 			return false;
 		}
-		String answeredPid = answer.substring(at + 2, at + 4).toUpperCase(java.util.Locale.US);
-		return !answeredPid.equals(command.substring(2));
+		return !plain.startsWith(wanted, at);
 	}
 
 	/**
@@ -1879,6 +1885,24 @@ public class ElmProt
 				{
 					case ECU_DETECT:
 					{
+						if (CanFrames.hasHeader(bufferStr))
+						{
+							/* His K5: a CAN answer carries its address as a word of its
+							   own, three hex digits on 11 bit and eight on 29 bit, and
+							   then the frame length. Read by the ISO rules below, the
+							   second computer's line was taken for an ISO address ("41"
+							   out of "7E9 06 41 00 ..."), so a two computer car ended
+							   up with a made up address and the filter could not be set
+							   to a real computer. */
+							String address = CanFrames.address(bufferStr);
+							String payload = CanFrames.payloadHex(bufferStr);
+							waitingForCar = false;
+							SupportedPids.setLastAddress(address);
+							log.fine(String.format("Found CAN ECU address: 0x%s", address));
+							ecuAddresses.add(Integer.valueOf(address, 16));
+							lastRxMsg = payload;
+							return handleDataMessage(payload);
+						}
 						// start of 0100 response is end of address
 						int adrEnd = bufferStr.indexOf("41");
 						// if not a service response, check for possible NRC
