@@ -58,6 +58,10 @@ public class CanRateTest
 	@Before
 	public void setUp()
 	{
+		pairOn = true;
+		plannerOn = false;
+		readyMs = READY_MS;
+		waitMs = WAIT_MS;
 		ObdProt.resetAnswerState();
 		ObdProt.setPidDataListener(new ObdProt.PidDataListener()
 		{
@@ -76,6 +80,8 @@ public class CanRateTest
 		ObdProt.setClock(null);
 		ObdProt.resetAnswerState();
 		PollPlanner.setEnabled(false);
+		// leave the planner as the next test expects to find it
+		PollPlanner.setPairEnabled(true);
 		PollPlanner.reset();
 	}
 

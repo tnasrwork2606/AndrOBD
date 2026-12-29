@@ -98,14 +98,13 @@ public final class PollPlanner
 	private static final Map<Integer, Long> lastRequest = new HashMap<Integer, Long>();
 
 	/**
-	 * The last four picks, each true when it was a fast reading. On a car without
-	 * the throttle pair the slow groups would otherwise take half the line at the
-	 * four answers a second an ELM link really gives, so the fast group is held to
-	 * at least three of every four requests.
+	 * How many fast readings have been picked in a row. On a car without the
+	 * throttle pair the slow groups would otherwise take half the line at the four
+	 * answers a second an ELM link really gives, so a slow reading is only served
+	 * after three fast ones: three of every four requests are fast.
 	 */
-	private static final boolean[] recentFast = new boolean[4];
-	private static int recentCount;
-	private static int recentIndex;
+	private static int fastRun;
+
 	private static boolean pairPending = false;
 	private static boolean wrapped = false;
 
@@ -120,8 +119,7 @@ public final class PollPlanner
 		lastRequest.clear();
 		pairPending = false;
 		wrapped = false;
-		recentCount = 0;
-		recentIndex = 0;
+		fastRun = 0;
 	}
 
 	/** switch planning on or off; off restores the original round robin */
@@ -353,7 +351,7 @@ public final class PollPlanner
 			return null;
 		}
 
-		if (!pairEnabled && !isFast(chosen.intValue()) && fastShareShort())
+		if (!pairEnabled && !isFast(chosen.intValue()) && fastRun < 3)
 		{
 			// three of every four requests must be fast ones on the cars without the
 			// throttle pair: take the oldest fast reading instead of this one
@@ -377,30 +375,7 @@ public final class PollPlanner
 	/** @param pid the reading which was just picked */
 	private static void notePick(int pid)
 	{
-		recentFast[recentIndex] = isFast(pid);
-		recentIndex = (recentIndex + 1) % recentFast.length;
-		if (recentCount < recentFast.length)
-		{
-			recentCount++;
-		}
-	}
-
-	/** @return true when fewer than three of the last four picks were fast readings */
-	private static boolean fastShareShort()
-	{
-		if (recentCount < recentFast.length)
-		{
-			return false;
-		}
-		int fast = 0;
-		for (boolean one : recentFast)
-		{
-			if (one)
-			{
-				fast++;
-			}
-		}
-		return fast < 3;
+		fastRun = isFast(pid) ? fastRun + 1 : 0;
 	}
 
 	/**
