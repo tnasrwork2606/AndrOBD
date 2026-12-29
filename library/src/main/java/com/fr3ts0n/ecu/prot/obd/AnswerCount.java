@@ -21,6 +21,10 @@ import java.util.Locale;
  * a bit field or a lamp report rather than one reading. A missing, wrong, "?" or
  * NO DATA answer drops it for the rest of the connection, so a car which does not
  * understand the count is never slowed down by it.
+ * <p>
+ * A car where two computers answer the detection keeps the normal request: with
+ * headers off a single counted answer cannot be attributed to the engine computer,
+ * so the count could store the other computer's value. That is his Honda rule.
  */
 public final class AnswerCount
 {
@@ -37,6 +41,8 @@ public final class AnswerCount
 	private boolean working;
 	/** the count was refused: the normal request for the rest of the connection */
 	private boolean dropped;
+	/** how many computers answered the detection on this connection */
+	private int computers;
 
 	/** a new connection starts from nothing */
 	public synchronized void reset()
@@ -46,6 +52,15 @@ public final class AnswerCount
 		tried = false;
 		working = false;
 		dropped = false;
+		computers = 0;
+	}
+
+	/**
+	 * @param count how many computers answered the detection on this connection
+	 */
+	public synchronized void onComputers(int count)
+	{
+		computers = count;
 	}
 
 	/**
@@ -93,7 +108,7 @@ public final class AnswerCount
 	public synchronized String apply(String request, int service, int pid)
 	{
 		if (request == null || request.length() == 0 || !can || dropped
-			|| !mayCount(service, pid))
+			|| computers > 1 || !mayCount(service, pid))
 		{
 			return request;
 		}

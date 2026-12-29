@@ -144,6 +144,15 @@ final class BenchLink implements TelegramWriter
 		modelHeaders = on;
 	}
 
+	/** a second computer on the bus answers the detection as well */
+	private boolean twoComputers;
+
+	/** a second computer on the bus answers the detection as well */
+	void answerDetectionFromTwoComputers()
+	{
+		twoComputers = true;
+	}
+
 	/** @param ms how long the first request of the connection takes, as a slow bus */
 	void busStart(long ms)
 	{
@@ -472,6 +481,13 @@ final class BenchLink implements TelegramWriter
 		}
 		String reply = replyTo(sent.command);
 		prot.handleTelegram(reply.toCharArray());
+		if (twoComputers && headersOn && ("0100".equals(upper) || "0120".equals(upper)))
+		{
+			// the other computer on the bus answers the detection too, with its own
+			// address and its own bit field
+			prot.handleTelegram(("0120".equals(upper)
+				? "7E906412000000000" : "7E906410080000000").toCharArray());
+		}
 		if (reply.startsWith("41") && sent.reading)
 		{
 			// the answer to 0100 during the setup is the search for the car, not a

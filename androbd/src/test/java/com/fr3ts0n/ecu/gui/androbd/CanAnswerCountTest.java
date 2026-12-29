@@ -72,6 +72,21 @@ public class CanAnswerCountTest
 	}
 
 	@Test
+	public void twoComputersKeepTheNormalRequest()
+	{
+		// his Honda rule: with two computers a single counted answer cannot be
+		// attributed to the engine computer, so the normal request stays
+		link.answerWithHeaders(true);
+		link.answerDetectionFromTwoComputers();
+		liveData();
+		List<String> sent = link.sent();
+		for (String command : sent)
+		{
+			assertFalse("no count with two computers: " + sent, carriesCount(command));
+		}
+	}
+
+	@Test
 	public void aCanLiveRequestAsksForOneAnswer()
 	{
 		liveData();

@@ -1125,6 +1125,8 @@ public class ElmProt
 	private String nextRequestTelegram()
 	{
 		Integer pid = getNextSupportedPid();
+		// two computers on the bus: a single counted answer could be the other one's
+		answerCount.onComputers(ecuAddresses.size());
 		char[] command = createTelegram(emptyBuffer, service, pid);
 		return answerCount.apply(String.valueOf(command), service,
 			pid == null ? 0 : pid.intValue());
@@ -1192,6 +1194,8 @@ public class ElmProt
 	public synchronized int writeTelegram(char[] buffer, int type, Object id)
 	{
 		char[] command = createTelegram(buffer, type, id);
+		// two computers on the bus: a single counted answer could be the other one's
+		answerCount.onComputers(ecuAddresses.size());
 		String request = answerCount.apply(String.valueOf(command), type,
 			id instanceof Integer ? ((Integer) id).intValue() : 0);
 		if (isLineBusy())
@@ -1884,6 +1888,7 @@ public class ElmProt
 							log.fine(String.format("Found ECU address: 0x%s", address));
 							// and add to list of addresses
 							ecuAddresses.add(Integer.valueOf(address, 16));
+
 							// extract / process payload data
 							bufferStr = bufferStr.substring(adrEnd, dataEnd);
 						}
