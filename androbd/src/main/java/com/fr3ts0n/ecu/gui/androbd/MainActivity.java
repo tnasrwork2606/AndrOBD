@@ -1922,14 +1922,8 @@ public class MainActivity extends PluginManager
             return;
         }
         ecuCarId = LiveValues.getCarId();
-        int chosen = ecuSelection().chooseFor(ecuAdresses, ecuCarId);
-        /* His K5 review, blocker 2: with one computer, or on a K-line, no filter
-           command is sent at all - the connection is the one b13 made, ATH0 and
-           ATCRA included in what is not sent. */
-        if (chosen != 0 && EcuFilter.maySend(ecuAdresses.size(), ObdProt.isCanProtocol()))
-        {
-            CommService.elm.setEcuAddress(chosen);
-        }
+        // his K5 review: the decision is EcuPath's, the same one the tests drive
+        EcuPath.select(CommService.elm, ecuAdresses, ecuCarId, ecuSelection());
     }
 
     /**
@@ -1950,11 +1944,7 @@ public class MainActivity extends PluginManager
             return;
         }
         ecuCarId = carId;
-        int chosen = ecuSelection().carKnown(carId, detected);
-        if (chosen != 0)
-        {
-            CommService.elm.setEcuAddress(chosen);
-        }
+        EcuPath.carKnown(CommService.elm, detected, carId, ecuSelection());
     }
 
     /**
