@@ -1938,6 +1938,19 @@ public class MainActivity extends PluginManager
     {
         if (obdService != ObdProt.OBD_SVC_FREEZEFRAME || CommService.elm == null)
         {
+            if (freezeFrameShown != null)
+            {
+                /* his point 4 after b14: he left the page, so its line goes with it and
+                   the title is the connection's own again */
+                freezeFrameShown = null;
+                freezeFrameAskedMs = 0L;
+                final ActionBar leaving = getSupportActionBar();
+                if (leaving != null)
+                {
+                    leaving.setSubtitle(null);
+                }
+                setStatus(connectionStateText());
+            }
             return;
         }
         final ActionBar ab = getSupportActionBar();
@@ -1956,7 +1969,7 @@ public class MainActivity extends PluginManager
             freezeFrameShown = shown.values;
             mPidAdapter.setPvList(shown.values);
         }
-        ab.setSubtitle(shown.line.length() == 0 ? null : shown.line);
+        ab.setSubtitle(FreezeFramePage.subtitle(obdService, shown.line, null));
     }
 
     /** the computer choice of this connection, and the store it is kept in */

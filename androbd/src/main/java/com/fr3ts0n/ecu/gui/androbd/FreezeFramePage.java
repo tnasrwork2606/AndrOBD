@@ -38,6 +38,25 @@ final class FreezeFramePage
 	{
 	}
 
+	/**
+	 * His point 4 after b14: the line of the freeze frame page belongs to that page. On
+	 * every other page the title is the connection's own, so "No freeze frame stored" is
+	 * never left standing on Vehicle Info, OBD Data or Fault Codes.
+	 *
+	 * @param service the service the screen is showing now
+	 * @param pageLine the line the freeze frame page shows
+	 * @param connectionText the title the connection has on its own
+	 * @return the subtitle the screen shows
+	 */
+	static String subtitle(int service, String pageLine, String connectionText)
+	{
+		if (service != com.fr3ts0n.ecu.prot.obd.ObdProt.OBD_SVC_FREEZEFRAME)
+		{
+			return connectionText;
+		}
+		return pageLine == null || pageLine.length() == 0 ? null : pageLine;
+	}
+
 	/** what the page shows: the values, and the line above them */
 	static final class Shown
 	{
