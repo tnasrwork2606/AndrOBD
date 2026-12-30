@@ -33,9 +33,12 @@ final class StallLog
 	/** the adapter restarted by itself */
 	static final String KIND_ADAPTER_RESTART = "adapter_restart";
 
+	/** his point 1 after b14: the car refused a live request for one PID */
+	static final String KIND_REFUSED = "refused_pid";
+
 	/** the kinds this log keeps, so the marks and the fault history stay apart */
 	static final String[] KINDS = {KIND_STALL, KIND_RECOVERED, KIND_SEARCH_FAILED,
-		KIND_ADAPTER_RESET, KIND_ADAPTER_RESTART};
+		KIND_ADAPTER_RESET, KIND_ADAPTER_RESTART, KIND_REFUSED};
 
 	/** one line of the log */
 	static final class Event

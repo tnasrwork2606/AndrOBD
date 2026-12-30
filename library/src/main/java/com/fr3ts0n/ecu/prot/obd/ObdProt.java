@@ -347,6 +347,19 @@ public class ObdProt extends ProtoHeader
         this.resetOnNrc = resetOnNrc;
     }
 
+    /** the command which was repeated, and how often, so 0x21 and 0x78 cannot loop */
+    private String repeatedCommand;
+    private int repeatedCount;
+
+    /** the PIDs this connection's car refused, with when they may be asked again */
+    private static final RefusedPids refusedPids = new RefusedPids();
+
+    /** @return the refused PIDs of this connection */
+    public static RefusedPids refusedPids()
+    {
+        return refusedPids;
+    }
+
     /** negative response codes */
     public enum NRC
     {
@@ -434,6 +447,12 @@ public class ObdProt extends ProtoHeader
     /** property name "number of codes" */
     public static final String PROP_NUM_CODES = "numCodes";
     public static final String PROP_NRC = "NRC";
+
+    /**
+     * His point 1 after b14: a live request was refused for one PID. The app writes one
+     * line for it in the stall log, and shows no dialog.
+     */
+    public static final String PROP_PID_REFUSED = "pidRefused";
 
     // current supported PID
     private static int currSupportedPid = 0;
@@ -999,6 +1018,24 @@ public class ObdProt extends ProtoHeader
         {
             /* get corresponding PID list, matched with what the car supports now */
             Vector<ObdPid> pidsToCheck = pidsToPoll();
+            /* his point 1 after b14: a PID the car refused is left out until its time
+               comes again, so the rest of the plan goes on without it */
+            if (service == OBD_SVC_DATA)
+            {
+                long nowMs = now();
+                Vector<ObdPid> allowed = new Vector<ObdPid>();
+                for (ObdPid one : pidsToCheck)
+                {
+                    if (refusedPids.mayAsk(one.intValue(), nowMs))
+                    {
+                        allowed.add(one);
+                    }
+                }
+                if (!allowed.isEmpty())
+                {
+                    pidsToCheck = allowed;
+                }
+            }
             if (pidsToCheck.isEmpty())
             {
                 long now = now();
@@ -1078,8 +1115,33 @@ public class ObdProt extends ProtoHeader
                     String error = nrc.toString(svc);
                     // log error
                     log.severe(error);
+                    /* His point 1 after b14: a negative answer to a live request for one
+                       PID only skips that PID. It never changes the service, never clears
+                       a list and never touches a page which is reading, and the app shows
+                       no dialog for it: it writes one line in the stall log instead. */
+                    int refusedPid = refusedLivePid(svc);
+                    if (refusedPid >= 0)
+                    {
+                        long nowMs = now();
+                        refusedPids.note(refusedPid, nowMs);
+                        firePropertyChange(new PropertyChangeEvent(this, PROP_PID_REFUSED,
+                            Integer.valueOf(refusedPid),
+                            String.format(java.util.Locale.US, "PID %02X refused (NRC %02X), "
+                                + "asked again in %d s", Integer.valueOf(refusedPid),
+                                Integer.valueOf(nrcCode), Long.valueOf(
+                                    (refusedPids.refusals(refusedPid) >= RefusedPids.REFUSALS_BEFORE_LATER
+                                        ? RefusedPids.LATER_WAIT_MS : RefusedPids.FIRST_WAIT_MS) / 1000L))));
+                        return result;
+                    }
                     // notify change listeners
                     firePropertyChange(new PropertyChangeEvent(this, PROP_NRC, nrc, error));
+                    /* his point 1 after b14: a negative answer to a page's own request
+                       ends only that request; the page goes on with the next one, so the
+                       service is not switched off and no list is cleared */
+                    if (svc != OBD_SVC_DATA)
+                    {
+                        return result;
+                    }
                     // handle NRC reaction
                     switch(nrc.react)
                     {
@@ -1101,8 +1163,29 @@ public class ObdProt extends ProtoHeader
                             break;
     
                         case REPEAT:
-                            // Repeat last TX message
-                            sendTelegram(lastTxMsg.toCharArray());
+                            /* His point 1 after b14: 0x21 and 0x78 must not cause an
+                               endless repeat. The same command is repeated at most twice,
+                               then the request is let go and the plan goes on. */
+                            String repeat = lastTxMsg == null ? ""
+                                : new String(lastTxMsg).trim();
+                            if (repeat.equals(repeatedCommand))
+                            {
+                                repeatedCount++;
+                            }
+                            else
+                            {
+                                repeatedCommand = repeat;
+                                repeatedCount = 1;
+                            }
+                            if (repeatedCount <= 2 && lastTxMsg != null)
+                            {
+                                sendTelegram(lastTxMsg.toCharArray());
+                            }
+                            else
+                            {
+                                repeatedCommand = null;
+                                repeatedCount = 0;
+                            }
                             break;
                             
                         case SKIP:
@@ -1633,6 +1716,8 @@ public class ObdProt extends ProtoHeader
         cmdStack.clear();
         // a new connection starts with no answer outstanding
         resetAnswerState();
+        // his point 1 after b14: and it forgets which PIDs the last car refused
+        refusedPids.clear();
         synchronized (PID_LOCK)
         {
             // clear supported PIDs
@@ -1697,6 +1782,34 @@ public class ObdProt extends ProtoHeader
         cmdStack.add(String.format("%02X", OBD_SVC_READ_CODES));
         cmdStack.add(String.format("%02X", OBD_SVC_PENDINGCODES));
         cmdStack.add(String.format("%02X", OBD_SVC_PERMACODES));
+    }
+
+    /**
+     * His point 1 after b14: was the request which the car refused a live request for one
+     * PID? Only those are skipped on their own; a page's request is ended by the page.
+     *
+     * @param svc the service of the refused request
+     * @return the PID, or -1 when the refusal belongs to something else
+     */
+    private int refusedLivePid(int svc)
+    {
+        if (svc != OBD_SVC_DATA || lastTxMsg == null)
+        {
+            return -1;
+        }
+        String command = new String(lastTxMsg).trim().toUpperCase(java.util.Locale.US);
+        if (command.length() < 4 || !command.startsWith("01"))
+        {
+            return -1;
+        }
+        try
+        {
+            return Integer.parseInt(command.substring(2, 4), 16);
+        }
+        catch (NumberFormatException ex)
+        {
+            return -1;
+        }
     }
 
     /**

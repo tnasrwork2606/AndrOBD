@@ -150,12 +150,33 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private final java.beans.PropertyChangeListener statusListener =
 		new AdapterSetupWatcher(supervisor);
 
+	/**
+	 * His point 1 after b14: a live request the car refused for one PID is written in
+	 * the stall log, one line for each PID and connection, and nothing is shown on the
+	 * screen for it.
+	 */
+	private final java.beans.PropertyChangeListener refusedListener =
+		new java.beans.PropertyChangeListener()
+		{
+			@Override
+			public void propertyChange(java.beans.PropertyChangeEvent evt)
+			{
+				if (!ObdProt.PROP_PID_REFUSED.equals(evt.getPropertyName()))
+				{
+					return;
+				}
+				Object detail = evt.getNewValue();
+				logStall(StallLog.KIND_REFUSED, 0, detail == null ? "" : detail.toString());
+			}
+		};
+
 	@Override
 	public void onCreate()
 	{
 		super.onCreate();
 		instance = this;
 		CommService.elm.addPropertyChangeListener(statusListener);
+		CommService.elm.addPropertyChangeListener(refusedListener);
 		workerThread = new HandlerThread("yaris-trip");
 		workerThread.start();
 		serviceHandler = new Handler(workerThread.getLooper());
@@ -190,6 +211,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 	{
 		Log.i(TAG, "service destroyed");
 		CommService.elm.removePropertyChangeListener(statusListener);
+		CommService.elm.removePropertyChangeListener(refusedListener);
 		if (serviceHandler != null)
 		{
 			serviceHandler.removeCallbacks(ticker);
