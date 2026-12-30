@@ -21,12 +21,22 @@ import java.util.Vector;
  * <p>
  * The app's own names still win where it has one, because those are the words he
  * already reads on the graph ("Engine speed", not "Engine RPM"); PID 01 is the
- * exception, where the table's two rows say "Lamp: on/off" and "Stored codes: n".
+ * exception, because its two values are saved under the same PID and offset, so a
+ * series built from a trip holds both and gets one name which is true for both.
  */
 final class GraphNames
 {
-	/** PID 01 carries the lamp and the stored code count, and the table names both */
+	/** PID 01 carries the lamp and the stored code count */
 	static final int PID_LAMP_AND_CODES = 0x01;
+
+	/**
+	 * His answer on PID 01: both values are saved under the same PID and offset, for old
+	 * and new trips alike, so the row in the graph, the Variables list, the strips and
+	 * the CSV gets one name which is true for both. The live data page keeps its two
+	 * rows, "Lamp: on/off" and "Stored codes: n", because there they really are two
+	 * values.
+	 */
+	static final String LAMP_AND_CODES = "Lamp and codes";
 
 	private GraphNames()
 	{
@@ -40,7 +50,11 @@ final class GraphNames
 	 */
 	static String nameOf(int pid, int ofs, Map<Integer, String> own)
 	{
-		if (pid != PID_LAMP_AND_CODES && own != null)
+		if (pid == PID_LAMP_AND_CODES)
+		{
+			return LAMP_AND_CODES;
+		}
+		if (own != null)
 		{
 			String mine = own.get(Integer.valueOf(pid));
 			if (mine != null && mine.length() > 0)

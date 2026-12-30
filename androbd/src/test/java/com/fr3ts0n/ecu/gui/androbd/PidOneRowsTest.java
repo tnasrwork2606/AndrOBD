@@ -97,6 +97,53 @@ public class PidOneRowsTest
 	}
 
 	/**
+	 * His answer on PID 01: both values are saved under the same PID and offset, so the
+	 * row a trip builds from them gets one name which is true for both, in the graph,
+	 * the Variables list, the strips and the CSV - all of them ask GraphNames.
+	 */
+	@Test
+	public void theTripRowOfPidOneIsNamedForBothValues()
+	{
+		java.util.Map<Integer, String> own = new java.util.HashMap<Integer, String>();
+		own.put(Integer.valueOf(0x01), "Lamp");
+		assertEquals("the name of the trip's PID 01 row", "Lamp and codes",
+			GraphNames.nameOf(0x01, 0, own));
+		assertEquals("and it is the same whatever the offset", "Lamp and codes",
+			GraphNames.nameOf(0x01, 1, own));
+	}
+
+	/**
+	 * And an 0101 answer saves exactly the rows it saved in b13: the lamp and the count,
+	 * both at pid 1 offset 0, nothing added and nothing dropped.
+	 */
+	@Test
+	public void anAnswerSavesTheSameRowsAsB13()
+	{
+		link.answerWithHeaders(true);
+		link.answerFor("0101", "41018200");
+		link.advance(20000L);
+		prot.sendCommand(ElmProt.CMD.GETPROT, 0);
+		link.advance(5000L);
+		prot.setService(ObdProt.OBD_SVC_DATA);
+		link.advance(20000L);
+
+		List<String> saved = new ArrayList<String>();
+		for (ReadingExtractor.Reading one : ReadingExtractor.extract(ObdProt.OBD_SVC_DATA, 0x01, false))
+		{
+			saved.add(String.format(java.util.Locale.US, "%02X.%d=%.0f", Integer.valueOf(one.pid),
+				Integer.valueOf(one.ofs), Double.valueOf(one.metricValue)));
+		}
+		/* What the PID table yields for one 0101 answer, exactly as b13 saved it: the
+		   code count and the lamp at pid 1 offset 0, and the four status fields the
+		   table has at offset 1, all zero for 0x82. Nothing about this was changed. */
+		assertEquals("the rows b13 saved for one 0101 answer: " + saved, 6, saved.size());
+		assertTrue("the stored code count: " + saved, saved.contains("01.0=2"));
+		assertTrue("and the lamp: " + saved, saved.contains("01.0=1"));
+		assertEquals("the four status fields at offset 1: " + saved, 4,
+			java.util.Collections.frequency(saved, "01.1=0"));
+	}
+
+	/**
 	 * What a stored reading can tell apart: the PID and the offset. Both rows of PID 01
 	 * are (1, 0) there, which is why a graph built from the stored readings shows one.
 	 */
