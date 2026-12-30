@@ -23,6 +23,26 @@ final class PageInsets
 	}
 
 	/**
+	 * His second fix after cee5254b: a hidden action bar keeps its last height, so the
+	 * padding has to ask whether the bar is showing at all. The decision is here, where
+	 * a test can check both cases.
+	 *
+	 * @param showing true when the action bar is on the screen
+	 * @param height the height the bar reports, which it keeps when it is hidden
+	 * @param themeHeight the height from the theme, used when the bar has none yet
+	 * @return the height the page has to keep clear of, 0 when the bar is hidden
+	 */
+	static int actionBarHeight(boolean showing, int height, int themeHeight)
+	{
+		if (!showing)
+		{
+			// a hidden bar takes no room, whatever height it still reports
+			return 0;
+		}
+		return height > 0 ? height : Math.max(0, themeHeight);
+	}
+
+	/**
 	 * @param baseTop the padding the page had at the top
 	 * @param statusBarTop the height of the status bar
 	 * @param actionBarHeight the height of the action bar, 0 when the page has none

@@ -61,6 +61,23 @@ public class PageInsetsTest
 	}
 
 	/**
+	 * His second fix after cee5254b: a hidden bar keeps its last height, so the padding
+	 * has to ask whether the bar is showing at all, and a hidden bar must count as 0.
+	 */
+	@Test
+	public void aHiddenBarTakesNoRoomWhateverHeightItReports()
+	{
+		assertEquals("the bar is showing: its height counts", 175,
+			PageInsets.actionBarHeight(true, 175, 160));
+		assertEquals("the bar has no height yet: the theme's is used", 160,
+			PageInsets.actionBarHeight(true, 0, 160));
+		assertEquals("the bar is hidden: no band, whatever it still reports", 0,
+			PageInsets.actionBarHeight(false, 175, 160));
+		assertEquals("hidden and no theme value either", 0,
+			PageInsets.actionBarHeight(false, 0, 0));
+	}
+
+	/**
 	 * And the app asks for that computation: hiding or showing the action bar starts an
 	 * inset pass, which it did not before, so the band stayed.
 	 */

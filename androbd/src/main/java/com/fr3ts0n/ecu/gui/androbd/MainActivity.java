@@ -1014,7 +1014,11 @@ public class MainActivity extends PluginManager
         }
     }
 
-    /** @return the height of the action bar of this page, 0 when it has none */
+    /**
+     * @return the height of the action bar of this page, 0 when it has none or when it
+     *         is hidden: a hidden bar keeps its last height, and the padding must not
+     *         keep that band
+     */
     private int actionBarHeight()
     {
         ActionBar bar = getSupportActionBar();
@@ -1022,18 +1026,14 @@ public class MainActivity extends PluginManager
         {
             return 0;
         }
-        int height = bar.getHeight();
-        if (height > 0)
-        {
-            return height;
-        }
+        int themeHeight = 0;
         android.util.TypedValue value = new android.util.TypedValue();
         if (getTheme().resolveAttribute(android.R.attr.actionBarSize, value, true))
         {
-            return android.util.TypedValue.complexToDimensionPixelSize(value.data,
+            themeHeight = android.util.TypedValue.complexToDimensionPixelSize(value.data,
                 getResources().getDisplayMetrics());
         }
-        return 0;
+        return PageInsets.actionBarHeight(bar.isShowing(), bar.getHeight(), themeHeight);
     }
 
     /**
