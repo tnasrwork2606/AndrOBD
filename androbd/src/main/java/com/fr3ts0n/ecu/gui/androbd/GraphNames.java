@@ -38,6 +38,9 @@ final class GraphNames
 	 */
 	static final String LAMP_AND_CODES = "Lamp and codes";
 
+	/** the name of a row which mixes several values of one PID and offset */
+	static final String SELF_TEST = "Self test status";
+
 	private GraphNames()
 	{
 	}
@@ -50,9 +53,15 @@ final class GraphNames
 	 */
 	static String nameOf(int pid, int ofs, Map<Integer, String> own)
 	{
-		if (pid == PID_LAMP_AND_CODES)
+		if (pid == PID_LAMP_AND_CODES && ofs == 0)
 		{
 			return LAMP_AND_CODES;
+		}
+		if (rowsAt(pid, ofs) > 1)
+		{
+			/* his second fix after cee5254b: several values share this PID and offset, so
+			   the series holds all of them and the name of the first one is not true */
+			return SELF_TEST;
 		}
 		if (own != null)
 		{
@@ -84,6 +93,29 @@ final class GraphNames
 		}
 		Object unit = item.pv.get(EcuDataPv.FID_UNITS);
 		return unit == null ? "" : unit.toString();
+	}
+
+	/**
+	 * @param pid the PID
+	 * @param ofs the offset inside the answer
+	 * @return how many rows of the PID table sit at that PID and offset
+	 */
+	static int rowsAt(int pid, int ofs)
+	{
+		Vector<EcuDataItem> rows = ObdProt.dataItems.getPidDataItems(0x01, pid);
+		if (rows == null || rows.isEmpty())
+		{
+			return 0;
+		}
+		int count = 0;
+		for (EcuDataItem item : rows)
+		{
+			if (item.ofs == ofs)
+			{
+				count++;
+			}
+		}
+		return count;
 	}
 
 	/**

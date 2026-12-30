@@ -97,18 +97,20 @@ public class PidOneRowsTest
 	}
 
 	/**
-	 * His answer on PID 01: both values are saved under the same PID and offset, so the
-	 * row a trip builds from them gets one name which is true for both, in the graph,
-	 * the Variables list, the strips and the CSV - all of them ask GraphNames.
+	 * His answer on PID 01 named the two saved values of offset 0, where the lamp and the
+	 * stored code count share one row: "Lamp and codes", in the graph, the Variables list,
+	 * the strips and the CSV - all of them ask GraphNames. His later fix named offset 1
+	 * "Self test status", because the four status fields there are several values mixed in
+	 * one row, so the old single name no longer covers it.
 	 */
 	@Test
-	public void theTripRowOfPidOneIsNamedForBothValues()
+	public void theTripRowOfPidOneIsNamedForItsTwoOffsets()
 	{
 		java.util.Map<Integer, String> own = new java.util.HashMap<Integer, String>();
 		own.put(Integer.valueOf(0x01), "Lamp");
-		assertEquals("the name of the trip's PID 01 row", "Lamp and codes",
+		assertEquals("the name of the trip's PID 01 row at offset 0", "Lamp and codes",
 			GraphNames.nameOf(0x01, 0, own));
-		assertEquals("and it is the same whatever the offset", "Lamp and codes",
+		assertEquals("and offset 1 mixes four values, so it says so", "Self test status",
 			GraphNames.nameOf(0x01, 1, own));
 	}
 

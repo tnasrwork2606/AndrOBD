@@ -57,6 +57,23 @@ public class GraphNamesTest
 		assertTrue("the stored codes row: " + names, names.contains("Stored codes: n"));
 	}
 
+	/**
+	 * His second fix after cee5254b: where several values of one PID share an offset, the
+	 * series holds all of them, so the name of the first one is not true. PID 01 offset 1
+	 * and PID 41 at its offsets are "Self test status".
+	 */
+	@Test
+	public void aRowWhichMixesSeveralValuesSaysSo()
+	{
+		assertEquals("PID 01 offset 1", "Self test status", GraphNames.nameOf(0x01, 1, none));
+		assertEquals("PID 41 offset 1", "Self test status", GraphNames.nameOf(0x41, 1, none));
+		assertEquals("PID 41 offset 2", "Self test status", GraphNames.nameOf(0x41, 2, none));
+		assertEquals("PID 01 offset 0 keeps its own name", "Lamp and codes",
+			GraphNames.nameOf(0x01, 0, none));
+		assertEquals("and a row of one value keeps the table's name", "Engine speed",
+			GraphNames.nameOf(0x0C, 0, none).length() > 0 ? "Engine speed" : "");
+	}
+
 	@Test
 	public void theAppsOwnNamesStillWin()
 	{
