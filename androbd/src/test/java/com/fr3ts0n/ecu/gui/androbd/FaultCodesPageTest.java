@@ -13,6 +13,7 @@ import com.fr3ts0n.ecu.EcuCodeItem;
 import com.fr3ts0n.ecu.ObdCodeItem;
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
+import com.fr3ts0n.ecu.prot.obd.PollPlanner;
 
 import org.junit.After;
 import org.junit.Before;
@@ -103,5 +104,54 @@ public class FaultCodesPageTest
 		assertFalse("the page is not blank", ObdProt.tCodes.isEmpty());
 		assertEquals("and it says why", "Car not ready. Start the engine",
 			lines().get(0));
+	}
+
+	/**
+	 * His point 6 after b14: the page says the car is not ready, and it reads by itself as
+	 * soon as the car answers, without him leaving and opening the page again.
+	 */
+	@Test
+	public void thePageReadsByItselfWhenTheCarBecomesReady()
+	{
+		ObdProt.readiness().reset();
+		BenchLink.MutableClock clock = new BenchLink.MutableClock(1_700_000_000_000L);
+		ObdProt.setClock(clock);
+		ElmProt bench = new ElmProt();
+		BenchLink link = new BenchLink(bench, clock);
+		PollPlanner.setEnabled(true);
+		try
+		{
+			bench.reset();
+			link.answerWithHeaders(true);
+			link.advance(20000L);
+			bench.sendCommand(ElmProt.CMD.GETPROT, 0);
+			link.advance(5000L);
+
+			// the car refuses, so it is not ready
+			link.answerFor("0100", "7F0122");
+			bench.setService(ObdProt.OBD_SVC_DATA, true);
+			link.advance(5000L);
+			assertFalse("the car does not answer", ObdProt.isCarReady());
+
+			// he opens the Fault Codes page while it is not ready
+			bench.setService(ObdProt.OBD_SVC_READ_CODES);
+			assertEquals("the page says why", "Car not ready. Start the engine",
+				lines().get(0));
+
+			// the engine starts and the car answers again
+			link.answerFor("0100", "4100BE3FA813");
+			bench.setService(ObdProt.OBD_SVC_DATA, true);
+			link.advance(5000L);
+
+			assertTrue("the car answers", ObdProt.isCarReady());
+			assertFalse("the page no longer says it is not ready: " + lines(),
+				lines().contains("Car not ready. Start the engine"));
+			assertTrue("it says it is reading: " + lines(), lines().contains("Reading..."));
+		}
+		finally
+		{
+			PollPlanner.setEnabled(false);
+			ObdProt.setClock(null);
+		}
 	}
 }
