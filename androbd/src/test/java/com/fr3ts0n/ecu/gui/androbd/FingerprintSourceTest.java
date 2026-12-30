@@ -84,12 +84,15 @@ public class FingerprintSourceTest
 	}
 
 	@Test
-	public void twoAnswersWhichAreNotTheEngineAreNotGuessed()
+	public void twoAnswersWhichAreNotTheEngineTakeTheLowest()
 	{
-		// two computers answered and neither is the engine: no address is chosen
+		/* his A after b14, verbatim: "Use one shared rule for the engine address
+		   everywhere, the same as in EcuChoice: 7E8, else 18DAF110, else the lowest
+		   address." This test used to expect no address at all, which is what left his
+		   Honda without a fingerprint; the rule he gave is the lowest. */
 		SupportedPids.note(0x00, "7E9", 0x88180011L);
 		SupportedPids.note(0x00, "7EA", 0x88180011L);
-		assertEquals("", TripService.engineAddress(SupportedPids.addresses()));
+		assertEquals("7E9", TripService.engineAddress(SupportedPids.addresses()));
 	}
 
 	@Test

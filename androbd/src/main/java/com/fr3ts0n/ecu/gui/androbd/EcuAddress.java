@@ -50,7 +50,10 @@ public final class EcuAddress
 		for (String one : addresses)
 		{
 			String text = canonical(one);
-			if (text.length() > 0)
+			/* only a real address counts: two digits on a K-line answer, three on an 11 bit
+			   bus, eight on a 29 bit bus. A parser which left the length byte on gives
+			   "7E806", and that is not a computer, so it must not become the engine. */
+			if (text.length() == 2 || text.length() == 3 || text.length() == 8)
 			{
 				sorted.add(text);
 			}
