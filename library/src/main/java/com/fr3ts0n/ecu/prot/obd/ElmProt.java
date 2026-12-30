@@ -175,6 +175,11 @@ public class ElmProt
 			noteGaveUp();
 			return false;
 		}
+		if (command != null && command.equals(searchCommand))
+		{
+			// the recovery's own attempt is paced by its own timer
+			return true;
+		}
 		if (readiness.isRefused())
 		{
 			if (!"0100".equals(command)
@@ -1205,6 +1210,14 @@ public class ElmProt
 	/** how long to wait before the search for the car is asked again */
 	public static final long SEARCH_RETRY_MS = 4000L;
 
+	/**
+	 * His battery rule: after the first two minutes of a car which says nothing, the search
+	 * is asked again this often. Ten seconds would be one attempt every ten seconds, but the
+	 * setup which follows the answer takes a few seconds too, and he asked for live data
+	 * back within eleven seconds of the car starting.
+	 */
+	public static final long RECOVERY_ASK_MS = 8000L;
+
 	/** true when a setup command used all its retries and the setup cannot finish */
 	private volatile boolean setupCommandGaveUp;
 
@@ -1270,7 +1283,13 @@ public class ElmProt
 			return;
 		}
 		searchCommand = new String(lastCommand).trim();
-		searchRetryAtMs = ObdProt.now() + SEARCH_RETRY_MS;
+		/* his battery rule: after the first two minutes of a car which says nothing, the
+		   recovery itself is the one attempt every ten seconds, so a car which starts then
+		   brings the live data back within eleven seconds without the app asking faster */
+		long retryMs = ObdProt.readiness().isSilent()
+			&& !ObdProt.readiness().recoveryAsInB13(ObdProt.now())
+			? RECOVERY_ASK_MS : SEARCH_RETRY_MS;
+		searchRetryAtMs = ObdProt.now() + retryMs;
 		/* his battery rule: a car which answers nothing at all - ignition off, or an
 		   adapter which says UNABLE TO CONNECT - waits on the same times as a car
 		   which refuses, so the app stops after ten minutes either way */
@@ -1458,6 +1477,14 @@ public class ElmProt
 			   driving comes back as fast as it did in b13. */
 			noteNoAnswer(nowMs);
 		}
+		if (halted && ObdProt.isCarReady())
+		{
+			/* his battery rule: a car which answers again is not a halted line, whatever
+			   the adapter said while it was asleep. Without this the line stayed halted
+			   after a long silence and no live request went out at all. */
+			halted = false;
+			quietProbes = 0;
+		}
 		if (halted)
 		{
 			/* His case 1 after the first two minutes: a car which is only asleep keeps one
@@ -1502,8 +1529,8 @@ public class ElmProt
 				+ quietProbes + ")");
 			return requestOneNow();
 		}
-		if (!ObdProt.isCarReady() && !isLineBusy()
-			&& !ObdProt.readiness().recoveryAsInB13(nowMs))
+		if (!ObdProt.isCarReady() && !ObdProt.readiness().recoveryAsInB13(nowMs)
+			&& (!isLineBusy() || ObdProt.readiness().isSilent()))
 		{
 			/* His point 1 after b14: the car is not ready, so the protocol asks the one
 			   question which says when it is, and nothing else goes out. The supervisor

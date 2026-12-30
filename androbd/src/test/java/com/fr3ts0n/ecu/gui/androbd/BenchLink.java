@@ -660,6 +660,13 @@ final class BenchLink implements TelegramWriter
 		{
 			return;
 		}
+		/* the app tells the supervisor that a good answer of the car proves the adapter is
+		   set up, because after a long silence the status never reaches ECU detected again;
+		   the bench does the same, so it drives the same sequence as TripService */
+		if (ObdProt.isCarReady())
+		{
+			supervisor.noteAdapterSetUp();
+		}
 		boolean adapterReady = supervisor.isAdapterSetUp()
 			|| prot.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		ServiceSupervisor.Step step = supervisor.update(prot.getService(),

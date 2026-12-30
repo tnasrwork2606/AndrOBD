@@ -190,6 +190,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 				if (Boolean.TRUE.equals(evt.getNewValue()))
 				{
 					logStall(StallLog.KIND_CAR_READY, 0, "the car answers again");
+					/* a good answer of the car is the proof that the adapter is set up: after
+					   a long silence the status never reached ECU detected again, so the
+					   supervisor kept the adapter as not set up and never started the live
+					   data, however long the car answered */
+					supervisor.noteAdapterSetUp();
 					startTripWaitingForCar();
 				}
 				else

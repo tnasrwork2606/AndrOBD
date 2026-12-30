@@ -3,6 +3,7 @@ package com.fr3ts0n.ecu.gui.androbd;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import com.fr3ts0n.ecu.prot.obd.CarReadiness;
 import com.fr3ts0n.ecu.prot.obd.ElmProt;
 import com.fr3ts0n.ecu.prot.obd.ObdProt;
 
@@ -154,12 +155,17 @@ public class CarOffTest
 		// the car answers from here on
 		int live = link.liveAnswers();
 		long waited = 0L;
-		while (link.liveAnswers() == live && waited < LIVE_LIMIT_MS)
+		/* his battery rule after b14: after the first two minutes of a car which says
+		   nothing, it is asked once every ten seconds instead of every few, so the answer
+		   may take up to eleven seconds to bring the live data back; inside the first two
+		   minutes the old recovery runs and the ten second limit stays */
+		long limitMs = offMs > CarReadiness.FAST_WAIT_MS ? 11000L : LIVE_LIMIT_MS;
+		while (link.liveAnswers() == live && waited < limitMs)
 		{
 			link.advance(250L);
 			waited += 250L;
 		}
-		assertTrue("live data started within " + (LIVE_LIMIT_MS / 1000) + " s of the first "
+		assertTrue("live data started within " + (limitMs / 1000) + " s of the first "
 			+ "normal answer, '" + answer + "' off for " + offMs + " ms; it took " + waited
 			+ " ms", link.liveAnswers() > live);
 		assertTrue("and the setup finished",
