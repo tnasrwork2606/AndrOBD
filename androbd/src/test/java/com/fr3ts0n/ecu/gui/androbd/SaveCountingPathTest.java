@@ -102,6 +102,22 @@ public class SaveCountingPathTest
 	}
 
 	/**
+	 * His second fix after cee5254b: only the first fault of a trip writes the readings
+	 * held around it; a second fault of the same trip writes nothing.
+	 */
+	@Test
+	public void onlyTheFirstFaultOfATripWritesTheHeldReadings()
+	{
+		String mark = method(tripStore(), "public synchronized long addMark(TripMark mark)");
+		assertTrue("the result of the fault window is kept: " + mark,
+			mark.contains("windowOpened = saveThrottle.openFaultWindow(mark.tsMs)"));
+		assertTrue("and the held readings are written only when it opened: " + mark,
+			mark.contains("windowOpened"));
+		assertTrue("the held readings of a fault which did not open a window are none: "
+			+ mark, mark.contains("? saveWindow.moment(mark.tsMs) : new SaveWindow.Kept[0]"));
+	}
+
+	/**
 	 * Point 3c: nTotal counts every answer, as b13 did, so the answers per second on
 	 * the Trips page do not fall when fewer rows are written down.
 	 */

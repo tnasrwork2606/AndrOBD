@@ -601,9 +601,12 @@ public class TripStore implements CarAnswerStore
 		/* His point 9: sixty seconds either side of a mark are kept in full, and for
 		   a fault only around the first moment it is seen in the trip - otherwise a
 		   fault which stays set would keep every reading of the whole trip. */
+		boolean windowOpened = true;
 		if (TripMark.KIND_FAULT.equals(mark.kind))
 		{
-			saveThrottle.openFaultWindow(mark.tsMs);
+			/* his second fix after cee5254b: only the first fault of a trip opens its
+			   window, and only then are the held readings written */
+			windowOpened = saveThrottle.openFaultWindow(mark.tsMs);
 		}
 		else
 		{
@@ -611,7 +614,8 @@ public class TripStore implements CarAnswerStore
 		}
 		/* his point 3a: the readings which were held for this moment are written now,
 		   in time order, and they leave the window, so nothing is written twice */
-		SaveWindow.Kept[] heldForTheMark = saveWindow.moment(mark.tsMs);
+		SaveWindow.Kept[] heldForTheMark = windowOpened
+			? saveWindow.moment(mark.tsMs) : new SaveWindow.Kept[0];
 		for (int i = 0; i < heldForTheMark.length; i++)
 		{
 			addInTimeOrder((Reading) heldForTheMark[i]);
