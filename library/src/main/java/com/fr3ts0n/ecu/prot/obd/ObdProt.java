@@ -354,6 +354,21 @@ public class ObdProt extends ProtoHeader
     /** the PIDs this connection's car refused, with when they may be asked again */
     private static final RefusedPids refusedPids = new RefusedPids();
 
+    /** whether the car answers at all, which it does not before the engine starts */
+    private static final CarReadiness carReady = new CarReadiness();
+
+    /** @return true when the car answers, false while it is not ready */
+    public static boolean isCarReady()
+    {
+        return carReady.isReady();
+    }
+
+    /** @return the state of the car's readiness, for the protocol's own use */
+    public static CarReadiness readiness()
+    {
+        return carReady;
+    }
+
     /** @return the refused PIDs of this connection */
     public static RefusedPids refusedPids()
     {
@@ -453,6 +468,13 @@ public class ObdProt extends ProtoHeader
      * line for it in the stall log, and shows no dialog.
      */
     public static final String PROP_PID_REFUSED = "pidRefused";
+
+    /**
+     * His point 1 after b14: the car is not ready before the engine starts, or it is
+     * ready again. The app shows "Connected. Start the engine" and writes one line in
+     * the stall log for each change, not for each refusal.
+     */
+    public static final String PROP_CAR_READY = "carReady";
 
     // current supported PID
     private static int currSupportedPid = 0;
@@ -1120,9 +1142,27 @@ public class ObdProt extends ProtoHeader
                        a list and never touches a page which is reading, and the app shows
                        no dialog for it: it writes one line in the stall log instead. */
                     int refusedPid = refusedLivePid(svc);
+                    /* his point 1 after b14: the car is not ready before the engine
+                       starts. A refused 0100, or three different PIDs refused in a row,
+                       put it in that state, and only 0100 is asked until it answers. */
+                    if (refusedPid == 0)
+                    {
+                        long nowMs = now();
+                        if (carReady.onMaskRefused(nowMs))
+                        {
+                            firePropertyChange(new PropertyChangeEvent(this, PROP_CAR_READY,
+                                Boolean.TRUE, Boolean.FALSE));
+                        }
+                        return result;
+                    }
                     if (refusedPid >= 0)
                     {
                         long nowMs = now();
+                        if (carReady.onPidRefused(refusedPid, nowMs))
+                        {
+                            firePropertyChange(new PropertyChangeEvent(this, PROP_CAR_READY,
+                                Boolean.TRUE, Boolean.FALSE));
+                        }
                         refusedPids.note(refusedPid, nowMs);
                         firePropertyChange(new PropertyChangeEvent(this, PROP_PID_REFUSED,
                             Integer.valueOf(refusedPid),
@@ -1216,6 +1256,15 @@ public class ObdProt extends ProtoHeader
                         // no break here
                     case OBD_SVC_DATA:
                         msgPid = (Integer) getParamValue(ID_OBD_PID, buffer);
+                        /* His point 1 after b14: the car answered a live request, so it
+                           is ready again, and the not-ready state and the waiting times
+                           of the refused PIDs end here, before the answer is used. */
+                        if (msgService == OBD_SVC_DATA && carReady.onGoodAnswer(now()))
+                        {
+                            refusedPids.clear();
+                            firePropertyChange(new PropertyChangeEvent(this, PROP_CAR_READY,
+                                Boolean.FALSE, Boolean.TRUE));
+                        }
                         switch (msgPid)
                         {
                             case 0x00:
@@ -1718,6 +1767,7 @@ public class ObdProt extends ProtoHeader
         resetAnswerState();
         // his point 1 after b14: and it forgets which PIDs the last car refused
         refusedPids.clear();
+        carReady.reset();
         synchronized (PID_LOCK)
         {
             // clear supported PIDs

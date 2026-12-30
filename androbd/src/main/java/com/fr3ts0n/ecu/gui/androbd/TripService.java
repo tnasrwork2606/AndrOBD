@@ -170,6 +170,35 @@ public class TripService extends Service implements TripRecorder.EndListener
 			}
 		};
 
+	/**
+	 * His point 1 after b14: the car is not ready before the engine starts. One line in
+	 * the stall log when that begins and one when it ends, and no trip starts while it
+	 * lasts, so the trip is the drive and not the waiting.
+	 */
+	private final java.beans.PropertyChangeListener carReadyListener =
+		new java.beans.PropertyChangeListener()
+		{
+			@Override
+			public void propertyChange(java.beans.PropertyChangeEvent evt)
+			{
+				if (!ObdProt.PROP_CAR_READY.equals(evt.getPropertyName()))
+				{
+					return;
+				}
+				if (Boolean.TRUE.equals(evt.getNewValue()))
+				{
+					logStall(StallLog.KIND_CAR_READY, 0, "the car answers again");
+					startTripWaitingForCar();
+				}
+				else
+				{
+					logStall(StallLog.KIND_CAR_NOT_READY, 0,
+						"the car does not answer before the engine starts: one supported-PID "
+							+ "request every 2 s, nothing else goes out");
+				}
+			}
+		};
+
 	@Override
 	public void onCreate()
 	{
@@ -177,6 +206,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		instance = this;
 		CommService.elm.addPropertyChangeListener(statusListener);
 		CommService.elm.addPropertyChangeListener(refusedListener);
+		CommService.elm.addPropertyChangeListener(carReadyListener);
 		workerThread = new HandlerThread("yaris-trip");
 		workerThread.start();
 		serviceHandler = new Handler(workerThread.getLooper());
@@ -878,6 +908,32 @@ public class TripService extends Service implements TripRecorder.EndListener
 		recorder = new TripRecorder(getApplicationContext(), demo);
 		recorder.setEndListener(this);
 		recorder.setAdapterName(deviceName);
+		if (!ObdProt.isCarReady())
+		{
+			/* his point 1 after b14: the adapter is connected but the car does not answer
+			   yet, so the trip waits for it: a trip which starts now would be the waiting */
+			tripWaitingForCar = true;
+			startTicker();
+			startCleanup();
+			return;
+		}
+		recorder.start();
+		enablePlanner();
+		startTicker();
+		startCleanup();
+	}
+
+	/** true while a trip is open but the car has not answered yet */
+	private boolean tripWaitingForCar;
+
+	/** start the trip which waited for the car, once the car answers */
+	private void startTripWaitingForCar()
+	{
+		if (!tripWaitingForCar || recorder == null)
+		{
+			return;
+		}
+		tripWaitingForCar = false;
 		recorder.start();
 		enablePlanner();
 		startTicker();
@@ -1490,8 +1546,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a different service is a pause, not the end of the trip
 		recorder.setPaused(step.pause, now);
 
-		if (!demoMode)
+		if (!demoMode && ObdProt.isCarReady())
 		{
+			/* his point 1 after b14: a car which is not ready is not a stall. Its own
+			   line is written once, when the state begins and when it ends */
 			watchTheAnswers(linkUp, adapterReady, service, now);
 			// the numbers on the page are from before the silence, so they are not
 			// live any more: the screens say so instead of showing them frozen

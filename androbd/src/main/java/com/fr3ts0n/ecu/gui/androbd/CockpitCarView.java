@@ -125,6 +125,7 @@ public final class CockpitCarView extends CockpitViewBase
 		labels.notConnected = getContext().getString(R.string.cockpit_not_connected);
 		labels.reconnecting = getContext().getString(R.string.cockpit_reconnecting);
 		labels.connecting = getContext().getString(R.string.cockpit_connecting_car);
+		labels.carNotReady = getContext().getString(R.string.yaris_car_not_ready);
 		consumptionLabel = labels.per100km;
 	}
 

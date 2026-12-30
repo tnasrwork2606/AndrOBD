@@ -434,6 +434,9 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_recording_now">Recording now</string>
     <string name="yaris_demo">Demo</string>
     <string name="yaris_connected">Connected</string>
+    <!-- his point 1 after b14: the car does not answer before the engine starts -->
+    <string name="yaris_start_engine">Start the engine</string>
+    <string name="yaris_car_not_ready">Car not ready. Start the engine</string>
 
     <!-- Cockpit -->
     <string name="cockpit_title">Cockpit</string>

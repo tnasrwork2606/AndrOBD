@@ -111,6 +111,68 @@ public class RefusedPidTest
 			askedAgain <= 1);
 	}
 
+	/** @return true when the command went out already */
+	private boolean wasAsked(String command)
+	{
+		for (String one : link.sent())
+		{
+			if (one.startsWith(command))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** let the plan reach that PID, so the refusal lands on the request itself */
+	private void advanceUntilAsked(String command)
+	{
+		for (int i = 0; i < 40 && !wasAsked(command); i++)
+		{
+			link.advance(2000L);
+		}
+	}
+
+	/**
+	 * The bench car supports no PID of the medium group (its masks are BE3FA813 and
+	 * 80000000), so a refusal of one cannot be put on its wire. The refusal is driven
+	 * through the same list the protocol keeps, and the group is the planner's own.
+	 */
+	@Test
+	public void aRefusedMediumPidWaitsLikeAnyOtherAndStaysInItsGroup()
+	{
+		prot.setService(ObdProt.OBD_SVC_DATA, true);
+		link.advance(5000L);
+		assertEquals("0x4C is a medium PID", PollPlanner.GROUP_MEDIUM,
+			PollPlanner.groupOf(0x4C));
+		assertEquals("0x49 too", PollPlanner.GROUP_MEDIUM, PollPlanner.groupOf(0x49));
+		long now = System.currentTimeMillis();
+		ObdProt.refusedPids().note(0x4C, now);
+		assertFalse("not asked at once", ObdProt.refusedPids().mayAsk(0x4C, now + 1000L));
+		assertTrue("asked again after the thirty seconds",
+			ObdProt.refusedPids().mayAsk(0x4C, now + 31000L));
+		assertEquals("live data is still the service", ObdProt.OBD_SVC_DATA, prot.getService());
+	}
+
+	@Test
+	public void aRefusedSlowPidDoesNotStopTheLiveData()
+	{
+		prot.setService(ObdProt.OBD_SVC_DATA, true);
+		link.advance(5000L);
+		advanceUntilAsked("0105");
+		refuse("01051");
+		int mark = link.sent().size();
+		link.advance(10000L);
+
+		assertEquals("live data is still the service", ObdProt.OBD_SVC_DATA, prot.getService());
+		assertFalse("the list is not cleared: " + ObdProt.PidPvs.size(),
+			ObdProt.PidPvs.isEmpty());
+		assertTrue("the refused PID is remembered",
+			ObdProt.refusedPids().refusals(0x05) >= 1);
+		List<String> asked = liveRequestsSince(mark);
+		assertFalse("the plan goes on: " + asked, asked.isEmpty());
+	}
+
 	@Test
 	public void aRefusedPidIsAskedAgainAfterThirtySeconds()
 	{

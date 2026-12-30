@@ -103,6 +103,32 @@ public class ElmProt
 		freezeFrameCopy = null;
 	}
 
+	/** when the not-ready state last asked 0100, 0 when it has not asked yet */
+	private long notReadyAskedMs;
+
+	/**
+	 * His point 1 after b14: a car which is not ready is asked one thing only, the
+	 * supported-PID request, once every two seconds, and nothing else goes out at all.
+	 * Both the poll and the requests the pages and the service build pass through here,
+	 * so one place decides.
+	 *
+	 * @param type the service of the request
+	 * @param id the PID of the request
+	 * @return true when this request may go out
+	 */
+	private boolean notReadyAllows(int type, Object id)
+	{
+		boolean maskRequest = type == OBD_SVC_DATA
+			&& id instanceof Integer && ((Integer) id).intValue() == 0;
+		long nowMs = ObdProt.now();
+		if (!maskRequest || nowMs - notReadyAskedMs < CarReadiness.ASK_MS)
+		{
+			return false;
+		}
+		notReadyAskedMs = nowMs;
+		return true;
+	}
+
 	/** the frame number the page is reading now, -1 while none is chosen */
 	private volatile int freezeFrameReading = -1;
 
@@ -1329,6 +1355,18 @@ public class ElmProt
 				+ quietProbes + ")");
 			return requestOneNow();
 		}
+		if (!ObdProt.isCarReady() && !isLineBusy()
+			&& notReadyAllows(OBD_SVC_DATA, Integer.valueOf(0)))
+		{
+			/* His point 1 after b14: the car is not ready before the engine starts, so
+			   the protocol asks the one question which says when it is, once every two
+			   seconds, and nothing else goes out. The supervisor does not have to ask
+			   for it: a car which refuses everything would stop it from asking. */
+			pushTelegram(String.valueOf(
+				createTelegram(emptyBuffer, OBD_SVC_DATA, Integer.valueOf(0))));
+			sendQueuedTelegram();
+			return true;
+		}
 		if (service == OBD_SVC_DATA
 			&& isCommandOutstanding() && nowMs - lastRxMs < QUIET_MS
 			&& ObdProt.getLastLiveAnswerMs() > 0L
@@ -1578,6 +1616,20 @@ public class ElmProt
 	 */
 	private String nextRequestTelegram()
 	{
+		/* his point 1 after b14: a car which is not ready is asked one thing only, the
+		   supported-PID request, once every two seconds, until it answers */
+		if (ObdProt.isCarReady())
+		{
+			notReadyAskedMs = 0L;
+		}
+		else
+		{
+			if (!notReadyAllows(OBD_SVC_DATA, Integer.valueOf(0)))
+			{
+				return null;
+			}
+			return String.valueOf(createTelegram(emptyBuffer, OBD_SVC_DATA, Integer.valueOf(0)));
+		}
 		Integer pid = getNextSupportedPid();
 		lastRequestedPid = pid == null ? -1 : pid.intValue();
 		// two computers on the bus: a single counted answer could be the other one's
@@ -1720,6 +1772,13 @@ public class ElmProt
 	@Override
 	public synchronized int writeTelegram(char[] buffer, int type, Object id)
 	{
+		/* His point 1 after b14: while the car is not ready nothing but the
+		   supported-PID request goes out, once every two seconds, and the adapter is
+		   not reset and no protocol search is started for it. */
+		if (!ObdProt.isCarReady() && !notReadyAllows(type, id))
+		{
+			return buffer.length;
+		}
 		/* His K5: a request of a group which asks each computer in turn waits until the
 		   filter for that computer is in place and the adapter said OK to it. This is
 		   the path the pages and the service loop use, so the gate sits here too. */

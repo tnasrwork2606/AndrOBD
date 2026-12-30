@@ -5,6 +5,7 @@
 
 package com.fr3ts0n.ecu.gui.androbd;
 
+import com.fr3ts0n.ecu.prot.obd.ObdProt;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -67,6 +68,9 @@ public abstract class CockpitViewBase extends View
 	protected boolean reconnecting;
 	/** the link is up and the adapter is still setting itself up */
 	protected boolean connecting;
+
+	/** his point 1 after b14: the car does not answer before the engine starts */
+	protected boolean carNotReady;
 	protected boolean demo;
 	protected boolean recording;
 
@@ -200,6 +204,8 @@ public abstract class CockpitViewBase extends View
 		recording = trip.recording;
 		disconnected = !trip.connected && !trip.demo;
 		reconnecting = trip.liveDataStalled;
+		// his point 1 after b14: a car which is not ready shows the words, not old numbers
+		carNotReady = !ObdProt.isCarReady();
 		// the same rule as the OBD Data list: after a reset the message stays on until
 		// a new live answer has arrived
 		connecting = LiveDataPolicy.message(reconnecting, TripService.isSetupSlow(),
@@ -295,7 +301,7 @@ public abstract class CockpitViewBase extends View
 	 */
 	protected double value(int pid, long now)
 	{
-		return reconnecting ? Double.NaN : LiveValues.value(pid, now);
+		return (reconnecting || carNotReady) ? Double.NaN : LiveValues.value(pid, now);
 	}
 
 	/** a readable size, for text that should follow the system font setting */
@@ -406,7 +412,7 @@ public abstract class CockpitViewBase extends View
 
 	protected void drawReconnecting(Canvas canvas)
 	{
-		if ((!reconnecting && !connecting) || disconnected)
+		if ((!reconnecting && !connecting && !carNotReady) || disconnected)
 		{
 			return;
 		}
@@ -420,7 +426,8 @@ public abstract class CockpitViewBase extends View
 		// end of the pages which draw it at the end, so the message takes the corner
 		// that mark leaves free
 		float size = geometry == null ? sp(16f) : geometry.cellLabelSize * 1.1f;
-		String message = reconnecting ? labels.reconnecting : labels.connecting;
+		String message = carNotReady ? labels.carNotReady
+			: (reconnecting ? labels.reconnecting : labels.connecting);
 		paintText(size, COLOR_TEXT, true);
 		text.setTextAlign(Paint.Align.LEFT);
 		boolean markAbove = geometry == null
@@ -443,7 +450,8 @@ public abstract class CockpitViewBase extends View
 	private void drawMessageBetweenTapes(Canvas canvas)
 	{
 		float size = geometry.cellLabelSize * 1.1f;
-		String message = reconnecting ? labels.reconnecting : labels.connecting;
+		String message = carNotReady ? labels.carNotReady
+			: (reconnecting ? labels.reconnecting : labels.connecting);
 		paintText(size, COLOR_TEXT, true);
 		float middle = (geometry.speedTapeRight + geometry.rpmTapeLeft) / 2f;
 		float baseline = geometry.batteryBarY

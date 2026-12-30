@@ -36,9 +36,15 @@ final class StallLog
 	/** his point 1 after b14: the car refused a live request for one PID */
 	static final String KIND_REFUSED = "refused_pid";
 
+	/** his point 1 after b14: the car stopped answering before the engine started */
+	static final String KIND_CAR_NOT_READY = "car_not_ready";
+	/** and it answers again, so the trip may start */
+	static final String KIND_CAR_READY = "car_ready";
+
 	/** the kinds this log keeps, so the marks and the fault history stay apart */
 	static final String[] KINDS = {KIND_STALL, KIND_RECOVERED, KIND_SEARCH_FAILED,
-		KIND_ADAPTER_RESET, KIND_ADAPTER_RESTART, KIND_REFUSED};
+		KIND_ADAPTER_RESET, KIND_ADAPTER_RESTART, KIND_REFUSED, KIND_CAR_NOT_READY,
+		KIND_CAR_READY};
 
 	/** one line of the log */
 	static final class Event

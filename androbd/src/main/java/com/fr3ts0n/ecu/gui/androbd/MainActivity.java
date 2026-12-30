@@ -3095,11 +3095,21 @@ public class MainActivity extends PluginManager
             return getString(R.string.yaris_demo);
         }
         String name = mConnectedDeviceName;
+        String text;
         if (name == null || name.trim().isEmpty())
         {
-            return getString(R.string.yaris_connected);
+            text = getString(R.string.yaris_connected);
         }
-        return getString(R.string.title_connected_to, name);
+        else
+        {
+            text = getString(R.string.title_connected_to, name);
+        }
+        if (!ObdProt.isCarReady())
+        {
+            // his point 1 after b14: connected, but the car does not answer yet
+            text = text + ". " + getString(R.string.yaris_start_engine);
+        }
+        return text;
     }
 
     /**
@@ -3142,7 +3152,18 @@ public class MainActivity extends PluginManager
     public void propertyChange(PropertyChangeEvent evt)
     {
         /* handle protocol status changes */
-        if (ElmProt.PROP_STATUS.equals(evt.getPropertyName()))
+        if (ObdProt.PROP_CAR_READY.equals(evt.getPropertyName()))
+        {
+            // his point 1 after b14: the title says whether the car answers
+            mHandler.post(new Runnable()
+            {
+                @Override
+                public void run()
+                {
+                    setStatus(connectionStateText());
+                }
+            });
+        } else if (ElmProt.PROP_STATUS.equals(evt.getPropertyName()))
         {
             // forward property change to the UI Activity
             Message msg = mHandler.obtainMessage(MESSAGE_OBD_STATE_CHANGED);

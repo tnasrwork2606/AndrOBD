@@ -32,4 +32,6 @@ public final class CockpitLabels
 	public String notConnected = "Not connected";
 	public String reconnecting = "Reconnecting data";
 	public String connecting = "Connecting to the car";
+	/** his point 1 after b14: the car does not answer before the engine starts */
+	public String carNotReady = "Car not ready. Start the engine";
 }

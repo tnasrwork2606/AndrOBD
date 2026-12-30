@@ -97,6 +97,12 @@ final class CodePage
 	static List<String> header(Read read)
 	{
 		List<String> lines = new ArrayList<String>();
+		if (!ObdProt.isCarReady())
+		{
+			// his point 1 after b14: the page was opened before the engine started
+			lines.add(CarNotReadyText.MESSAGE);
+			return lines;
+		}
 		if (read.codeCount > 0)
 		{
 			// the codes are the page; nothing is written above them
