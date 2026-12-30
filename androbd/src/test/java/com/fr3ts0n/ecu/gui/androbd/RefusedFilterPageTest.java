@@ -5,6 +5,7 @@
 
 package com.fr3ts0n.ecu.gui.androbd;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -157,6 +158,48 @@ public class RefusedFilterPageTest
 		assertFalse("not under the engine: " + page, heading.startsWith("Engine"));
 		assertFalse("not under the other computer: " + page,
 			heading.startsWith("Computer " + OTHER));
+	}
+
+	/**
+	 * His rule for the refused filter: only one block, the one which names no computer,
+	 * with the values which arrived. No block for a computer the app could not ask
+	 * alone, and no "No answer" for a question never asked.
+	 */
+	@Test
+	public void onlyTheUnnamedBlockIsShownWhenTheFilterIsRefused()
+	{
+		connectWithARefusingAdapter();
+		link.answerFor("0902", "490201" + hex(VIN));
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		link.advance(30000L);
+
+		String page = pageText();
+		assertTrue("the value which arrived is on the page: " + page, page.contains(VIN));
+		assertTrue("under the block which names no computer: " + page,
+			page.contains(NOT_NAMED + "="));
+		assertFalse("and there is no block for the engine: " + page,
+			page.contains("Engine ("));
+		assertFalse("nor for the other computer: " + page,
+			page.contains("Computer " + OTHER + "="));
+	}
+
+	/**
+	 * And when nothing arrived at all, the page says "No answer" one time.
+	 */
+	@Test
+	public void aCarWhichSaysNothingSaysNoAnswerOnce()
+	{
+		connectWithARefusingAdapter();
+		// the adapter says nothing from now on: no answer, no prompt
+		link.silent(true);
+		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
+		link.advance(30000L);
+
+		String page = pageText();
+		int at = page.indexOf(VidComputers.NO_ANSWER);
+		assertTrue("the page says that there is no answer: " + page, at >= 0);
+		assertEquals("and it says it one time: " + page, at,
+			page.lastIndexOf(VidComputers.NO_ANSWER));
 	}
 
 	/**

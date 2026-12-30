@@ -94,7 +94,11 @@ public class VidComputersTest
 		java.util.Set<Integer> detected = new java.util.LinkedHashSet<Integer>();
 		detected.add(Integer.valueOf(0x7E8));
 		detected.add(Integer.valueOf(0x7E9));
-		List<ComputerRows.Row> rows = ComputerRows.rows(detected);
+		/* His rule for the refused filter: a named block, and with it the "No answer" for a
+		   computer which stayed silent, only exists when the app can ask that computer
+		   alone - the filter is accepted here. Without a filter there is one block which
+		   names no computer, and RefusedFilterPageTest covers that. */
+		List<ComputerRows.Row> rows = ComputerRows.rows(detected, true);
 		PvList list = VidComputers.build(rows);
 		boolean sawNoAnswer = shown(list).contains("VIN=" + VidComputers.NO_ANSWER);
 		assertTrue("the page says the computer did not answer: " + shown(list), sawNoAnswer);

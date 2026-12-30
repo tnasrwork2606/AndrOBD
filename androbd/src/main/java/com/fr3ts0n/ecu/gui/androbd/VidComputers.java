@@ -57,6 +57,18 @@ final class VidComputers
 		{
 			list.put(Integer.valueOf(index), heading(index, row.name));
 			index++;
+			if (rows.size() == 1 && row.vin.isEmpty() && row.calibration.isEmpty()
+				&& row.lamp == null)
+			{
+				/* His rule for the refused filter: when nothing arrived at all, the page
+				   says "No answer" one time, and "Reading..." before that, instead of once
+				   for every value it does not have. A named computer which stayed silent
+				   keeps its own lines, so the page still says which value is missing. */
+				list.put(Integer.valueOf(index),
+					line(index, "", everyComputerAsked ? NO_ANSWER : READING));
+				index++;
+				continue;
+			}
 			list.put(Integer.valueOf(index), line(index, "VIN", text(row.vin, everyComputerAsked)));
 			index++;
 			list.put(Integer.valueOf(index),

@@ -89,7 +89,13 @@ final class ComputerRows
 	{
 		List<Row> out = new ArrayList<Row>();
 		java.util.List<String> addresses = new ArrayList<String>(ObdProt.getVehicleInfoAddresses());
-		if (detected != null)
+		/* His rule for the refused filter: a named block is only shown when the app could
+		   ask that computer alone (the filter is accepted, or the car has one computer) or
+		   when the answer itself says which computer sent it - and such an answer is
+		   already in the list above, under its own address. A computer the app could not
+		   ask alone gets no block, and no "No answer" for a question never asked. */
+		boolean namedBlocks = detected != null && (detected.size() < 2 || oneComputerHeard);
+		if (detected != null && namedBlocks)
 		{
 			for (Integer one : detected)
 			{
@@ -107,6 +113,11 @@ final class ComputerRows
 		   row of its own, under a heading which names no computer. */
 		boolean severalComputers = !oneComputerHeard
 			&& detected != null && detected.size() > 1;
+		if (addresses.isEmpty())
+		{
+			// nothing arrived at all: one block, without a name, which says so once
+			addresses.add("");
+		}
 		if (addresses.contains("") && addresses.size() > 1 && !severalComputers)
 		{
 			addresses.remove("");
