@@ -548,22 +548,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 	}
 
-	/** @return the engine computer's address, or the only one, or empty */
+	/**
+	 * @return the engine computer's address by the one shared rule, or empty
+	 */
 	static String engineAddress(java.util.List<String> addresses)
 	{
-		if (addresses == null || addresses.isEmpty())
-		{
-			return "";
-		}
-		if (addresses.contains("7E8"))
-		{
-			return "7E8";
-		}
-		if (addresses.contains("18DAF110"))
-		{
-			return "18DAF110";
-		}
-		return addresses.size() == 1 ? addresses.get(0) : "";
+		// his A after b14: the same rule as EcuChoice, so a car whose engine is 18DAF111
+		// is recognised instead of being left without an address
+		return EcuAddress.engine(addresses);
 	}
 
 	/** build the fingerprint of the car which just connected and act on it */

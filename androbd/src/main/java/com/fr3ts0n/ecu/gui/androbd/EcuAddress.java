@@ -26,6 +26,81 @@ public final class EcuAddress
 		// static use only
 	}
 
+	/** the engine computer on an 11 bit bus */
+	public static final String ENGINE_11 = "7E8";
+	/** the engine computer on a 29 bit bus, the one most cars use */
+	public static final String ENGINE_29 = "18DAF110";
+
+	/**
+	 * His A after b14: one rule for the engine's address everywhere. The Honda's engine is
+	 * 18DAF111, which no fixed list knows, so a car with 18DAF111 and 18DAF11D had no
+	 * engine address at all, no fingerprint, no question, and its trip was saved under the
+	 * car which had been chosen before.
+	 *
+	 * @param addresses the addresses the detection found, in any order
+	 * @return 7E8 when it is there, else 18DAF110, else the lowest address, else empty
+	 */
+	public static String engine(java.util.Collection<String> addresses)
+	{
+		if (addresses == null || addresses.isEmpty())
+		{
+			return UNKNOWN;
+		}
+		java.util.TreeSet<String> sorted = new java.util.TreeSet<String>();
+		for (String one : addresses)
+		{
+			String text = canonical(one);
+			if (text.length() > 0)
+			{
+				sorted.add(text);
+			}
+		}
+		if (sorted.isEmpty())
+		{
+			return UNKNOWN;
+		}
+		if (sorted.contains(ENGINE_11))
+		{
+			return ENGINE_11;
+		}
+		if (sorted.contains(ENGINE_29))
+		{
+			return ENGINE_29;
+		}
+		// no known engine address among them: the lowest, so the app still listens to one
+		return lowest(sorted);
+	}
+
+	/**
+	 * @param sorted addresses in text order
+	 * @return the lowest one as a number, so 18DAF111 comes before 18DAF11D
+	 */
+	private static String lowest(java.util.TreeSet<String> sorted)
+	{
+		String best = null;
+		long bestValue = Long.MAX_VALUE;
+		for (String one : sorted)
+		{
+			try
+			{
+				long value = Long.parseLong(one, 16);
+				if (value < bestValue)
+				{
+					bestValue = value;
+					best = one;
+				}
+			}
+			catch (NumberFormatException notHex)
+			{
+				if (best == null)
+				{
+					best = one;
+				}
+			}
+		}
+		return best == null ? sorted.first() : best;
+	}
+
 	/**
 	 * @param raw the address as it came from the adapter, for example "7e8",
 	 *            "7E8 ", "18 DA F1 10", or empty
