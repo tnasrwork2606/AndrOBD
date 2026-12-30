@@ -549,6 +549,19 @@ public class TripService extends Service implements TripRecorder.EndListener
 	}
 
 	/**
+	 * His A after b14: the car a new trip is written under is the one the fingerprint
+	 * recognised, and no car at all while it recognised none. The car which was chosen last
+	 * is never used, because that is how his Honda trips were saved under the BMW.
+	 *
+	 * @param recognisedCarId the car the fingerprint matched, 0 when it matched none
+	 * @return the car of the trip, 0 while it is not known
+	 */
+	static long tripCarId(long recognisedCarId)
+	{
+		return recognisedCarId > 0L ? recognisedCarId : 0L;
+	}
+
+	/**
 	 * @return the engine computer's address by the one shared rule, or empty
 	 */
 	static String engineAddress(java.util.List<String> addresses)
@@ -663,6 +676,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 	private void applyCar(TripStore store, long tripId, long carId, String fingerprint)
 	{
 		store.moveTripToCar(tripId, carId);
+		if (recorder != null)
+		{
+			// the next trip is written under this car, and until a car is known under none
+			recorder.setTripCarId(tripCarId(carId));
+		}
 		store.setSelectedCarId(carId);
 		LiveValues.setCarId(carId);
 		// the second throttle sensor and its difference belong to the Yaris: on another

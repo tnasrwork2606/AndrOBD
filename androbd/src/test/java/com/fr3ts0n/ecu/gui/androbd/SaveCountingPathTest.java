@@ -62,7 +62,10 @@ public class SaveCountingPathTest
 	public void aNewTripClearsTheSaveRuleOfTheTripBefore()
 	{
 		String start = method(tripStore(),
-			"public synchronized long startTrip(long timestampMs, String protocol, String adapter)");
+			/* his A after b14: the trip row now takes the car it belongs to as well, so the
+			   signature the body is read from has one more argument; what is asserted about
+			   the body is unchanged */
+			"public synchronized long startTrip(long timestampMs, String protocol, String adapter,");
 		assertTrue("the save rule is cleared when a trip starts: " + start,
 			start.contains("saveThrottle.reset()"));
 	}
@@ -96,7 +99,10 @@ public class SaveCountingPathTest
 		assertTrue("the readings held around the mark are written when it comes: " + mark,
 			mark.contains("saveWindow.moment(mark.tsMs)"));
 		String start = method(tripStore(),
-			"public synchronized long startTrip(long timestampMs, String protocol, String adapter)");
+			/* his A after b14: the trip row now takes the car it belongs to as well, so the
+			   signature the body is read from has one more argument; what is asserted about
+			   the body is unchanged */
+			"public synchronized long startTrip(long timestampMs, String protocol, String adapter,");
 		assertTrue("and a new trip starts with nothing held: " + start,
 			start.contains("saveWindow.reset()"));
 	}

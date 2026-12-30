@@ -464,12 +464,26 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		}
 	}
 
+	/** the car this trip belongs to, 0 while it is not known */
+	private long tripCarId;
+
+	/**
+	 * His A after b14: the trip is written under the car it was driven in, or under no car
+	 * while that is not known, never under the car which was chosen last.
+	 *
+	 * @param carId the car of the trips which start from now on, 0 when not known
+	 */
+	public void setTripCarId(long carId)
+	{
+		tripCarId = carId;
+	}
+
 	@Override
 	public void onTripStarted(long timestampMs)
 	{
 		// a new trip starts with an empty lamp history
 		faultDetector.reset();
-		store.startTrip(timestampMs, protocolName, adapterName);
+		store.startTrip(timestampMs, protocolName, adapterName, tripCarId);
 		Log.i(TAG, "trip started at " + timestampMs);
 		publish(timestampMs);
 	}

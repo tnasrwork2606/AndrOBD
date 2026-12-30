@@ -232,6 +232,19 @@ public class TripStore implements CarAnswerStore
 	 */
 	public synchronized long startTrip(long timestampMs, String protocol, String adapter)
 	{
+		return startTrip(timestampMs, protocol, adapter, selectedCarId());
+	}
+
+	/**
+	 * His A after b14: a trip belongs to the car it was driven in, or to no car at all while
+	 * that is not known. It must never be written under the car which was chosen last: his
+	 * Honda trips were saved under the BMW that way.
+	 *
+	 * @param carId the car of the trip, 0 when it is not known yet
+	 */
+	public synchronized long startTrip(long timestampMs, String protocol, String adapter,
+	                                    long carId)
+	{
 		flush();
 		tripId = -1L;
 		startedMs = timestampMs;
@@ -252,7 +265,7 @@ public class TripStore implements CarAnswerStore
 
 		ContentValues values = new ContentValues();
 		values.put("started_ms", Long.valueOf(timestampMs));
-		values.put("car_id", Long.valueOf(selectedCarId()));
+		values.put("car_id", Long.valueOf(carId));
 		values.put("protocol", protocol);
 		values.put("adapter", adapter);
 		values.put("is_demo", Integer.valueOf(demo ? 1 : 0));
@@ -1014,9 +1027,17 @@ public class TripStore implements CarAnswerStore
 		setMeta(META_SELECTED_CAR, String.valueOf(carId));
 	}
 
+	/** the name shown for a trip whose car is not known yet */
+	public static final String CAR_NOT_KNOWN = "Car not known yet";
+
 	/** @return the name of that car, or the first car's name when it is gone */
 	public synchronized String carName(long carId)
 	{
+		if (carId <= 0L)
+		{
+			// his A after b14: never the name of a car which was only chosen last
+			return CAR_NOT_KNOWN;
+		}
 		android.database.Cursor cursor = db().rawQuery(
 			"SELECT name FROM " + YarisSchema.T_CAR + " WHERE id = ?",
 			new String[]{String.valueOf(carId)});
@@ -1110,7 +1131,13 @@ public class TripStore implements CarAnswerStore
 	 * @param tripId the trip
 	 * @param carId the car it belongs to from now on
 	 */
-	/** @param tripId the trip @return the car it belongs to, or the first car */
+	/**
+	 * His A and G after b14: a trip which does not exist belongs to no car, so nothing may
+	 * fall back to the first car and report the Yaris for a trip which is not there.
+	 *
+	 * @param tripId the trip
+	 * @return the car it belongs to, 0 when it has none or the trip does not exist
+	 */
 	public synchronized long carIdOfTrip(long tripId)
 	{
 		Cursor cursor = db().rawQuery("SELECT car_id FROM " + YarisSchema.T_TRIP
@@ -1126,7 +1153,7 @@ public class TripStore implements CarAnswerStore
 		{
 			cursor.close();
 		}
-		return 1L;
+		return 0L;
 	}
 
 	public synchronized void moveTripToCar(long tripId, long carId)
