@@ -160,6 +160,9 @@ final class BenchLink implements TelegramWriter
 		}
 	}
 
+	/** the readiness at the last supervisor step, so only a change counts as proof */
+	private boolean readyBefore;
+
 	/** from this moment the car answers nothing at all, as with the ignition off */
 	private long silentFromMs = Long.MAX_VALUE;
 
@@ -663,10 +666,14 @@ final class BenchLink implements TelegramWriter
 		/* the app tells the supervisor that a good answer of the car proves the adapter is
 		   set up, because after a long silence the status never reaches ECU detected again;
 		   the bench does the same, so it drives the same sequence as TripService */
-		if (ObdProt.isCarReady())
+		boolean readyNow = ObdProt.isCarReady();
+		if (readyNow && !readyBefore)
 		{
+			// only the change: a car which answers again proves the setup is done, but a car
+			// which answered all along proves nothing about a line which has gone quiet
 			supervisor.noteAdapterSetUp();
 		}
+		readyBefore = readyNow;
 		boolean adapterReady = supervisor.isAdapterSetUp()
 			|| prot.getStatus() == ElmProt.STAT.ECU_DETECTED;
 		ServiceSupervisor.Step step = supervisor.update(prot.getService(),

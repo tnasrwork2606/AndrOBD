@@ -1477,14 +1477,6 @@ public class ElmProt
 			   driving comes back as fast as it did in b13. */
 			noteNoAnswer(nowMs);
 		}
-		if (halted && ObdProt.isCarReady())
-		{
-			/* his battery rule: a car which answers again is not a halted line, whatever
-			   the adapter said while it was asleep. Without this the line stayed halted
-			   after a long silence and no live request went out at all. */
-			halted = false;
-			quietProbes = 0;
-		}
 		if (halted)
 		{
 			/* His case 1 after the first two minutes: a car which is only asleep keeps one
