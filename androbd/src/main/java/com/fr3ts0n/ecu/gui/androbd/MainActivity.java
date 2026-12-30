@@ -991,10 +991,14 @@ public class MainActivity extends PluginManager
         // the page whose padding is kept clear of the bars, so a hidden action bar can
         // have it computed again
         insetPage = page;
-        final int baseLeft = page.getPaddingLeft();
-        final int baseTop = page.getPaddingTop();
-        final int baseRight = page.getPaddingRight();
-        final int baseBottom = page.getPaddingBottom();
+        /* his point 2 after b14: the page's own padding is read once for each view and
+           kept, because the view is set again with the padding of the pass before */
+        final int[] base = insetBase.of(page, new int[] {page.getPaddingLeft(),
+            page.getPaddingTop(), page.getPaddingRight(), page.getPaddingBottom()});
+        final int baseLeft = base[0];
+        final int baseTop = base[1];
+        final int baseRight = base[2];
+        final int baseBottom = base[3];
         ViewCompat.setOnApplyWindowInsetsListener(page,
             new OnApplyWindowInsetsListener()
             {
@@ -1016,6 +1020,9 @@ public class MainActivity extends PluginManager
 
     /** the page whose padding keeps clear of the bars */
     private View insetPage;
+
+    /** the padding each page had before the insets, read once for each view */
+    private final PageInsets.Base insetBase = new PageInsets.Base();
 
     /**
      * His review of 1383992a: the padding is computed again, so the empty band the

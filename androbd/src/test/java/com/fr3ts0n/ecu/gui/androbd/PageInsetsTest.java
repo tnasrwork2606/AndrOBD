@@ -78,6 +78,53 @@ public class PageInsetsTest
 	}
 
 	/**
+	 * His point 2 after b14: the page is one view, set again on every service change, so
+	 * its padding already holds the insets of the pass before. The base is read once, and
+	 * ten passes with the bar hidden and shown between leave the first row where it was.
+	 */
+	@Test
+	public void theBaseIsReadOnceForAPage()
+	{
+		PageInsets.Base base = new PageInsets.Base();
+		Object page = new Object();
+		int statusBar = 24;
+		int navigationBar = 48;
+		int ownPadding = 0;
+		int top = ownPadding;
+		int bottom = ownPadding;
+		for (int pass = 0; pass < 10; pass++)
+		{
+			boolean showing = pass % 2 == 0;
+			int bar = PageInsets.actionBarHeight(showing, 275, 275);
+			int[] kept = base.of(page, new int[] {0, top, 0, bottom});
+			top = PageInsets.top(kept[1], statusBar, bar);
+			bottom = PageInsets.bottom(kept[3], navigationBar);
+		}
+		assertEquals("with the bar hidden at the end, the top is the status bar alone",
+			ownPadding + statusBar, top);
+		// and with the bar shown again it is one bar more, not ten bars more
+		int[] kept = base.of(page, new int[] {0, top, 0, bottom});
+		assertEquals("one action bar, not ten of them",
+			ownPadding + statusBar + 275, PageInsets.top(kept[1], statusBar, 275));
+		assertEquals("and the bottom stays one navigation bar and the page's own padding",
+			ownPadding + navigationBar, bottom);
+	}
+
+	/** A different page is read again, so the base of the one before is not carried over. */
+	@Test
+	public void anotherPageStartsWithItsOwnPadding()
+	{
+		PageInsets.Base base = new PageInsets.Base();
+		Object first = new Object();
+		Object second = new Object();
+		assertEquals("the first page", 12, base.of(first, new int[] {0, 12, 0, 7})[1]);
+		assertEquals("the second page has its own padding",
+			3, base.of(second, new int[] {0, 3, 0, 4})[1]);
+		assertEquals("and the first one keeps its own",
+			12, base.of(first, new int[] {0, 900, 0, 900})[1]);
+	}
+
+	/**
 	 * And the app asks for that computation: hiding or showing the action bar starts an
 	 * inset pass, which it did not before, so the band stayed.
 	 */

@@ -43,6 +43,35 @@ final class PageInsets
 	}
 
 	/**
+	 * His point 2 after b14: the list is one view which is set again on every service
+	 * change, so the padding it carries is already the padding of the pass before, and
+	 * reading it again as the base made the empty band grow with every page (275, 550,
+	 * 825 px on his screen). The base is read once for each view and kept.
+	 */
+	static final class Base
+	{
+		/** the padding each page had before the first inset pass */
+		private final java.util.Map<Object, int[]> kept =
+			new java.util.WeakHashMap<Object, int[]>();
+
+		/**
+		 * @param page the view which is being set
+		 * @param current its padding as it is now: left, top, right, bottom
+		 * @return the padding it had before the first inset pass: left, top, right, bottom
+		 */
+		int[] of(Object page, int[] current)
+		{
+			int[] base = kept.get(page);
+			if (base == null)
+			{
+				base = new int[] {current[0], current[1], current[2], current[3]};
+				kept.put(page, base);
+			}
+			return base;
+		}
+	}
+
+	/**
 	 * @param baseTop the padding the page had at the top
 	 * @param statusBarTop the height of the status bar
 	 * @param actionBarHeight the height of the action bar, 0 when the page has none
