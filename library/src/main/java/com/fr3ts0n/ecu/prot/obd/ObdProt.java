@@ -531,7 +531,7 @@ public class ObdProt extends ProtoHeader
     /* ------------------------------------------- */
 	{{0, 2, PT_HEX},     // ID_OBD_SVC
 	 {2, 2, PT_HEX},     // ID_OBD_PID
-	 {2, 2, PT_HEX},     // ID_OBD_FRAMEID
+	 {4, 2, PT_HEX},     // ID_OBD_FRAMEID
 	};
 
     private static final int ID_NUM_CODES = 0;
@@ -609,6 +609,12 @@ public class ObdProt extends ProtoHeader
      * set Freeze frame id to be requested
      * @param freezeFrame_Id ID of freeze frame to be requested
      */
+    /** @return the freeze frame the page is asking for */
+    public int getFreezeFrame_Id()
+    {
+        return freezeFrame_Id;
+    }
+
     public void setFreezeFrame_Id(int freezeFrame_Id)
     {
         log.info(String.format("FreezeFrame ID: %d", freezeFrame_Id));
@@ -1117,6 +1123,13 @@ public class ObdProt extends ProtoHeader
                     case OBD_SVC_FREEZEFRAME:
                         // his point 7: the car answered, so a frame is there
                         noteFreezeFrameAnswer(true);
+                        /* his fix after 0d802bba: the answer carries the frame number
+                           (42 PID FRAME DATA), and an answer of another frame than the
+                           one he chose has no place on the page */
+                        if (!isTheChosenFrame(buffer))
+                        {
+                            break;
+                        }
                         // no break here
                     case OBD_SVC_DATA:
                         msgPid = (Integer) getParamValue(ID_OBD_PID, buffer);
@@ -1684,6 +1697,31 @@ public class ObdProt extends ProtoHeader
         cmdStack.add(String.format("%02X", OBD_SVC_READ_CODES));
         cmdStack.add(String.format("%02X", OBD_SVC_PENDINGCODES));
         cmdStack.add(String.format("%02X", OBD_SVC_PERMACODES));
+    }
+
+    /**
+     * His fix after 0d802bba: a freeze frame answer is 42 PID FRAME DATA, so the first
+     * byte of the payload says which frame the car answered with.
+     *
+     * @param buffer the whole answer
+     * @return true when it belongs to the frame the page is reading
+     */
+    private boolean isTheChosenFrame(char[] buffer)
+    {
+        String answer = buffer == null ? "" : String.valueOf(buffer).trim();
+        // 42 PID FRAME DATA: the frame number sits behind the service and the PID
+        if (answer.length() < 6)
+        {
+            return false;
+        }
+        try
+        {
+            return Integer.parseInt(answer.substring(4, 6), 16) == freezeFrame_Id;
+        }
+        catch (NumberFormatException ex)
+        {
+            return false;
+        }
     }
 
     /** his review of 1383992a, point 7: the car answered the freeze frame request */

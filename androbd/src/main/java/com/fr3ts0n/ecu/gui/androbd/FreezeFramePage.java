@@ -1,11 +1,12 @@
 /*
- * Yaris Monitor - what the Freeze Frames page says when the car has no frame
+ * Yaris Monitor - what the Freeze Frames page shows, and what it says when the car
+ * has no frame
  * Part of a fork of AndrOBD, GPL-2.0-or-later, original credits kept.
  */
 
 package com.fr3ts0n.ecu.gui.androbd;
 
-import com.fr3ts0n.ecu.EcuDataPv;
+import com.fr3ts0n.ecu.prot.obd.FreezeFrameCopy;
 import com.fr3ts0n.pvs.PvList;
 
 /**
@@ -13,6 +14,11 @@ import com.fr3ts0n.pvs.PvList;
  * car had no frame stored, and nothing when the car did not answer either, so the page
  * looked the same in both cases and in the case where the values were still on their
  * way.
+ * <p>
+ * His review of 0d802bba, point 1: the page shows the copy the protocol took when the
+ * service left the freeze frames, and nothing else, as soon as that copy is there. The
+ * decision lives here so a test can drive it with the service's timer and the page's
+ * timer at different offsets.
  */
 final class FreezeFramePage
 {
@@ -32,77 +38,56 @@ final class FreezeFramePage
 	{
 	}
 
-	/**
-	 * His first fix after cee5254b: the Freeze Frames page and the live data use the same
-	 * list, so once the supervisor brought the live data back, live answers went into the
-	 * page and "No freeze frame stored" disappeared. The page keeps its own copy from the
-	 * moment it is done, and shows only that copy until he leaves the page or opens it
-	 * again. The live data and the trip go on in the background.
-	 */
-	static final class Keeper
+	/** what the page shows: the values, and the line above them */
+	static final class Shown
 	{
-		/** the page's own values, null while the page still shows the live list */
-		private PvList kept;
+		/** the list the page shows */
+		final PvList values;
+		/** the line above the values, empty when the values are the page */
+		final String line;
 
-		/** @return true when the page has its own copy */
-		boolean isKept()
+		Shown(PvList values, String line)
 		{
-			return kept != null;
+			this.values = values;
+			this.line = line;
 		}
+	}
 
-		/**
-		 * @param live the live list
-		 * @return the list the page shows
-		 */
-		PvList values(PvList live)
+	/**
+	 * @param copy the protocol's copy of the frame, null while the page is reading
+	 * @param live the live list
+	 * @param answered true when the car answered the frame request
+	 * @param askedAtMs when the page asked for the frame, 0 when it has not asked yet
+	 * @param nowMs the moment
+	 * @return what the page shows now
+	 */
+	static Shown shown(FreezeFrameCopy copy, PvList live, boolean answered,
+	                   long askedAtMs, long nowMs)
+	{
+		if (copy != null)
 		{
-			return kept != null ? kept : live;
+			/* his review of 0d802bba, point 1: the protocol took the copy when the
+			   service left the freeze frames, so the page shows that copy and its own
+			   line - never a live value - until he leaves the page or opens it again */
+			return new Shown(copy.values(), finalLine(copy.hasValues(), copy.isAnswered()));
 		}
+		return new Shown(live, line(!live.isEmpty(), answered, askedAtMs, nowMs));
+	}
 
-		/** @param live the live list @return how many values the page shows */
-		int count(PvList live)
+	/**
+	 * @param valuesArrived true when the frame's values have arrived
+	 * @param answered true when the car answered the frame request, NO DATA included
+	 * @return the line the page shows once the frame is over, empty when it has values
+	 */
+	static String finalLine(boolean valuesArrived, boolean answered)
+	{
+		if (valuesArrived)
 		{
-			return values(live).size();
+			// the values are the page
+			return "";
 		}
-
-		/**
-		 * @param done true when the page has read its values, or its ten seconds are over
-		 * @param live the live list
-		 * @return true when the copy was taken now
-		 */
-		boolean freezeIfDone(boolean done, PvList live)
-		{
-			if (!done || kept != null)
-			{
-				return false;
-			}
-			kept = copy(live);
-			return true;
-		}
-
-		/** a new look at the page shows the live list again until it is done */
-		void reset()
-		{
-			kept = null;
-		}
-
-		/**
-		 * @param live the live list
-		 * @return a copy of the values which are there now
-		 */
-		private static PvList copy(PvList live)
-		{
-			PvList out = new PvList();
-			int at = 0;
-			for (Object one : live.values())
-			{
-				EcuDataPv copy = new EcuDataPv();
-				copy.putAll((java.util.Map) one);
-				out.put(Integer.valueOf(at), copy);
-				at++;
-			}
-			return out;
-		}
+		// the frame is over: either it answered and has none, or it said nothing at all
+		return answered ? NO_FRAME : NO_ANSWER;
 	}
 
 	/**

@@ -267,6 +267,21 @@ public class MainActivity extends PluginManager
         @Override
         public void onItemSelected(AdapterView<?> parent, View view, int position, long id)
         {
+            if (CommService.elm == null)
+            {
+                return;
+            }
+            /* his review of 0d802bba, point 1: another frame is a new look too, so the
+               copy goes and the new frame is really asked, also when the live data has
+               taken the page already */
+            if (obdService == ObdProt.OBD_SVC_FREEZEFRAME)
+            {
+                freezeFrameShown = null;
+                mPidAdapter.setPvList(ObdProt.PidPvs);
+                freezeFrameAskedMs = System.currentTimeMillis();
+            }
+            /* his fix after 0d802bba: a new choice always starts the page again and asks
+               the chosen frame, also when the live data has taken the page already */
             CommService.elm.setFreezeFrame_Id(position);
         }
 
@@ -1903,8 +1918,8 @@ public class MainActivity extends PluginManager
     /** when the freeze frame page asked the car for its frame, 0 when it did not */
     private long freezeFrameAskedMs;
 
-    /** the page's own copy of the frame, so live data never shows on the Freeze Frames page */
-    private final FreezeFramePage.Keeper freezeFrameKeeper = new FreezeFramePage.Keeper();
+    /** the list the Freeze Frames page is showing now, bound once instead of every tick */
+    private PvList freezeFrameShown;
 
     /**
      * His review of 1383992a, point 7: the Freeze Frames page says "No freeze frame
@@ -1923,18 +1938,18 @@ public class MainActivity extends PluginManager
         {
             return;
         }
-        long now = System.currentTimeMillis();
-        boolean done = CommService.elm.hasPageValuesRead()
-            || (freezeFrameAskedMs > 0L
-                && now - freezeFrameAskedMs >= FreezeFramePage.ANSWER_WAIT_MS);
-        if (freezeFrameKeeper.freezeIfDone(done, ObdProt.PidPvs))
+        /* his review of 0d802bba, point 1: the copy of the frame is taken by the
+           protocol when the service leaves the freeze frames, so the page shows that
+           copy and never a live answer, whatever the two timers do */
+        FreezeFramePage.Shown shown = FreezeFramePage.shown(CommService.elm.getFreezeFrameCopy(),
+            ObdProt.PidPvs, ObdProt.isFreezeFrameAnswered(), freezeFrameAskedMs,
+            System.currentTimeMillis());
+        if (shown.values != freezeFrameShown)
         {
-            // from now on the page shows its own copy, and the live answers never reach it
-            mPidAdapter.setPvList(freezeFrameKeeper.values(ObdProt.PidPvs));
+            freezeFrameShown = shown.values;
+            mPidAdapter.setPvList(shown.values);
         }
-        String line = FreezeFramePage.line(freezeFrameKeeper.count(ObdProt.PidPvs) > 0,
-            ObdProt.isFreezeFrameAnswered(), freezeFrameAskedMs, now);
-        ab.setSubtitle(line.length() == 0 ? null : line);
+        ab.setSubtitle(shown.line.length() == 0 ? null : shown.line);
     }
 
     /** the computer choice of this connection, and the store it is kept in */
@@ -2877,7 +2892,8 @@ public class MainActivity extends PluginManager
         if (newObdService == ObdProt.OBD_SVC_FREEZEFRAME)
         {
             // his first fix after cee5254b: a new look at the page starts from the live list
-            freezeFrameKeeper.reset();
+            CommService.elm.clearFreezeFrameCopy();
+            freezeFrameShown = null;
             mPidAdapter.setPvList(ObdProt.PidPvs);
             freezeFrameAskedMs = System.currentTimeMillis();
             showFreezeFrameLine();
@@ -2889,11 +2905,8 @@ public class MainActivity extends PluginManager
                 getListView().setChoiceMode(ListView.CHOICE_MODE_MULTIPLE_MODAL);
                 /* his first fix after cee5254b: leaving the freeze frame page gives the
                    list back to the live data, so OBD Data is live again */
-                if (freezeFrameKeeper.isKept())
-                {
-                    freezeFrameKeeper.reset();
-                    mPidAdapter.setPvList(ObdProt.PidPvs);
-                }
+                freezeFrameShown = null;
+                mPidAdapter.setPvList(ObdProt.PidPvs);
                 // no break here
             case ObdProt.OBD_SVC_FREEZEFRAME:
                 currDataAdapter = mPidAdapter;

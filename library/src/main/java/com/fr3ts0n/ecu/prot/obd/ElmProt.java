@@ -85,6 +85,62 @@ public class ElmProt
 		return pageValuesRead;
 	}
 
+	/**
+	 * His review of 0d802bba, point 1: the page's own copy of the frame, taken when the
+	 * service leaves the freeze frames. It is null while the page is still reading.
+	 */
+	private volatile FreezeFrameCopy freezeFrameCopy;
+
+	/** @return the copy of the frame the page shows once live data is back, or null */
+	public FreezeFrameCopy getFreezeFrameCopy()
+	{
+		return freezeFrameCopy;
+	}
+
+	/** a new look at the page starts from the live list again */
+	public void clearFreezeFrameCopy()
+	{
+		freezeFrameCopy = null;
+	}
+
+	/** the frame number the page is reading now, -1 while none is chosen */
+	private volatile int freezeFrameReading = -1;
+
+	/**
+	 * His fix after 0d802bba: choosing a frame always starts the page again. The frame
+	 * number comes first, then the supported PIDs of that frame are asked, so the page
+	 * never mixes the values of two frames. The same service would otherwise send
+	 * nothing, because a change of service is what sends the request.
+	 */
+	@Override
+	public void setFreezeFrame_Id(int freezeFrame_Id)
+	{
+		boolean sameFrame = service == OBD_SVC_FREEZEFRAME
+			&& freezeFrame_Id == freezeFrameReading;
+		/* the frame number first; when the live data had taken the page this also
+		   switches the service back to the freeze frames */
+		super.setFreezeFrame_Id(freezeFrame_Id);
+		if (sameFrame)
+		{
+			// the selector reported the frame it is already reading: no second reading
+			return;
+		}
+		freezeFrameReading = freezeFrame_Id;
+		freezeFrameCopy = null;
+		ObdProt.noteFreezeFrameAnswer(false);
+		pageValuesRead = false;
+		ObdProt.PidPvs.clear();
+		askTheFrame();
+	}
+
+	/** asks the supported PIDs of the chosen frame, with its number in the request */
+	private void askTheFrame()
+	{
+		char[] command = createTelegram(emptyBuffer, OBD_SVC_FREEZEFRAME, Integer.valueOf(0));
+		pushTelegram(answerCount.apply(String.valueOf(command), OBD_SVC_FREEZEFRAME, 0));
+		sendQueuedTelegram();
+	}
+
 	/** the telegram of that probe, built when the NO DATA arrived */
 	private String probeTelegram;
 	/** the PID of the last live request, so a probe can ask the same one */
@@ -2974,6 +3030,19 @@ public class ElmProt
 		// log the change in service
 		if (service != this.service)
 		{
+			if (this.service == OBD_SVC_FREEZEFRAME && service != OBD_SVC_FREEZEFRAME
+				&& freezeFrameCopy == null)
+			{
+				/* his review of 0d802bba, point 1: the page's copy is taken here, before
+				   anything of the new service is sent and before the page's progress is
+				   reset, so the live answers of the new service can never be in it. It is
+				   taken once per look: the page repeats its request while it waits, and
+				   the service leaves the freeze frames again each time, but the copy he
+				   sees belongs to the look which started when the page was opened, and
+				   only a new look clears it */
+				freezeFrameCopy = FreezeFrameCopy.take(ObdProt.PidPvs,
+					ObdProt.isFreezeFrameAnswered());
+			}
 			log.info("OBD Service: " + this.service + "->" + service);
 			boolean leftAPage = perComputerService();
 			this.service = service;

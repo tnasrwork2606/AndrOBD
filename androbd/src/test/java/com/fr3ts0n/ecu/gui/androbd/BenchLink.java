@@ -73,6 +73,9 @@ final class BenchLink implements TelegramWriter
 	/** commands which are answered with NO DATA, as a car without those PIDs does */
 	private final java.util.Set<String> noData = new java.util.HashSet<String>();
 
+	/** commands the car leaves unanswered, without even a prompt */
+	private final java.util.Set<String> noReply = new java.util.HashSet<String>();
+
 	/** answers this bench gives to named commands, as the car really answers them */
 	private final java.util.Map<String, String> answers =
 		new java.util.HashMap<String, String>();
@@ -139,6 +142,21 @@ final class BenchLink implements TelegramWriter
 		for (String command : commands)
 		{
 			noData.add(command.toUpperCase(Locale.US));
+		}
+	}
+
+	/**
+	 * His review of 0d802bba, point 1: a car which says nothing at all to the frame
+	 * request, while it does answer the live data. That is the case the page must call
+	 * "No answer" without any live value taking its place.
+	 *
+	 * @param commands the requests it leaves unanswered
+	 */
+	void noReplyFor(String... commands)
+	{
+		for (String one : commands)
+		{
+			noReply.add(one.toUpperCase(Locale.US));
 		}
 	}
 
@@ -507,10 +525,29 @@ final class BenchLink implements TelegramWriter
 	/** the supervisor which decides when live data starts, as the trip service does */
 	private ServiceSupervisor supervisor;
 
+	/** true while advance() ticks the supervisor itself, every step */
+	private boolean autoDrive = true;
+
 	/** @param supervisor the one the test drives, or null */
 	void driveWith(ServiceSupervisor supervisor)
 	{
 		this.supervisor = supervisor;
+	}
+
+	/**
+	 * His review of 0d802bba, point 1: a test which keeps its own timer for the
+	 * supervisor's tick turns the automatic one off, so the service's timer and the
+	 * page's timer can sit at their own offsets.
+	 */
+	void stopAutoDrive()
+	{
+		autoDrive = false;
+	}
+
+	/** one tick of the trip service's own timer */
+	void tickSupervisor()
+	{
+		driveSupervisor();
 	}
 
 	/** @return the supervisor in use, or null */
@@ -548,7 +585,10 @@ final class BenchLink implements TelegramWriter
 			left -= step;
 			prot.tick(clock.now());
 			deliverDue();
-			driveSupervisor();
+			if (autoDrive)
+			{
+				driveSupervisor();
+			}
 		}
 	}
 
@@ -666,6 +706,12 @@ final class BenchLink implements TelegramWriter
 			headersOn = false;
 		}
 		String reply = replyTo(sent.command);
+		/* what the car really said, so a test can print it when the app reads it
+		   differently from what it wrote */
+		synchronized (replied)
+		{
+			replied.put(sent.command, reply);
+		}
 		prot.handleTelegram(reply.toCharArray());
 		boolean otherHeard = filterAddress == 0
 			|| filterAddress == Integer.parseInt(otherAddress, 16);
@@ -744,7 +790,10 @@ final class BenchLink implements TelegramWriter
 		}
 		if (answers.containsKey(upper))
 		{
-			return answers.get(upper);
+			String answer = answers.get(upper);
+			/* a freeze frame answer comes from the car like any other: with the ECU
+			   address and the length in front of it when headers are on */
+			return upper.startsWith("02") ? withHeader(answer) : answer;
 		}
 		if (question.contains(upper))
 		{
@@ -856,6 +905,16 @@ final class BenchLink implements TelegramWriter
 			}
 			return buffer.length;
 		}
+		if (noReply.contains(command))
+		{
+			// the car leaves this request unanswered and gives no prompt either
+			synchronized (waiting)
+			{
+				waiting.addLast(sent);
+				sent.answerAtMs = -1L;
+			}
+			return buffer.length;
+		}
 		if (loseNextCommand)
 		{
 			// this command is never answered and gets no prompt: it stays on the
@@ -908,6 +967,19 @@ final class BenchLink implements TelegramWriter
 		log.add(command);
 		logAt.add(Long.valueOf(now));
 		return buffer.length;
+	}
+
+	/** what the car answered to each command, the last answer per command */
+	private final java.util.Map<String, String> replied =
+		new java.util.HashMap<String, String>();
+
+	/** @return what the car answered to a command, or null when it was never answered */
+	String replyFor(String command)
+	{
+		synchronized (replied)
+		{
+			return replied.get(command);
+		}
 	}
 
 	/** a clock a test can move */
