@@ -63,6 +63,31 @@ public class ComputerRowsTest
 		assertEquals("with its VIN", "LGC", rows.get(0).vin);
 	}
 
+	/**
+	 * His point 3 after b14: the VIN was gone on the Vehicle Info page of a one-computer
+	 * car. The tables in pids.csv keep the item count at offset 0 and the VIN at offset 1,
+	 * seventeen characters long, so the protocol must hand the count to the parse; the
+	 * page drops it for the text it shows.
+	 */
+	@Test
+	public void aCanVinKeepsAllSeventeenCharacters()
+	{
+		String vin = "WVWZZZ1JZXW000001";
+		StringBuilder hex = new StringBuilder("490201");
+		for (int i = 0; i < vin.length(); i++)
+		{
+			hex.append(String.format(java.util.Locale.US, "%02X", Integer.valueOf(vin.charAt(i))));
+		}
+		answered("7E8", ComputerRows.PID_VIN, hex.toString());
+
+		assertEquals("the payload keeps the item count", "01" + hex.substring(6),
+			ObdProt.getVehicleInfo("7E8", ComputerRows.PID_VIN));
+		assertEquals("and the page shows the whole VIN", vin,
+			ComputerRows.rows().get(0).vin);
+
+
+	}
+
 	@Test
 	public void twoComputersEachKeepTheirOwnVIN()
 	{

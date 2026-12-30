@@ -237,6 +237,33 @@ final class ComputerRows
 		return out.toString();
 	}
 
+	/**
+	 * @param payload the item as the protocol keeps it, item count first
+	 * @return the same payload without the count byte when it has one
+	 */
+	static String withoutCount(String payload)
+	{
+		if (payload == null || payload.length() < 4 || payload.length() % 2 != 0)
+		{
+			return payload;
+		}
+		int count;
+		try
+		{
+			count = Integer.parseInt(payload.substring(0, 2), 16);
+		}
+		catch (NumberFormatException notHex)
+		{
+			return payload;
+		}
+		if (count < 1 || count > 0x20)
+		{
+			// not a plausible number of items: the payload is left as it came
+			return payload;
+		}
+		return payload.substring(2);
+	}
+
 	private static String text(String address, int pid)
 	{
 		return text(address, pid, true);
@@ -263,7 +290,8 @@ final class ComputerRows
 		{
 			return "";
 		}
-		// the item count is already taken out; what is left is the item as hex text
-		return payload;
+		// his point 3 after b14: the payload still carries the item count in its first
+		// byte, as the tables of pids.csv expect, so the text starts after it
+		return withoutCount(payload);
 	}
 }

@@ -1373,17 +1373,14 @@ public class ObdProt extends ProtoHeader
                                    up as a first value (his BMW: 5134, which is 0x140E with
                                    0x14 the item count, twenty), so it is taken out here
                                    before the items are parsed. */
+                                /* His point 3 after b14: the item count stays in the
+                                   payload. The tables in pids.csv already put the count
+                                   at offset 0 and the value after it - the VIN row is at
+                                   offset 1 and is seventeen characters long - so taking
+                                   the byte out here left the VIN one byte short and the
+                                   page showed none. The page which shows the text drops
+                                   the count itself, in ComputerRows.text(). */
                                 String infoPayload = String.valueOf(getPayLoad(buffer));
-                                if (canProtocol)
-                                {
-                                    /* only CAN announces the item count in the first byte,
-                                       and the protocol hands the bytes after the service
-                                       and the PID here, so that byte is the first one:
-                                       read as data it showed up as a value of its own
-                                       (his BMW: 0x14 read as twenty). On K-line the
-                                       payload is left exactly as it arrives. */
-                                    infoPayload = CanFrames.withoutLeadingCountHex(infoPayload);
-                                }
                                 // kept per computer: the engine's answer must not be
                                 // overwritten by the transmission computer's
                                 noteVehicleInfo(msgPid, infoPayload);
