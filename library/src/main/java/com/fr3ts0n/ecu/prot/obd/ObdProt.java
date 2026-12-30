@@ -1159,6 +1159,9 @@ public class ObdProt extends ProtoHeader
                         {
                             firePropertyChange(new PropertyChangeEvent(this, PROP_CAR_READY,
                                 Boolean.TRUE, Boolean.FALSE));
+                            /* his point 6 after b14: a page which is open follows
+                               the state of the car by itself */
+                            refreshCodesWaitingLine();
                         }
                         return result;
                     }
@@ -1169,6 +1172,9 @@ public class ObdProt extends ProtoHeader
                         {
                             firePropertyChange(new PropertyChangeEvent(this, PROP_CAR_READY,
                                 Boolean.TRUE, Boolean.FALSE));
+                            /* his point 6 after b14: a page which is open follows
+                               the state of the car by itself */
+                            refreshCodesWaitingLine();
                         }
                         refusedPids.note(refusedPid, nowMs);
                         firePropertyChange(new PropertyChangeEvent(this, PROP_PID_REFUSED,
@@ -1274,6 +1280,9 @@ public class ObdProt extends ProtoHeader
                             refusedPids.clear();
                             firePropertyChange(new PropertyChangeEvent(this, PROP_CAR_READY,
                                 Boolean.FALSE, Boolean.TRUE));
+                            /* his point 6 after b14: a page which is open follows
+                               the state of the car by itself */
+                            refreshCodesWaitingLine();
                         }
                         switch (msgPid)
                         {
@@ -1447,6 +1456,9 @@ public class ObdProt extends ProtoHeader
                                 Integer row = codeKey(answerAddress, currCode);
                                 codeComputers.put(code, codeComputer(answerAddress));
                                 tCodes.put(row, code);
+                                /* his point 6 after b14: a real code takes the place of
+                                   the line which said the page was still reading */
+                                tCodes.remove(Integer.valueOf(0));
                                 // if number of codes hasn't been delivered yet ...
                                 if(!hasNumCodes)
                                 {
@@ -1791,6 +1803,21 @@ public class ObdProt extends ProtoHeader
     }
 
     /**
+     * His point 6 after b14: the Fault Codes page is never blank. While the car is not
+     * ready it says so, while it is being asked it says Reading..., and the answers
+     * replace that line with the codes, with "No trouble codes set", or with
+     * "The car did not answer".
+     */
+    static void refreshCodesWaitingLine()
+    {
+        if (tCodes.isEmpty() || tCodes.get(Integer.valueOf(0)) instanceof ObdCodeItem)
+        {
+            tCodes.put(0, new ObdCodeItem(0, Messages.getString(carReady.isReady()
+                ? "reading.trouble.codes" : "car.not.ready.start.engine")));
+        }
+    }
+
+    /**
      * clear data lists for selected service
      * @param obdService OBD service to clear lists for
      */
@@ -1816,6 +1843,8 @@ public class ObdProt extends ProtoHeader
             case OBD_SVC_PERMACODES:
                 tCodes.clear();
                 codeComputers.clear();
+                /* his point 6 after b14: the page is never blank */
+                refreshCodesWaitingLine();
                 break;
 
             case OBD_SVC_VEH_INFO:
