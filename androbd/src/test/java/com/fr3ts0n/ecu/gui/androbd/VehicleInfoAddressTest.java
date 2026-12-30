@@ -91,8 +91,11 @@ public class VehicleInfoAddressTest
 		prot.setService(ObdProt.OBD_SVC_VEH_INFO);
 		link.advance(30000L);
 
+		/* his point 3 after b14: the payload keeps the item count, as the tables in
+		   pids.csv expect, and the page drops it for the text it shows; so the page is
+		   asked, not the raw payload */
 		assertEquals("the filter lets the engine through, so the answer is its own",
-			VIN, ComputerRows.readable(ObdProt.getVehicleInfo("7E8", ComputerRows.PID_VIN)));
+			VIN, ComputerRows.rows().get(0).vin);
 		assertNull("and it is not filed under the other computer",
 			ObdProt.getVehicleInfo("7E9", ComputerRows.PID_VIN));
 		String page = pageText();

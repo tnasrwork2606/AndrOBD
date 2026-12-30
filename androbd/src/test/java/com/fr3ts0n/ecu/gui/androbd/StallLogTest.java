@@ -52,8 +52,13 @@ public class StallLogTest
 		{
 			kinds.add(kind);
 		}
-		assertEquals("stall, recovery, failed search, adapter reset, adapter restart",
-			5, kinds.size());
+		/* his point 1 and the battery rule added three more: a refused PID, and the car
+		   which is not ready beginning and ending */
+		assertEquals("stall, recovery, failed search, adapter reset, adapter restart, "
+			+ "refused PID, car not ready, car ready", 8, kinds.size());
+		assertTrue(kinds.contains(StallLog.KIND_REFUSED));
+		assertTrue(kinds.contains(StallLog.KIND_CAR_NOT_READY));
+		assertTrue(kinds.contains(StallLog.KIND_CAR_READY));
 		assertTrue(kinds.contains(StallLog.KIND_STALL));
 		assertTrue(kinds.contains(StallLog.KIND_RECOVERED));
 		assertTrue(kinds.contains(StallLog.KIND_SEARCH_FAILED));
