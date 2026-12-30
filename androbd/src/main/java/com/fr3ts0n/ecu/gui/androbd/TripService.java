@@ -61,6 +61,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private static final String CHANNEL_ID = "yaris_recording";
 	private static final int NOTIFICATION_ID = 4711;
+	/** his battery rule: the notification which says the app stopped by itself */
+	private static final int STOPPED_NOTIFICATION_ID = 4712;
 	private static final long TICK_MS = 1000L;
 	/** safety timeout on the wake lock, in case the service is killed */
 	private static final long WAKE_LOCK_TIMEOUT_MS = 3L * 60L * 60L * 1000L;
@@ -199,6 +201,55 @@ public class TripService extends Service implements TripRecorder.EndListener
 			}
 		};
 
+	/** true when the ten minutes ran out and the app stopped by itself */
+	private static volatile boolean stoppedByBattery;
+
+	/** @return true when the app stopped because the car gave no answer for ten minutes */
+	static boolean isStoppedByBattery()
+	{
+		return stoppedByBattery;
+	}
+
+	/** the user pressed connect: the battery stop is over */
+	static void clearStoppedByBattery()
+	{
+		stoppedByBattery = false;
+	}
+
+	/**
+	 * His battery rule: ten minutes with no good answer, and the app stops asking and
+	 * closes the connection, so a phone left in the car does not keep it awake. It
+	 * reconnects again only when he presses connect.
+	 */
+	private final java.beans.PropertyChangeListener giveUpListener =
+		new java.beans.PropertyChangeListener()
+		{
+			@Override
+			public void propertyChange(java.beans.PropertyChangeEvent evt)
+			{
+				if (!ObdProt.PROP_CAR_GIVEN_UP.equals(evt.getPropertyName()))
+				{
+					return;
+				}
+				logStall(StallLog.KIND_CAR_NOT_READY, 0,
+					"ten minutes with no answer: the app stops asking and closes the "
+						+ "connection, so the car can sleep");
+				stoppedByBattery = true;
+				disablePlanner();
+				showStoppedNotification();
+				if (recorder != null && recorder.isRecording())
+				{
+					/* his point 6: the trip ends at its last good answer, so its duration
+					   never contains the waiting time */
+					long endMs = ObdProt.readiness().lastGoodAnswerMs();
+					recorder.getLogic().endNow(endMs > 0L ? endMs : System.currentTimeMillis(),
+						TripLogic.REASON_CONNECTION_LOST);
+				}
+				stopConnection();
+				stopSelf();
+			}
+		};
+
 	@Override
 	public void onCreate()
 	{
@@ -207,6 +258,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 		CommService.elm.addPropertyChangeListener(statusListener);
 		CommService.elm.addPropertyChangeListener(refusedListener);
 		CommService.elm.addPropertyChangeListener(carReadyListener);
+		CommService.elm.addPropertyChangeListener(giveUpListener);
 		workerThread = new HandlerThread("yaris-trip");
 		workerThread.start();
 		serviceHandler = new Handler(workerThread.getLooper());
@@ -759,6 +811,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private void startConnection(Intent intent, boolean force)
 	{
+		/* his battery rule: a connection he starts himself ends the stop, so the app
+		   asks the car again from the beginning */
+		stoppedByBattery = false;
 		String mediumName = intent.getStringExtra(EXTRA_MEDIUM);
 		String address = intent.getStringExtra(EXTRA_ADDRESS);
 		int port = intent.getIntExtra(EXTRA_PORT, 0);
@@ -1546,6 +1601,13 @@ public class TripService extends Service implements TripRecorder.EndListener
 		// a different service is a pause, not the end of the trip
 		recorder.setPaused(step.pause, now);
 
+		if (!demoMode && !linkUp && recorder != null && recorder.isRecording())
+		{
+			/* his case 4: a Bluetooth link which is lost while a trip is open counts in
+			   the same ten minutes, and a link which comes back without a good answer
+			   does not start them again */
+			CommService.elm.noteNoAnswer(now);
+		}
 		if (!demoMode && ObdProt.isCarReady())
 		{
 			/* his point 1 after b14: a car which is not ready is not a stall. Its own
@@ -1897,6 +1959,33 @@ public class TripService extends Service implements TripRecorder.EndListener
 			Log.w(TAG, "foreground start refused", ex);
 			stopSelf();
 		}
+	}
+
+	/**
+	 * His case 5: one normal notification when the app stops by itself, on the channel
+	 * and with the permission it already has.
+	 */
+	private void showStoppedNotification()
+	{
+		NotificationManager manager =
+			(NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+		if (manager == null)
+		{
+			return;
+		}
+		Intent openIntent = new Intent(this, MainActivity.class);
+		openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+		PendingIntent contentIntent = PendingIntent.getActivity(this, 0, openIntent,
+			pendingIntentFlags());
+		Notification stopped = new NotificationCompat.Builder(this, CHANNEL_ID)
+			.setSmallIcon(R.drawable.ic_stat_yaris)
+			.setContentTitle(getString(R.string.yaris_notif_title))
+			.setContentText(getString(R.string.yaris_notif_stopped))
+			.setOngoing(false)
+			.setAutoCancel(true)
+			.setContentIntent(contentIntent)
+			.build();
+		manager.notify(STOPPED_NOTIFICATION_ID, stopped);
 	}
 
 	private void updateNotification(String text)

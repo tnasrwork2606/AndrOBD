@@ -3090,6 +3090,11 @@ public class MainActivity extends PluginManager
      */
     private String connectionStateText()
     {
+        if (TripService.isStoppedByBattery())
+        {
+            // his battery rule: the app stopped itself, so it waits for him to connect
+            return getString(R.string.yaris_car_off);
+        }
         if (getMode() == MODE.DEMO)
         {
             return getString(R.string.yaris_demo);

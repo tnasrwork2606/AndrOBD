@@ -118,15 +118,109 @@ public class ElmProt
 	 */
 	private boolean notReadyAllows(int type, Object id)
 	{
-		boolean maskRequest = type == OBD_SVC_DATA
-			&& id instanceof Integer && ((Integer) id).intValue() == 0;
+		CarReadiness readiness = ObdProt.readiness();
 		long nowMs = ObdProt.now();
-		if (!maskRequest || nowMs - notReadyAskedMs < CarReadiness.ASK_MS)
+		if (readiness.isReady() || readiness.recoveryAsInB13(nowMs))
+		{
+			/* his case 1 and 3: for the first two minutes a car which says nothing keeps
+			   b13's recovery untouched, so a real stall while driving comes back as fast
+			   as it did in b13 */
+			return true;
+		}
+		if (readiness.hasGivenUp(nowMs))
+		{
+			noteGaveUp();
+			return false;
+		}
+		if (readiness.isRefused())
+		{
+			// his case 2: only the supported-PID request, at the pace of the waiting
+			boolean maskRequest = type == OBD_SVC_DATA
+				&& id instanceof Integer && ((Integer) id).intValue() == 0;
+			if (!maskRequest || nowMs - notReadyAskedMs < readiness.askIntervalMs(nowMs))
+			{
+				return false;
+			}
+			notReadyAskedMs = nowMs;
+			return true;
+		}
+		// his case 1 after the first two minutes: one attempt every ten seconds
+		if (nowMs - lastSilentAttemptMs < CarReadiness.SLOW_ASK_MS)
 		{
 			return false;
 		}
-		notReadyAskedMs = nowMs;
+		lastSilentAttemptMs = nowMs;
 		return true;
+	}
+
+	/** when the waiting last sent one attempt of its own */
+	private long lastSilentAttemptMs;
+
+	/**
+	 * The same decision for the queued commands, which do not know their PID any more.
+	 *
+	 * @param command the command which is about to go out
+	 * @return true when it may go out
+	 */
+	private boolean notReadyAllowsQueued(String command)
+	{
+		CarReadiness readiness = ObdProt.readiness();
+		long nowMs = ObdProt.now();
+		if (readiness.isReady() || readiness.recoveryAsInB13(nowMs))
+		{
+			return true;
+		}
+		if (readiness.hasGivenUp(nowMs))
+		{
+			noteGaveUp();
+			return false;
+		}
+		if (readiness.isRefused())
+		{
+			if (!"0100".equals(command)
+				|| nowMs - notReadyAskedMs < readiness.askIntervalMs(nowMs))
+			{
+				return false;
+			}
+			notReadyAskedMs = nowMs;
+			return true;
+		}
+		if (nowMs - lastSilentAttemptMs < CarReadiness.SLOW_ASK_MS)
+		{
+			return false;
+		}
+		lastSilentAttemptMs = nowMs;
+		return true;
+	}
+
+	/**
+	 * His battery rule: a link which is lost, or a car which says nothing, is the same
+	 * waiting as a refusal. Only a good answer of the car sets the ten minutes back.
+	 *
+	 * @param nowMs the moment
+	 */
+	public void noteNoAnswer(long nowMs)
+	{
+		if (ObdProt.readiness().onNoAnswer(nowMs))
+		{
+			firePropertyChange(new java.beans.PropertyChangeEvent(this,
+				ObdProt.PROP_CAR_READY, Boolean.TRUE, Boolean.FALSE));
+		}
+	}
+
+	/** true once the give-up was told to the app for this waiting */
+	private boolean gaveUpNotified;
+
+	/** tell the app that the waiting is over, once */
+	private void noteGaveUp()
+	{
+		if (gaveUpNotified)
+		{
+			return;
+		}
+		gaveUpNotified = true;
+		firePropertyChange(new java.beans.PropertyChangeEvent(this,
+			ObdProt.PROP_CAR_GIVEN_UP, Boolean.FALSE, Boolean.TRUE));
 	}
 
 	/** the frame number the page is reading now, -1 while none is chosen */
@@ -1055,6 +1149,15 @@ public class ElmProt
 		if(!cmdStack.isEmpty())
 		{
 			// get last cmd stack element
+			String next = cmdStack.peek();
+			if (!notReadyAllowsQueued(next))
+			{
+				/* his battery rule: while the car is not ready, or after the ten minutes,
+				   the queued requests do not go out */
+				cmdStack.clear();
+				cmdKinds.clear();
+				return;
+			}
 			String cmd = cmdStack.pop();
 			commandKindOnLine = cmdKinds.isEmpty() ? KIND_OTHER
 				: cmdKinds.pop().intValue();
@@ -1168,6 +1271,15 @@ public class ElmProt
 		}
 		searchCommand = new String(lastCommand).trim();
 		searchRetryAtMs = ObdProt.now() + SEARCH_RETRY_MS;
+		/* his battery rule: a car which answers nothing at all - ignition off, or an
+		   adapter which says UNABLE TO CONNECT - waits on the same times as a car
+		   which refuses, so the app stops after ten minutes either way */
+		if (ObdProt.readiness().onNoAnswer(ObdProt.now()))
+		{
+			gaveUpNotified = false;
+			firePropertyChange(new java.beans.PropertyChangeEvent(this,
+				ObdProt.PROP_CAR_READY, Boolean.TRUE, Boolean.FALSE));
+		}
 		log.info("the car did not answer, the search is asked again in "
 			+ (SEARCH_RETRY_MS / 1000) + " s");
 	}
@@ -1231,6 +1343,12 @@ public class ElmProt
 
 	/** text keeps arriving but no live answer for this long: the adapter is stuck */
 	public static final long LIVE_SILENCE_MS = 5000L;
+
+	/** his battery rule: how long the car may say nothing before the waiting begins */
+	public static final long SILENCE_MS = 5000L;
+
+	/** when this connection's protocol started, so a car which never answered counts */
+	private long protocolStartMs;
 
 	/** STOPPED answers which arrived in a row */
 	private int consecutiveStopped;
@@ -1325,8 +1443,37 @@ public class ElmProt
 	 */
 	public synchronized boolean tick(long nowMs)
 	{
+		if (protocolStartMs == 0L)
+		{
+			protocolStartMs = nowMs;
+		}
+		long lastGoodMs = Math.max(ObdProt.getLastLiveAnswerMs(), protocolStartMs);
+		if (service == OBD_SVC_DATA && ObdProt.isCarReady() && lastGoodMs > 0L
+			&& nowMs - lastGoodMs >= SILENCE_MS)
+		{
+			/* his rule of the state: a car which says nothing for five seconds is not
+			   ready. The waiting begins here, before anything else, because a line which
+			   was halted is a line whose car is not answering either. The first two
+			   minutes of the waiting keep b13's recovery untouched, so a real stall while
+			   driving comes back as fast as it did in b13. */
+			noteNoAnswer(nowMs);
+		}
 		if (halted)
 		{
+			/* His case 1 after the first two minutes: a car which is only asleep keeps one
+			   attempt every ten seconds, and the line is not halted for it - an adapter
+			   which answers NO DATA is not busy, it has no data. No setup restart is asked
+			   for here, and the queue gate decides the pace. */
+			if (ObdProt.readiness().isSilent()
+				&& !ObdProt.readiness().recoveryAsInB13(nowMs))
+			{
+				halted = false;
+				quietProbes = 0;
+				pushTelegram(String.valueOf(createTelegram(emptyBuffer, OBD_SVC_DATA,
+					Integer.valueOf(0))));
+				sendQueuedTelegram();
+				return isCommandOutstanding();
+			}
 			// the line has to be quiet before anything may go out again: every
 			// character sent while the adapter is working earns another STOPPED
 			long quietSince = Math.max(haltedAtMs, lastRxMs);
@@ -1356,12 +1503,13 @@ public class ElmProt
 			return requestOneNow();
 		}
 		if (!ObdProt.isCarReady() && !isLineBusy()
-			&& notReadyAllows(OBD_SVC_DATA, Integer.valueOf(0)))
+			&& !ObdProt.readiness().recoveryAsInB13(nowMs))
 		{
-			/* His point 1 after b14: the car is not ready before the engine starts, so
-			   the protocol asks the one question which says when it is, once every two
-			   seconds, and nothing else goes out. The supervisor does not have to ask
-			   for it: a car which refuses everything would stop it from asking. */
+			/* His point 1 after b14: the car is not ready, so the protocol asks the one
+			   question which says when it is, and nothing else goes out. The supervisor
+			   does not have to ask for it: a car which refuses everything would stop it
+			   from asking. The queue gate below decides the pace: two seconds while the
+			   car refuses, ten seconds once the first two minutes of silence are over. */
 			pushTelegram(String.valueOf(
 				createTelegram(emptyBuffer, OBD_SVC_DATA, Integer.valueOf(0))));
 			sendQueuedTelegram();
@@ -1380,6 +1528,12 @@ public class ElmProt
 			haltLine(nowMs, "text keeps arriving without a live answer for "
 				+ (nowMs - ObdProt.getLastLiveAnswerMs()) + " ms");
 			return true;
+		}
+		if (ObdProt.readiness().isRefused())
+		{
+			// his case 2: a car which refuses gets no setup restart and no search
+			searchRetryAtMs = 0L;
+			searchCommand = null;
 		}
 		if (searchRetryAtMs > 0L && nowMs >= searchRetryAtMs && !isLineBusy())
 		{
@@ -1621,13 +1775,12 @@ public class ElmProt
 		if (ObdProt.isCarReady())
 		{
 			notReadyAskedMs = 0L;
+			lastSilentAttemptMs = 0L;
+			gaveUpNotified = false;
 		}
-		else
+		else if (ObdProt.readiness().isRefused())
 		{
-			if (!notReadyAllows(OBD_SVC_DATA, Integer.valueOf(0)))
-			{
-				return null;
-			}
+			// the queue gate below decides whether it may go out now
 			return String.valueOf(createTelegram(emptyBuffer, OBD_SVC_DATA, Integer.valueOf(0)));
 		}
 		Integer pid = getNextSupportedPid();
@@ -3089,6 +3242,13 @@ public class ElmProt
 		// log the change in service
 		if (service != this.service)
 		{
+			if (service == OBD_SVC_DATA)
+			{
+				/* his battery rule: the silence of the car is counted from the moment the
+				   live data starts, not from the first tick of the connection, or a car
+				   which answers at once would still be taken as silent */
+				protocolStartMs = ObdProt.now();
+			}
 			if (this.service == OBD_SVC_FREEZEFRAME && service != OBD_SVC_FREEZEFRAME
 				&& freezeFrameCopy == null)
 			{

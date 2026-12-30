@@ -369,6 +369,7 @@ public class ObdProt extends ProtoHeader
         return carReady;
     }
 
+
     /** @return the refused PIDs of this connection */
     public static RefusedPids refusedPids()
     {
@@ -475,6 +476,12 @@ public class ObdProt extends ProtoHeader
      * the stall log for each change, not for each refusal.
      */
     public static final String PROP_CAR_READY = "carReady";
+
+    /**
+     * His battery rule: ten minutes with no good answer and the app stops asking and
+     * closes the connection, so a phone left connected does not keep the car awake.
+     */
+    public static final String PROP_CAR_GIVEN_UP = "carGivenUp";
 
     // current supported PID
     private static int currSupportedPid = 0;
@@ -1256,10 +1263,13 @@ public class ObdProt extends ProtoHeader
                         // no break here
                     case OBD_SVC_DATA:
                         msgPid = (Integer) getParamValue(ID_OBD_PID, buffer);
-                        /* His point 1 after b14: the car answered a live request, so it
-                           is ready again, and the not-ready state and the waiting times
-                           of the refused PIDs end here, before the answer is used. */
-                        if (msgService == OBD_SVC_DATA && carReady.onGoodAnswer(now()))
+                        /* His point 1 after b14: the car answered, so it is ready again,
+                           and the not-ready state and the waiting times of the refused
+                           PIDs end here, before the answer is used. His battery rule:
+                           any good answer sets the ten minutes back to zero, a page's
+                           answer too, so a page left open while the engine runs can
+                           never reach the stop. */
+                        if (carReady.onGoodAnswer(now()))
                         {
                             refusedPids.clear();
                             firePropertyChange(new PropertyChangeEvent(this, PROP_CAR_READY,

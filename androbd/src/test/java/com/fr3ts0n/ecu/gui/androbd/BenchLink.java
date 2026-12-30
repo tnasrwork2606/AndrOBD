@@ -160,6 +160,51 @@ final class BenchLink implements TelegramWriter
 		}
 	}
 
+	/** from this moment the car answers nothing at all, as with the ignition off */
+	private long silentFromMs = Long.MAX_VALUE;
+
+	/** from this moment every mode-01 request is refused with 7F 01 22, as his BMW was */
+	private long refuseFromMs = Long.MAX_VALUE;
+
+	/** the car refuses every live request from now on, the way his BMW did */
+	void refuseFrom(long nowMs)
+	{
+		refuseFromMs = nowMs;
+	}
+
+	/** the car answers its live requests again */
+	void refuseNoMore()
+	{
+		refuseFromMs = Long.MAX_VALUE;
+	}
+
+	/** from this moment the adapter answers NO DATA to everything, as a sleeping car */
+	private long noDataFromMs = Long.MAX_VALUE;
+
+	/** the car is asleep: the adapter keeps answering, and every answer is NO DATA */
+	void noDataFrom(long nowMs)
+	{
+		noDataFromMs = nowMs;
+	}
+
+	/** the car answers again */
+	void noDataNoMore()
+	{
+		noDataFromMs = Long.MAX_VALUE;
+	}
+
+	/** the car answers nothing from now on, which is a car with the ignition off */
+	void silentFrom(long nowMs)
+	{
+		silentFromMs = nowMs;
+	}
+
+	/** the car answers again, which is the engine starting */
+	void silentNoMore()
+	{
+		silentFromMs = Long.MAX_VALUE;
+	}
+
 	/** the adapter keeps saying it is working */
 	private boolean chatter;
 	/** a slow bus start: the first 0100 answer takes this long */
@@ -568,6 +613,12 @@ final class BenchLink implements TelegramWriter
 		return new ArrayList<String>(log);
 	}
 
+	/** @return when each of the commands was sent, in step with sent() */
+	List<Long> sentAt()
+	{
+		return new ArrayList<Long>(logAt);
+	}
+
 	/**
 	 * Run the bench for a stretch of time: the clock moves in quarter seconds, the
 	 * protocol is ticked the way the service ticks it, and every answer which is
@@ -799,8 +850,14 @@ final class BenchLink implements TelegramWriter
 		{
 			return "?";
 		}
-		if (noData.contains(upper))
+		if (clock.now() >= refuseFromMs && upper.matches("01[0-9A-F][0-9A-F].*"))
 		{
+			// his BMW: awake, and refusing every live request with the same NRC
+			return "7F0122";
+		}
+		if (noData.contains(upper) || (clock.now() >= noDataFromMs && upper.matches("0[0-9A-F][0-9A-F][0-9A-F].*")))
+		{
+			// the car is asleep: the adapter answers, and every answer is NO DATA
 			return "NO DATA";
 		}
 		if ("ATZ".equals(upper) || "ATI".equals(upper))
@@ -905,7 +962,7 @@ final class BenchLink implements TelegramWriter
 			}
 			return buffer.length;
 		}
-		if (noReply.contains(command))
+		if (now >= silentFromMs || noReply.contains(command))
 		{
 			// the car leaves this request unanswered and gives no prompt either
 			synchronized (waiting)

@@ -395,6 +395,8 @@ period of time while the ECU recalibrates itself.
     <string name="yaris_notif_channel_description">Shown while a trip is being recorded</string>
     <string name="yaris_notif_recording">Recording trip</string>
     <string name="yaris_notif_waiting">Waiting for the engine</string>
+    <!-- his battery rule: the app stopped itself, so the car can sleep -->
+    <string name="yaris_notif_stopped">Yaris Monitor stopped: no answer from the car for 10 minutes</string>
     <string name="yaris_notif_disconnected">Adapter disconnected</string>
     <string name="yaris_notif_stop">Stop recording</string>
     <string name="yaris_duration">Duration</string>
@@ -437,6 +439,8 @@ period of time while the ECU recalibrates itself.
     <!-- his point 1 after b14: the car does not answer before the engine starts -->
     <string name="yaris_start_engine">Start the engine</string>
     <string name="yaris_car_not_ready">Car not ready. Start the engine</string>
+    <!-- his battery rule: ten minutes with no answer and the app lets the car sleep -->
+    <string name="yaris_car_off">Car is off. Press connect when you start it</string>
 
     <!-- Cockpit -->
     <string name="cockpit_title">Cockpit</string>
