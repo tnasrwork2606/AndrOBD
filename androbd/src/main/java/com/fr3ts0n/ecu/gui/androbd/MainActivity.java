@@ -211,9 +211,16 @@ public class MainActivity extends PluginManager
      */
     static SharedPreferences prefs;
     /**
-     * dialog builder
+     * His point 5 after b14: every dialog gets a builder of its own. One builder was kept
+     * for the whole screen, so a title, a message or an icon of a dialog which had already
+     * been shown could still be set on the next one.
+     *
+     * @return a builder which nothing else has used
      */
-    private static AlertDialog.Builder dlgBuilder;
+    private AlertDialog.Builder newDialog()
+    {
+        return new AlertDialog.Builder(this);
+    }
     /**
      * Local Bluetooth adapter
      */
@@ -495,7 +502,7 @@ public class MainActivity extends PluginManager
                             switch (nrc.disp)
                             {
                                 case ERROR:
-                                    dlgBuilder
+                                    newDialog()
                                         .setIcon(android.R.drawable.ic_dialog_alert)
                                         .setTitle(R.string.obd_error)
                                         .setMessage(nrcMsg)
@@ -504,7 +511,7 @@ public class MainActivity extends PluginManager
                                     break;
                                 // Display warning (with confirmation)
                                 case WARN:
-                                    dlgBuilder
+                                    newDialog()
                                         .setIcon(android.R.drawable.ic_dialog_info)
                                         .setTitle(R.string.obd_error)
                                         .setMessage(nrcMsg)
@@ -617,8 +624,6 @@ public class MainActivity extends PluginManager
         requestWindowFeature(Window.FEATURE_PROGRESS);
 
         applyThemeMode(false);
-
-        dlgBuilder = new AlertDialog.Builder(this);
 
         // Set up all data adapters
         mPidAdapter = new ObdItemAdapter(this, R.layout.obd_item, ObdProt.PidPvs);
@@ -1904,7 +1909,7 @@ public class MainActivity extends PluginManager
                     ? String.format("0x%X", addrArray[i])
                     : String.format("0x%X — %s", addrArray[i], desc);
         }
-        dlgBuilder
+        newDialog()
                 .setTitle(R.string.select_ecu_addr)
                 .setItems(entries, new DialogInterface.OnClickListener()
                 {
@@ -2691,7 +2696,7 @@ public class MainActivity extends PluginManager
                         {
                             if (!isFinishing() && !isDestroyed())
                             {
-                                dlgBuilder
+                                newDialog()
                                         .setIcon(android.R.drawable.ic_dialog_alert)
                                         .setTitle(R.string.extension_loading)
                                         .setMessage(getString(R.string.check_cust_settings) + errors)
@@ -2804,7 +2809,7 @@ public class MainActivity extends PluginManager
         }
         final File[] finalFiles = obdFiles;
 
-        new AlertDialog.Builder(this)
+        newDialog()
             .setTitle(R.string.load)
             .setItems(fileNames, (dialog, which) ->
             {
@@ -3223,7 +3228,7 @@ public class MainActivity extends PluginManager
      */
     private void clearObdFaultCodes()
     {
-        dlgBuilder
+        newDialog()
                 .setIcon(android.R.drawable.ic_dialog_info)
                 .setTitle(R.string.obd_clearcodes)
                 .setMessage(R.string.obd_clear_info)
@@ -3249,7 +3254,7 @@ public class MainActivity extends PluginManager
      */
     private void confirmObdTestControl(String testControlName, int service, int tid)
     {
-        dlgBuilder
+        newDialog()
                 .setIcon(android.R.drawable.ic_dialog_alert)
                 .setTitle(testControlName)
                 .setMessage(R.string.obd_test_confirm)
@@ -3277,7 +3282,7 @@ public class MainActivity extends PluginManager
         CommService.elm.writeTelegram(emptyBuffer, service, tid);
 
         // Show test progress message
-        dlgBuilder
+        newDialog()
                 .setIcon(android.R.drawable.ic_dialog_info)
                 .setTitle(testControlName)
                 .setMessage(R.string.obd_test_progress)
