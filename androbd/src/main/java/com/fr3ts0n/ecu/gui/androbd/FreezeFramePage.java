@@ -5,6 +5,9 @@
 
 package com.fr3ts0n.ecu.gui.androbd;
 
+import com.fr3ts0n.ecu.EcuDataPv;
+import com.fr3ts0n.pvs.PvList;
+
 /**
  * His review of 1383992a, point 7: the Freeze Frames page said nothing at all when the
  * car had no frame stored, and nothing when the car did not answer either, so the page
@@ -27,6 +30,79 @@ final class FreezeFramePage
 
 	private FreezeFramePage()
 	{
+	}
+
+	/**
+	 * His first fix after cee5254b: the Freeze Frames page and the live data use the same
+	 * list, so once the supervisor brought the live data back, live answers went into the
+	 * page and "No freeze frame stored" disappeared. The page keeps its own copy from the
+	 * moment it is done, and shows only that copy until he leaves the page or opens it
+	 * again. The live data and the trip go on in the background.
+	 */
+	static final class Keeper
+	{
+		/** the page's own values, null while the page still shows the live list */
+		private PvList kept;
+
+		/** @return true when the page has its own copy */
+		boolean isKept()
+		{
+			return kept != null;
+		}
+
+		/**
+		 * @param live the live list
+		 * @return the list the page shows
+		 */
+		PvList values(PvList live)
+		{
+			return kept != null ? kept : live;
+		}
+
+		/** @param live the live list @return how many values the page shows */
+		int count(PvList live)
+		{
+			return values(live).size();
+		}
+
+		/**
+		 * @param done true when the page has read its values, or its ten seconds are over
+		 * @param live the live list
+		 * @return true when the copy was taken now
+		 */
+		boolean freezeIfDone(boolean done, PvList live)
+		{
+			if (!done || kept != null)
+			{
+				return false;
+			}
+			kept = copy(live);
+			return true;
+		}
+
+		/** a new look at the page shows the live list again until it is done */
+		void reset()
+		{
+			kept = null;
+		}
+
+		/**
+		 * @param live the live list
+		 * @return a copy of the values which are there now
+		 */
+		private static PvList copy(PvList live)
+		{
+			PvList out = new PvList();
+			int at = 0;
+			for (Object one : live.values())
+			{
+				EcuDataPv copy = new EcuDataPv();
+				copy.putAll((java.util.Map) one);
+				out.put(Integer.valueOf(at), copy);
+				at++;
+			}
+			return out;
+		}
 	}
 
 	/**

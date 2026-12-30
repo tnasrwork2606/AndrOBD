@@ -1903,6 +1903,9 @@ public class MainActivity extends PluginManager
     /** when the freeze frame page asked the car for its frame, 0 when it did not */
     private long freezeFrameAskedMs;
 
+    /** the page's own copy of the frame, so live data never shows on the Freeze Frames page */
+    private final FreezeFramePage.Keeper freezeFrameKeeper = new FreezeFramePage.Keeper();
+
     /**
      * His review of 1383992a, point 7: the Freeze Frames page says "No freeze frame
      * stored" when the car answered and has none, "No answer" when it said nothing at
@@ -1920,8 +1923,17 @@ public class MainActivity extends PluginManager
         {
             return;
         }
-        String line = FreezeFramePage.line(!ObdProt.PidPvs.isEmpty(),
-            ObdProt.isFreezeFrameAnswered(), freezeFrameAskedMs, System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        boolean done = CommService.elm.hasPageValuesRead()
+            || (freezeFrameAskedMs > 0L
+                && now - freezeFrameAskedMs >= FreezeFramePage.ANSWER_WAIT_MS);
+        if (freezeFrameKeeper.freezeIfDone(done, ObdProt.PidPvs))
+        {
+            // from now on the page shows its own copy, and the live answers never reach it
+            mPidAdapter.setPvList(freezeFrameKeeper.values(ObdProt.PidPvs));
+        }
+        String line = FreezeFramePage.line(freezeFrameKeeper.count(ObdProt.PidPvs) > 0,
+            ObdProt.isFreezeFrameAnswered(), freezeFrameAskedMs, now);
         ab.setSubtitle(line.length() == 0 ? null : line);
     }
 
@@ -2864,6 +2876,9 @@ public class MainActivity extends PluginManager
         // his point 7: the freeze frame page says what it found, or that it found nothing
         if (newObdService == ObdProt.OBD_SVC_FREEZEFRAME)
         {
+            // his first fix after cee5254b: a new look at the page starts from the live list
+            freezeFrameKeeper.reset();
+            mPidAdapter.setPvList(ObdProt.PidPvs);
             freezeFrameAskedMs = System.currentTimeMillis();
             showFreezeFrameLine();
         }
@@ -2872,6 +2887,13 @@ public class MainActivity extends PluginManager
         {
             case ObdProt.OBD_SVC_DATA:
                 getListView().setChoiceMode(ListView.CHOICE_MODE_MULTIPLE_MODAL);
+                /* his first fix after cee5254b: leaving the freeze frame page gives the
+                   list back to the live data, so OBD Data is live again */
+                if (freezeFrameKeeper.isKept())
+                {
+                    freezeFrameKeeper.reset();
+                    mPidAdapter.setPvList(ObdProt.PidPvs);
+                }
                 // no break here
             case ObdProt.OBD_SVC_FREEZEFRAME:
                 currDataAdapter = mPidAdapter;
