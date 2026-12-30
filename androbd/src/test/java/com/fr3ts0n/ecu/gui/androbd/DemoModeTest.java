@@ -506,7 +506,9 @@ public class DemoModeTest
 		for (int i = 0; i < 80; i++)
 		{
 			String command = lastCommand(live);
-			if (command != null && command.length() == 4 && command.startsWith(service)
+			/* a freeze frame request carries its frame number after the PID, so the
+			   supported request of that service is longer than four characters */
+			if (command != null && command.length() >= 4 && command.startsWith(service)
 				&& "00".equals(command.substring(2, 4)))
 			{
 				break;
@@ -515,9 +517,14 @@ public class DemoModeTest
 		}
 		// a real adapter ends every answer with its prompt, and the next request is
 		// only sent after that prompt
-		live.handleTelegram(String.format("%X00BE3FA813", responseService).toCharArray());
+		/* a freeze frame answer carries the frame number behind the PID: 42 PID FRAME
+		   DATA, and the page reads the frame it asked for */
+		String frame = responseService == 0x42 ? "00" : "";
+		live.handleTelegram(String.format("%X00%sBE3FA813", responseService, frame)
+			.toCharArray());
 		live.handleTelegram(">".toCharArray());
-		live.handleTelegram(String.format("%X2080000000", responseService).toCharArray());
+		live.handleTelegram(String.format("%X20%s80000000", responseService, frame)
+			.toCharArray());
 		live.handleTelegram(">".toCharArray());
 	}
 
