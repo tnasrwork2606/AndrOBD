@@ -1690,10 +1690,13 @@ public class TripService extends Service implements TripRecorder.EndListener
 			   does not start them again */
 			CommService.elm.noteNoAnswer(now);
 		}
-		if (!demoMode && ObdProt.isCarReady())
+		if (!demoMode && CarNotReadyRule.recoveryRuns(now))
 		{
 			/* his point 1 after b14: a car which is not ready is not a stall. Its own
-			   line is written once, when the state begins and when it ends */
+			   line is written once, when the state begins and when it ends.
+			   His point 5 after b14: but a car which is only quiet is a stall, and the
+			   first two minutes of silence keep b13's recovery in full - the watchdog
+			   with its RESET_ADAPTER step, the stall line and "Reconnecting data". */
 			watchTheAnswers(linkUp, adapterReady, service, now);
 			// the numbers on the page are from before the silence, so they are not
 			// live any more: the screens say so instead of showing them frozen

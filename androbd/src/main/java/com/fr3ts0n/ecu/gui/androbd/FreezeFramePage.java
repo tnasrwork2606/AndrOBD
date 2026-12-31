@@ -83,7 +83,7 @@ final class FreezeFramePage
 	static Shown shown(FreezeFrameCopy copy, PvList live, boolean answered,
 	                   long askedAtMs, long nowMs)
 	{
-		if (!com.fr3ts0n.ecu.prot.obd.ObdProt.isCarReady())
+		if (CarNotReadyRule.saysStartTheEngine(nowMs))
 		{
 			// his point 1 after b14: the page was opened before the engine started
 			return new Shown(live, CarNotReadyText.MESSAGE);

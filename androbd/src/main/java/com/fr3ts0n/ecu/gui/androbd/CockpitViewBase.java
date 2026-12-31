@@ -204,8 +204,10 @@ public abstract class CockpitViewBase extends View
 		recording = trip.recording;
 		disconnected = !trip.connected && !trip.demo;
 		reconnecting = trip.liveDataStalled;
-		// his point 1 after b14: a car which is not ready shows the words, not old numbers
-		carNotReady = !ObdProt.isCarReady();
+		/* his point 1 after b14: a car which is not ready shows the words, not old numbers.
+		   His point 5: a car which is only quiet keeps b13's recovery and the reconnecting
+		   line, and the words come after the two minutes. */
+		carNotReady = CarNotReadyRule.saysStartTheEngine(ObdProt.currentTimeMs());
 		// the same rule as the OBD Data list: after a reset the message stays on until
 		// a new live answer has arrived
 		connecting = LiveDataPolicy.message(reconnecting, TripService.isSetupSlow(),

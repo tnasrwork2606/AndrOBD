@@ -1760,6 +1760,12 @@ public class ObdProt extends ProtoHeader
     }
 
     /** @return the moment, from the clock in use */
+    /** @return the moment the protocol works with, so the pages read the same clock */
+    public static long currentTimeMs()
+    {
+        return now();
+    }
+
     protected static long now()
     {
         return clock.now();
