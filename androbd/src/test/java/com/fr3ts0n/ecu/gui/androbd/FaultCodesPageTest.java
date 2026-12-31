@@ -154,4 +154,41 @@ public class FaultCodesPageTest
 			ObdProt.setClock(null);
 		}
 	}
+
+	/**
+	 * His E after b14: the Fault Codes page was empty for about nine seconds with no codes.
+	 * Two computers answer that page, so the line is checked with both: Reading... first, and
+	 * then the codes, or the line which says there are none.
+	 */
+	@Test
+	public void twoComputersGiveThePageItsLineAndThenTheirCodes()
+	{
+		prot.setService(ObdProt.OBD_SVC_READ_CODES);
+		assertEquals("the page says it is reading", "Reading...", lines().get(0));
+
+		// both computers answer, and one of them has a code
+		ObdProt.setAnswerAddress("7E8");
+		prot.handleTelegram("43020133".toCharArray());
+		ObdProt.setAnswerAddress("7E9");
+		prot.handleTelegram("4300".toCharArray());
+
+		List<String> shown = lines();
+		assertFalse("the page is not blank", shown.isEmpty());
+		assertFalse("and it no longer says it is reading: " + shown,
+			shown.contains("Reading..."));
+	}
+
+	@Test
+	public void twoComputersWithNoCodesSaySo()
+	{
+		prot.setService(ObdProt.OBD_SVC_READ_CODES);
+		ObdProt.setAnswerAddress("7E8");
+		prot.handleTelegram("4300".toCharArray());
+		ObdProt.setAnswerAddress("7E9");
+		prot.handleTelegram("4300".toCharArray());
+
+		List<String> shown = lines();
+		assertTrue("the page says there are no codes: " + shown,
+			shown.contains("No trouble codes set"));
+	}
 }
