@@ -189,4 +189,35 @@ public class ComputerRowsTest
 		assertEquals("left alone", "014C47", rows.get(0).calibration);
 	}
 
+
+	/**
+	 * His C after b14: the calibration ID of his Honda showed as
+	 * 33373830352D524E302D4B3933300000, which is "37805-RN0-K930" and two 00 bytes at the
+	 * end. The car pads its answer, and the padding is not part of the text. The VIN is
+	 * padded the same way.
+	 */
+	@Test
+	public void thePaddingIsNotPartOfTheText()
+	{
+		String calId = "37805-RN0-K930";
+		StringBuilder hex = new StringBuilder("490401");
+		for (int i = 0; i < calId.length(); i++)
+		{
+			hex.append(String.format(java.util.Locale.US, "%02X", Integer.valueOf(calId.charAt(i))));
+		}
+		hex.append("0000");
+		answered("7E8", ComputerRows.PID_CALIBRATION, hex.toString());
+		assertEquals("the calibration ID reads as text, without its padding", calId,
+			ComputerRows.rows().get(0).calibration);
+
+		String vin = "WVWZZZ1JZXW000001";
+		StringBuilder vinHex = new StringBuilder("490201");
+		for (int i = 0; i < vin.length(); i++)
+		{
+			vinHex.append(String.format(java.util.Locale.US, "%02X", Integer.valueOf(vin.charAt(i))));
+		}
+		vinHex.append("00");
+		answered("7E8", ComputerRows.PID_VIN, vinHex.toString());
+		assertEquals("and the VIN too", vin, ComputerRows.rows().get(0).vin);
+	}
 }

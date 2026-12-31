@@ -238,6 +238,29 @@ final class ComputerRows
 	}
 
 	/**
+	 * His C after b14: the calibration ID came out as 33373830352D524E302D4B3933300000, which
+	 * is "37805-RN0-K930" and two 00 bytes at the end. The car pads its answer, so the padding
+	 * is not part of the text. The VIN is padded the same way.
+	 *
+	 * @param payload the item as hex text
+	 * @return the same item without the 00 bytes at its end
+	 */
+	static String withoutPadding(String payload)
+	{
+		if (payload == null)
+		{
+			return null;
+		}
+		String text = payload;
+		while (text.length() >= 2 && text.toUpperCase(java.util.Locale.US).endsWith("00")
+			&& text.length() > 2)
+		{
+			text = text.substring(0, text.length() - 2);
+		}
+		return text;
+	}
+
+	/**
 	 * @param payload the item as the protocol keeps it, item count first
 	 * @return the same payload without the count byte when it has one
 	 */
@@ -292,6 +315,6 @@ final class ComputerRows
 		}
 		// his point 3 after b14: the payload still carries the item count in its first
 		// byte, as the tables of pids.csv expect, so the text starts after it
-		return withoutCount(payload);
+		return readable(withoutPadding(withoutCount(payload)));
 	}
 }
