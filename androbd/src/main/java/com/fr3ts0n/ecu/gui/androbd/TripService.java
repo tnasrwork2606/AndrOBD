@@ -626,15 +626,33 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 		if (action == CarChange.ASK)
 		{
-			carQuestionFingerprint = fingerprint;
-			carQuestionPending = true;
-			rememberQuestion(store, tripId, fingerprint);
+			askWhichCar(fingerprint);
 			return;
 		}
 		// the car was recognised: a question an earlier session saved for this trip
 		// is settled now and must not be asked again
 		forgetQuestion(store, tripId);
 		applyCar(store, tripId, choice.carId, fingerprint);
+	}
+
+	/**
+	 * His A after b14: ask which car this is, and keep asking until he answers. The trip
+	 * belongs to no car meanwhile, so nothing is written under the car chosen last.
+	 *
+	 * @param fingerprint what the car answered, empty when it could not be recognised
+	 */
+	private void askWhichCar(String fingerprint)
+	{
+		TripService service = instance;
+		if (service == null || service.recorder == null)
+		{
+			return;
+		}
+		TripStore store = service.recorder.getStore();
+		long tripId = store.getTripId();
+		carQuestionFingerprint = fingerprint;
+		carQuestionPending = true;
+		rememberQuestion(store, tripId, fingerprint);
 	}
 
 	/**
@@ -1281,6 +1299,10 @@ public class TripService extends Service implements TripRecorder.EndListener
 			{
 				// the answers never came: no fingerprint is invented for this car
 				carSession.markTaken();
+				/* his A after b14: a car which cannot be recognised at all is asked about,
+				   never saved under the car which was chosen last. Until he answers, the
+				   trip says "Car not known yet". */
+				askWhichCar("");
 			}
 		}
 		keepLiveData(now);
