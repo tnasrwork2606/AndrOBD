@@ -473,7 +473,7 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	}
 
 	/** the car this trip belongs to, 0 while it is not known */
-	private long tripCarId;
+	private final TripCarState tripCar = new TripCarState();
 
 	/**
 	 * His A after b14: the trip is written under the car it was driven in, or under no car
@@ -483,7 +483,16 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	 */
 	public void setTripCarId(long carId)
 	{
-		tripCarId = carId;
+		tripCar.recognised(carId);
+	}
+
+	/**
+	 * His point 3 after b14: a new connection starts under no car. The recorder is kept
+	 * across connections, so the car of the connection before must not carry over.
+	 */
+	public void clearTripCar()
+	{
+		tripCar.onConnection();
 	}
 
 	@Override
@@ -491,7 +500,7 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	{
 		// a new trip starts with an empty lamp history
 		faultDetector.reset();
-		store.startTrip(timestampMs, protocolName, adapterName, tripCarId);
+		store.startTrip(timestampMs, protocolName, adapterName, tripCar.current());
 		Log.i(TAG, "trip started at " + timestampMs);
 		publish(timestampMs);
 	}

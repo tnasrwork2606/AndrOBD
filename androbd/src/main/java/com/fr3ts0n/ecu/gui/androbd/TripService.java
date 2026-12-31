@@ -615,6 +615,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 			// one, so it ends here and the next trip starts on the new car
 			Log.i(TAG, "the car changed under the trip: the trip ends and a new one starts");
 			current.endTripNow(System.currentTimeMillis(), TripLogic.REASON_CAR_CHANGED);
+			// his point 3: the next trip belongs to the car which is recognised then, or
+			// to none until he answers, never to the car of the trip which just ended
+			current.clearTripCar();
 			carSession.reset();
 			return;
 		}
@@ -682,6 +685,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 		if (result.running)
 		{
+			// his point 3: the answer is this connection's car, so the trips which start
+			// from now belong to it
+			if (current != null)
+			{
+				current.setTripCarId(tripCarId(carId));
+			}
 			LiveValues.setCarId(carId);
 			PollPlanner.setPairEnabled(CarProfile.hasThrottleSensorDifference(carId));
 			carSession.markAnswered(target);
@@ -876,6 +885,12 @@ public class TripService extends Service implements TripRecorder.EndListener
 		setupRestart.reset();
 		lastRequest = new Intent(intent);
 		ensureRecorder(false);
+		if (recorder != null)
+		{
+			// his point 3 after b14: a new connection starts under no car, so the trip
+			// which begins here is never written under the car of the connection before
+			recorder.clearTripCar();
+		}
 		CommService.elm.clearAdapterProtocol();
 
 		try
