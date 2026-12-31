@@ -302,6 +302,37 @@ public class ObdProt extends ProtoHeader
         return Integer.valueOf((computer << 16) | (code & 0xFFFF));
     }
 
+    /**
+     * His point 8 after b14: the rows of these PIDs in pids.csv put the item count at offset 0
+     * and the value after it, so the count stays in the payload for them and for them only.
+     *
+     * @param pid the 09 PID
+     * @return true when the table expects the count byte in the payload
+     */
+    /**
+     * His point 8 after b14: on CAN the first byte of a 09 answer is the item count, and the
+     * table expects it only for the PIDs whose rows start at offset 1. For every other one the
+     * count is taken off here, so the values are read from offset 0 as their rows say.
+     *
+     * @param pid the 09 PID
+     * @param payload the answer as the adapter sent it
+     * @param can true on a CAN bus, false on the K-line, where there is no count
+     * @return the payload the table is read from
+     */
+    public static String payloadWithoutTheCount(int pid, String payload, boolean can)
+    {
+        if (!can || payload == null || payload.length() < 2 || countIsPartOfTheRow(pid))
+        {
+            return payload;
+        }
+        return payload.substring(2);
+    }
+
+    public static boolean countIsPartOfTheRow(int pid)
+    {
+        return pid == 0x02 || pid == 0x04;
+    }
+
     private static void noteVehicleInfo(int pid, String payload)
     {
         String computer = key(answerAddress);
@@ -1390,6 +1421,13 @@ public class ObdProt extends ProtoHeader
                                    page showed none. The page which shows the text drops
                                    the count itself, in ComputerRows.text(). */
                                 String infoPayload = String.valueOf(getPayLoad(buffer));
+                                /* his point 8 after b14: only the rows of 0902 and 0904 in
+                                   pids.csv expect the count byte; every other 09 PID starts
+                                   at offset 0, so the count would move every value by one
+                                   byte (his BMW: the CVN read as 0x01112233 instead of
+                                   0x11223344, and every counter of 0908 shifted). */
+                                infoPayload = payloadWithoutTheCount(msgPid, infoPayload,
+                                    isCanProtocol());
                                 // kept per computer: the engine's answer must not be
                                 // overwritten by the transmission computer's
                                 noteVehicleInfo(msgPid, infoPayload);
