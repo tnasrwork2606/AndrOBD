@@ -2687,9 +2687,12 @@ public class ElmProt
 						   protocol again - the search makes the page slow. The K-line
 						   is not touched: the Yaris keeps its ATSP0 as it was. */
 						if (!(ObdProt.isCanProtocol() && status == STAT.CONNECTED
-							&& perComputerService()))
+							&& perComputerService())
+							&& ObdProt.isCarReady())
 						{
-							// set to preferred protocol
+							/* the protocol is set again only while the car answers: a car
+							   which is not ready does not need a protocol search, and his
+							   battery rule counts the commands of the waiting */
 							pushCommand(CMD.SETPROT, preferredProtocol.ordinal());
 						}
 						// NO break here since reaction is only quqeued
