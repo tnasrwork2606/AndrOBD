@@ -135,6 +135,14 @@ public class ElmProt
 	private long notReadyAskedMs;
 
 	/**
+	 * His point 1 after the push: the car did not answer the search on this link. The
+	 * setup is still the setup, but its commands are not exempt from the pacing any
+	 * more: one complete setup goes out once, and after the first NO DATA, UNABLE TO
+	 * CONNECT or silence the waiting of the battery rule decides the pace again.
+	 */
+	private boolean carDidNotAnswer;
+
+	/**
 	 * His point 1 after b14: a car which is not ready is asked one thing only, the
 	 * supported-PID request, once every two seconds, and nothing else goes out at all.
 	 * Both the poll and the requests the pages and the service build pass through here,
@@ -155,9 +163,10 @@ public class ElmProt
 			   as it did in b13 */
 			return true;
 		}
-		if (isSetupPhase())
+		if (setupStillFresh())
 		{
-			// his point 1 after the eight: the setup's own questions are not paced
+			// his point 1 after the eight: the setup's own questions are not paced,
+			// as long as the car has not failed to answer them
 			return true;
 		}
 		if (readiness.hasGivenUp(nowMs))
@@ -224,7 +233,9 @@ public class ElmProt
 		{
 			/* his point 1 after the eight: the setup after a new link goes out completely
 			   and in b13's order, whatever the car does. The waiting for the car begins
-			   once the setup is over; until then its own questions are part of it. */
+			   once the setup is over; until then its own questions are part of it.
+			   His point 1 after the push: the queue keeps b14's shape here, and the
+			   fresh 0100 of the fallback is the one the pacing holds back. */
 			return true;
 		}
 		if (command != null && command.toUpperCase(java.util.Locale.US).startsWith("AT"))
@@ -1362,6 +1373,8 @@ public class ElmProt
 	private void scheduleSearchRetry()
 	{
 		searchRetries++;
+		/* his point 1 after the push: from this moment the setup is paced */
+		carDidNotAnswer = true;
 		if (lastCommand == null)
 		{
 			return;
@@ -1623,9 +1636,15 @@ public class ElmProt
 			   does not have to ask for it: a car which refuses everything would stop it
 			   from asking. The queue gate below decides the pace: two seconds while the
 			   car refuses, ten seconds once the first two minutes of silence are over. */
-			pushTelegram(String.valueOf(
-				createTelegram(emptyBuffer, OBD_SVC_DATA, Integer.valueOf(0))));
-			sendQueuedTelegram();
+			if (!carDidNotAnswer || notReadyAllows(OBD_SVC_DATA, Integer.valueOf(0)))
+			{
+				/* his point 1 after the push: the search goes out at the pace of the
+				   waiting once the car failed to answer it. A car which answers - even
+				   with a refusal - keeps b14's own pace untouched. */
+				pushTelegram(String.valueOf(
+					createTelegram(emptyBuffer, OBD_SVC_DATA, Integer.valueOf(0))));
+				sendQueuedTelegram();
+			}
 			return true;
 		}
 		if (service == OBD_SVC_DATA
@@ -1841,6 +1860,19 @@ public class ElmProt
 		return status == STAT.UNDEFINED || status == STAT.INITIALIZING
 			|| status == STAT.INITIALIZED || status == STAT.CONNECTING
 			|| status == STAT.ECU_DETECT;
+	}
+
+	/**
+	 * @return true while the setup may still go out unpaced: the setup itself, and
+	 *         no answer of the car has failed yet on this link. His point 1 after
+	 *         the push: one setup after one new link may send its complete list
+	 *         once, with one 0100 to the car; after the first NO DATA, UNABLE TO
+	 *         CONNECT or silence the pacing of the battery rule applies again,
+	 *         also while the status is still the setup's.
+	 */
+	private boolean setupStillFresh()
+	{
+		return isSetupPhase() && !carDidNotAnswer;
 	}
 
 	/**
@@ -2191,6 +2223,8 @@ public class ElmProt
 		quietProbes = 0;
 		needsSetup = false;
 		searchRetries = 0;
+		/* a new link starts its one setup unpaced */
+		carDidNotAnswer = false;
 		setupRetries.clear();
 		setupCommandGaveUp = false;
 		searchRetryAtMs = 0L;
@@ -3104,6 +3138,9 @@ public class ElmProt
 	private int handleDataMessage(String lastRxMsg)
 	{
 		int result = 0;
+
+		/* the car answered, so the next setup after a lost link starts unpaced again */
+		carDidNotAnswer = false;
 
 		/* His K5 review, item 10: every answer is stored under the computer it came
 		   from, whichever branch of the answer path it takes - the fault codes, the
