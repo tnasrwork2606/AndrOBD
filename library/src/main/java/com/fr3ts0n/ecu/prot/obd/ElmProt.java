@@ -2679,8 +2679,11 @@ public class ElmProt
 							adaptiveTimingSet = true;
 							mAdaptiveTiming.initialize();
 						}
-						if (isSetupPhase())
+						if (isSetupPhase() || carDidNotAnswer)
 						{
+							/* a car which has not answered on this connection keeps the setup
+							   waiting, whether the status is still one of the setup's or not:
+							   turning it into DISCONNECTED lost the car when it came back */
 							// the ignition is off, or the car is not answering yet. This is
 							// normal use: the setup is not over, it is still waiting, and
 							// the step it is in stays where it is, so the answer which
