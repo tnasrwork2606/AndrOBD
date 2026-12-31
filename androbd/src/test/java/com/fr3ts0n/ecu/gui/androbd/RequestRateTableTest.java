@@ -57,8 +57,22 @@ public class RequestRateTableTest
 		ObdProt.readiness().reset();
 	}
 
+	/**
+	 * Every run starts from the same state. Without this the static readiness and the
+	 * answer state of the run before leak into the next one, and the table would show
+	 * numbers which depend on the order of the runs rather than on the code.
+	 */
+	private void resetState()
+	{
+		ObdProt.resetAnswerState();
+		ObdProt.resetAnswerAddresses();
+		ObdProt.readiness().reset();
+		PollPlanner.setEnabled(true);
+	}
+
 	private void newBench(String car)
 	{
+		resetState();
 		clock = new BenchLink.MutableClock(START);
 		ObdProt.setClock(clock);
 		prot = new ElmProt();
@@ -225,6 +239,7 @@ public class RequestRateTableTest
 	@Test
 	public void theTable()
 	{
+		StringBuilder problems = new StringBuilder();
 		for (String car : CARS)
 		{
 			for (String answer : ANSWERS)
@@ -241,9 +256,19 @@ public class RequestRateTableTest
 					}
 					System.out.println("TABLE " + car + " | " + answer + " | " + situation
 						+ " | car: " + cars.toString().trim() + " | AT: " + ats.toString().trim());
-					assertWithinHisLimits(car, answer, situation, perMinute);
+					try
+					{
+						assertWithinHisLimits(car, answer, situation, perMinute);
+					}
+					catch (AssertionError failed)
+					{
+						// the table is printed completely before the run is called out
+						problems.append(failed.getMessage()).append('\n');
+					}
 				}
 			}
 		}
+		org.junit.Assert.assertTrue("the table broke his limits:\n" + problems,
+			problems.length() == 0);
 	}
 }
