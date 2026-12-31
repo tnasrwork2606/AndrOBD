@@ -359,6 +359,23 @@ final class BenchLink implements TelegramWriter
 		return filterAddress;
 	}
 
+	/**
+	 * His B after b14: a real adapter takes a moment to apply the filter and to say OK,
+	 * and an answer which is already on the line arrives inside that moment. This makes
+	 * the bench answer the filter command that much later, so the test can put an answer
+	 * of the computer before it in that window.
+	 *
+	 * @param ms how much later the answer to a filter command (ATCRA) is delivered, 0
+	 *           for at once as before
+	 */
+	void filterAnswerLateMs(long ms)
+	{
+		filterAnswerLateMs = ms;
+	}
+
+	/** how much later the answer to a filter command is delivered */
+	private long filterAnswerLateMs;
+
 	/** @param ms how long the first request of the connection takes, as a slow bus */
 	void busStart(long ms)
 	{
@@ -1017,6 +1034,11 @@ final class BenchLink implements TelegramWriter
 		{
 			delay = busStartMs;
 			busStartMs = 0L;
+		}
+		if (filterAnswerLateMs > 0L && command.toUpperCase(Locale.US).startsWith("ATCRA"))
+		{
+			// the adapter takes a moment to apply the filter and to say OK
+			delay = filterAnswerLateMs;
 		}
 		sent.answerAtMs = now + delay;
 		synchronized (waiting)

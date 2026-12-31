@@ -788,6 +788,11 @@ public class ElmProt
 		groupComputer = wanted;
 		engineFilterSet = false;
 		filterAccepted = false;
+		/* his B after b14: the filter which goes out is the address the answers are
+		   stored under, as it is everywhere else. Without this the app kept filing
+		   every answer under the last computer of the sweep, so the second computer's
+		   row of the page showed the engine's data on the next opening. */
+		filterAddress = wanted;
 		log.info(String.format("the filter goes back to 0x%x before the live data", wanted));
 		pushCommand(CMD.SETCANRXFLT, wanted);
 		sendQueuedTelegram();
@@ -842,6 +847,14 @@ public class ElmProt
 	private int sweepService = -1;
 
 	/**
+	 * His B after b14: the sweep of the last group has been through every computer, so
+	 * the next group of the same page starts at the engine again. Without this the page
+	 * asked the engine only and left the other computer's row as the last opening left
+	 * it, which is the wrong data he saw on a second opening.
+	 */
+	private boolean sweepFinished;
+
+	/**
 	 * His K5: the same group of questions goes to each computer in turn, the engine
 	 * first. His own choice of a computer wins: then only that one is in the sweep.
 	 */
@@ -850,6 +863,7 @@ public class ElmProt
 		sweep.clear();
 		sweepAt = 0;
 		sweepService = service;
+		sweepFinished = false;
 		if (selectedEcuAddress != 0)
 		{
 			sweep.add(Integer.valueOf(selectedEcuAddress));
@@ -888,11 +902,14 @@ public class ElmProt
 		}
 		if (sweep.isEmpty())
 		{
+			sweepFinished = true;
 			return false;
 		}
 		if (sweepAt + 1 >= sweep.size())
 		{
-			// every computer has been asked: the group is done
+			// every computer has been asked: the group is done, and the next group
+			// of this page asks the engine first again
+			sweepFinished = true;
 			return false;
 		}
 		sweepAt++;
@@ -973,9 +990,10 @@ public class ElmProt
 			// one computer: no filter command at all, as before
 			return true;
 		}
-		if (sweepService != service)
+		if (sweepService != service || sweepFinished)
 		{
-			// a new page, a new group: the engine is asked first again
+			/* a new page, or the next group of the same page: the engine is asked
+			   first again, so no computer keeps the answers of the group before */
 			buildSweep();
 			groupComputer = sweep.isEmpty() ? 0 : sweep.get(0).intValue();
 		}
@@ -2125,6 +2143,12 @@ public class ElmProt
 		engineFilterSet = false;
 		filterAccepted = false;
 		filterRefused = false;
+		// his B after b14: and with no sweep of the connection before
+		sweepFinished = false;
+		sweep.clear();
+		sweepAt = 0;
+		sweepService = -1;
+		groupComputer = 0;
 		// clear all identified ECU addresses
 		ecuAddresses.clear();
 		// clear selected ECU
