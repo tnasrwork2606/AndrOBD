@@ -797,7 +797,12 @@ final class BenchLink implements TelegramWriter
 		prot.handleTelegram(reply.toCharArray());
 		boolean otherHeard = filterAddress == 0
 			|| filterAddress == Integer.parseInt(otherAddress, 16);
-		if (twoComputers && otherHeard && headersOn
+		/* his bench fault: a sleeping car answers nothing, not even the detection. The
+		   second computer only answers a question the car itself answered positively, so
+		   NO DATA, UNABLE TO CONNECT and 7F 01 22 leave the detection unanswered. */
+		String bareReply = reply.replaceAll("\\s+", "");
+		boolean carAnsweredIt = bareReply.contains("41" + upper.substring(2));
+		if (twoComputers && otherHeard && headersOn && carAnsweredIt
 			&& ("0100".equals(upper) || "0120".equals(upper)))
 		{
 			// the other computer on the bus answers the detection too, with its own
