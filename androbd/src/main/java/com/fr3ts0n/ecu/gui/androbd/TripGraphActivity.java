@@ -587,8 +587,8 @@ public class TripGraphActivity extends AppCompatActivity
 
 	private void addStrip(TripSeries.Variable variable)
 	{
-		strips.add(new GraphPainter.Strip(variable, nameOf(variable.pid),
-			unitsOf(variable.pid), 0));
+		strips.add(new GraphPainter.Strip(variable, nameOf(variable.pid, variable.ofs),
+			unitsOf(variable.pid, variable.ofs), 0));
 	}
 
 	private void pickVariables()
@@ -599,7 +599,7 @@ public class TripGraphActivity extends AppCompatActivity
 		for (int i = 0; i < shown.size(); i++)
 		{
 			TripSeries.Variable variable = shown.get(i);
-			items[i] = nameOf(variable.pid);
+			items[i] = nameOf(variable.pid, variable.ofs);
 			picked[i] = containsVariable(variable);
 		}
 		new AlertDialog.Builder(this)
@@ -667,11 +667,11 @@ public class TripGraphActivity extends AppCompatActivity
 		for (TripSeries.Variable variable : available)
 		{
 			TripSeries.ValueAt value = variable.valueAt(moment);
-			text.append('\n').append(nameOf(variable.pid)).append(": ");
+			text.append('\n').append(nameOf(variable.pid, variable.ofs)).append(": ");
 			if (value.shows())
 			{
 				text.append(GraphText.number(value.value));
-				String unit = unitsOf(variable.pid);
+				String unit = unitsOf(variable.pid, variable.ofs);
 				if (unit.length() > 0)
 				{
 					text.append(' ').append(unit);
@@ -891,7 +891,7 @@ public class TripGraphActivity extends AppCompatActivity
 					}
 					writer.write(String.format(Locale.US, "%d,%s,%s,%d,%.4f\n",
 						Long.valueOf(point.tsMs), GraphText.timeOfDay(point.tsMs),
-						nameOf(variable.pid), Integer.valueOf(variable.pid),
+						nameOf(variable.pid, variable.ofs), Integer.valueOf(variable.pid),
 						Double.valueOf(point.value)));
 				}
 			}

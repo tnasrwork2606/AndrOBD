@@ -14,6 +14,8 @@ import com.fr3ts0n.ecu.prot.obd.ObdProt;
 
 import org.junit.Test;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Vector;
@@ -90,5 +92,71 @@ public class GraphNamesTest
 			assertTrue(String.format("PID %02X has no unit", pid),
 				GraphNames.unitsOf(pid, 0).trim().length() > 0);
 		}
+	}
+
+	/**
+	 * His F after b14: "All values" asked for the name and the unit of the PID without its
+	 * offset, so the second value of a PID carried the name and the unit of the first: PID 15
+	 * and 19 showed a fuel trim in mV instead of %, PID 34 and 38 a current instead of a
+	 * lambda, and PID 01 "Lamp and codes" three times. The table gives each value its own
+	 * name and unit, so the offset is what decides.
+	 */
+	@Test
+	public void theSecondValueHasItsOwnNameAndUnit()
+	{
+		assertEquals("the first value of PID 15", "O2 Sensor Voltage B1S2",
+			GraphNames.nameOf(0x15, 0, null));
+		assertEquals("its second value is the fuel trim, not the same reading",
+			"O2 Sensor fuel trim B1S2", GraphNames.nameOf(0x15, 1, null));
+		assertEquals("in mV", "mV", GraphNames.unitsOf(0x15, 0));
+		assertEquals("and in %", "%", GraphNames.unitsOf(0x15, 1));
+
+		assertEquals("PID 34 is a lambda first", "O2 Sensor 1 lambda",
+			GraphNames.nameOf(0x34, 0, null));
+		assertEquals("and a current in its second value", "O2 Sensor 1 current",
+			GraphNames.nameOf(0x34, 2, null));
+		assertEquals("in mA", "mA", GraphNames.unitsOf(0x34, 2));
+
+		assertEquals("PID 01 is the lamp first", "Lamp and codes",
+			GraphNames.nameOf(0x01, 0, null));
+		assertFalse("and not the same name three times",
+			GraphNames.nameOf(0x01, 1, null).equals(GraphNames.nameOf(0x01, 0, null)));
+	}
+
+	/**
+	 * The page asks for the name and the unit of a value with its offset at every place it
+	 * names one: the window, the Variables list, the strips and the CSV. A call without the
+	 * offset names the second value of a PID as its first, which is what he saw.
+	 */
+	@Test
+	public void theGraphAsksWithTheOffset() throws IOException
+	{
+		File file = new File("src/main/java/com/fr3ts0n/ecu/gui/androbd/TripGraphActivity.java");
+		if (!file.exists())
+		{
+			file = new File("androbd/" + file.getPath());
+		}
+		assertTrue("the page is there: " + file.getAbsolutePath(), file.exists());
+		String source = new String(java.nio.file.Files.readAllBytes(file.toPath()),
+			java.nio.charset.StandardCharsets.UTF_8);
+
+		int withOffset = 0;
+		for (String bare : new String[]{"nameOf(variable.pid)", "unitsOf(variable.pid)"})
+		{
+			assertTrue("nothing asks for a value without its offset: " + bare,
+				!source.contains(bare));
+		}
+		for (String named : new String[]{"nameOf(variable.pid, variable.ofs)",
+			"unitsOf(variable.pid, variable.ofs)"})
+		{
+			int at = source.indexOf(named);
+			while (at >= 0)
+			{
+				withOffset++;
+				at = source.indexOf(named, at + named.length());
+			}
+		}
+		assertTrue("and the offset is passed in the window, the list, the strips and the CSV: "
+			+ withOffset, withOffset >= 6);
 	}
 }
