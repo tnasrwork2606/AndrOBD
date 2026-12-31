@@ -93,4 +93,35 @@ public class CarQuestionSavedTest
 		int build = at(dialog, "new AlertDialog.Builder(activity)");
 		assertTrue("before it builds anything", read < build);
 	}
+
+	/**
+	 * His point 2 after b14: "The question is lost." A question asked for a car which could
+	 * not be recognised has an empty fingerprint, and split() drops the empty last part, so
+	 * the saved row had two parts and parse() threw it away: one question saved, none after
+	 * loading.
+	 */
+	@Test
+	public void aQuestionWithNoFingerprintSurvivesBeingSaved()
+	{
+		CarQuestion question = new CarQuestion();
+		question.add(41L, 1_700_000_000_000L, "");
+		String kept = question.format();
+		assertEquals("the empty fingerprint is kept as an empty part: " + kept,
+			1, CarQuestion.parse(kept).size());
+		CarQuestion back = CarQuestion.parse(kept);
+		assertEquals("the trip it belongs to", 41L, back.first().tripId);
+		assertEquals("and its empty fingerprint", "", back.first().fingerprint);
+	}
+
+	/** and a question with a fingerprint still reads back as it did */
+	@Test
+	public void aQuestionWithAFingerprintSurvivesBeingSaved()
+	{
+		CarQuestion question = new CarQuestion();
+		question.add(42L, 1_700_000_001_000L, "7E8064100BE3FA813");
+		CarQuestion back = CarQuestion.parse(question.format());
+		assertEquals("one question", 1, back.size());
+		assertEquals("with its fingerprint", "7E8064100BE3FA813",
+			back.first().fingerprint);
+	}
 }

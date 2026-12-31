@@ -58,7 +58,10 @@ final class CarQuestion
 		String[] rows = text.split(ROWS);
 		for (String row : rows)
 		{
-			String[] parts = row.split(PARTS);
+			/* his point 2 after b14: a question asked for a car which could not be
+			   recognised has an empty fingerprint, and split() drops the empty last
+			   part, so the saved row had two parts and was thrown away. */
+			String[] parts = row.split(PARTS, -1);
 			if (parts.length < 3)
 			{
 				// a line which cannot be read is dropped, not guessed at
