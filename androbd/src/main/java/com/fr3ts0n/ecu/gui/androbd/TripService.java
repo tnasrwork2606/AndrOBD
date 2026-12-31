@@ -350,6 +350,11 @@ public class TripService extends Service implements TripRecorder.EndListener
 		String action = intent.getAction();
 		if (ACTION_CONNECT.equals(action))
 		{
+			/* he pressed connect: the ten minutes start again here and only here, and
+			   the battery stop is over. His point 2 after the eight: the app's own
+			   reconnect does neither. */
+			ObdProt.readiness().reset();
+			stoppedByBattery = false;
 			startConnection(intent, false);
 		}
 		else if (ACTION_DEMO.equals(action))
@@ -880,12 +885,7 @@ public class TripService extends Service implements TripRecorder.EndListener
 
 	private void startConnection(Intent intent, boolean force)
 	{
-		/* his battery rule: a connection he starts himself ends the stop, so the app
-		   asks the car again from the beginning */
-		stoppedByBattery = false;
-		/* his point 6 after b14: he pressed connect, so the ten minutes start again here
-		   - and only here, and after a good answer of the car */
-		ObdProt.readiness().reset();
+
 		String mediumName = intent.getStringExtra(EXTRA_MEDIUM);
 		String address = intent.getStringExtra(EXTRA_ADDRESS);
 		int port = intent.getIntExtra(EXTRA_PORT, 0);
@@ -1169,6 +1169,8 @@ public class TripService extends Service implements TripRecorder.EndListener
 		}
 		Log.i(TAG, "retrying the adapter connection, attempt " + reconnectPolicy.getAttempts());
 		stopConnection();
+		/* his point 2 after the eight: this is the app's own retry, not his press on
+		   connect, so the ten minutes of the waiting are not started again here. */
 		startConnection(lastRequest, true);
 	}
 
