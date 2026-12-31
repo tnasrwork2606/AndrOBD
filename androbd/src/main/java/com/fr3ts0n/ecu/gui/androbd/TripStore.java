@@ -593,12 +593,30 @@ public class TripStore implements CarAnswerStore
 	}
 
 	/** record something the app did, for support and for the fault history */
+	/**
+	 * His point 3 after the eight: a mark and a log line written while a trip runs belong to
+	 * that trip's car, and to no car while the trip has none yet. Without this they took the
+	 * schema's default, which is the first car - the Yaris - so a mark made in a recognised
+	 * BMW trip was saved under the Yaris for ever, because moveTripToCar() only repairs what
+	 * was saved before the move.
+	 *
+	 * @return the car of the running trip, 0 when no trip runs or its car is not known
+	 */
+	private long carOfTheRunningTrip()
+	{
+		long tripId = getTripId();
+		return tripId > 0L ? carIdOfTrip(tripId) : 0L;
+	}
+
 	public synchronized void logEvent(String kind, String detail)
 	{
 		ContentValues values = new ContentValues();
 		values.put("ts_ms", Long.valueOf(System.currentTimeMillis()));
 		values.put("kind", kind);
 		values.put("detail", detail);
+		// his point 3 after the eight: the event belongs to the car of the trip which is
+		// running, or to no car, never to the car which was chosen last
+		values.put("car_id", Long.valueOf(carOfTheRunningTrip()));
 		db().insert(YarisSchema.T_APP_EVENT, null, values);
 	}
 
@@ -641,6 +659,8 @@ public class TripStore implements CarAnswerStore
 		values.put("ts_ms", Long.valueOf(mark.tsMs));
 		values.put("kind", mark.kind);
 		values.put("detail", mark.toDetail());
+		// his point 3 after the eight: a mark belongs to the car of its trip, or to none
+		values.put("car_id", Long.valueOf(carOfTheRunningTrip()));
 		long id = db().insert(YarisSchema.T_APP_EVENT, null, values);
 		Log.i(TAG, "mark saved: " + mark.kind + " at " + mark.tsMs);
 		return id;
@@ -1205,8 +1225,11 @@ public class TripStore implements CarAnswerStore
 			database.execSQL("UPDATE " + YarisSchema.T_APP_EVENT + " SET car_id = ?"
 					+ " WHERE ts_ms >= ? AND ts_ms <= ?",
 				new Object[]{Long.valueOf(carId), Long.valueOf(from), Long.valueOf(to)});
-			// the codes read in that trip: move a fault which only that trip saw
-			if (oldCar > 0 && oldCar != carId)
+			/* the codes read in that trip: move a fault which only that trip saw. His
+			   point 3 after the eight: also when the trip had no car yet (0), because a
+			   fault first seen in a trip whose car was not known was left behind under
+			   the schema's default car and never followed the trip. */
+			if (oldCar != carId)
 			{
 				Cursor codes = database.rawQuery("SELECT DISTINCT detail FROM "
 					+ YarisSchema.T_FAULT_READ + " WHERE trip_id = ? AND detail IS NOT NULL",
