@@ -187,6 +187,16 @@ public class ElmProt
 	 */
 	private void pushLiveRequest()
 	{
+		if (detectionAfterWaiting)
+		{
+			/* his review of 7428e4e4: the detection does not wait in tick for a line which
+			   is not busy - with live data the line never is. It takes the place of the
+			   next live request, in the request stream where the app asks for one. */
+			detectionAfterWaiting = false;
+			queryEcus();
+			sendQueuedTelegram();
+			return;
+		}
 		if (isSetupPhase() || isCommandOutstanding())
 		{
 			return;
@@ -1352,6 +1362,13 @@ public class ElmProt
 	 */
 	private boolean detectionAfterWaiting;
 
+	/**
+	 * His review of 7428e4e4: a detection which found its computers on this link is
+	 * complete, and nothing is detected again for the link. A positive answer while the
+	 * detection runs is what completes it.
+	 */
+	private boolean detectionComplete;
+
 	/** true while the answer of a command which was taken as lost is still coming */
 	private boolean discardingStale;
 
@@ -1630,15 +1647,6 @@ public class ElmProt
 	 */
 	public synchronized boolean tick(long nowMs)
 	{
-		if (detectionAfterWaiting && !isLineBusy() && !halted)
-		{
-			/* his point 4 after the push: the car which was asleep when the link came up
-			   answered for the first time, so its computers are found now, once. */
-			detectionAfterWaiting = false;
-			queryEcus();
-			sendQueuedTelegram();
-			return true;
-		}
 		if (protocolStartMs == 0L)
 		{
 			protocolStartMs = nowMs;
@@ -1701,13 +1709,18 @@ public class ElmProt
 		if (!ObdProt.isCarReady() && !ObdProt.readiness().recoveryAsInB13(nowMs)
 			&& (!isLineBusy() || ObdProt.readiness().isSilent()))
 		{
-			if (setupCommandWaiting() || (isSetupPhase() && !cmdStack.isEmpty()))
+			if (!(waitingForCar && isSetupPhase())
+				&& (setupCommandWaiting() || (isSetupPhase() && !cmdStack.isEmpty())))
 			{
 				/* his point 1 after the eight: the setup after a new link goes out first
 				   and completely, in b13's order. Its commands never reach the car unless
 				   they are its own 0100 and 0120, so pacing them made no sense, and
 				   holding them back left a reconnected adapter without echo, headers or
-				   protocol. The waiting for the car is paced once the setup is over. */
+				   protocol. The waiting for the car is paced once the setup is over.
+				   His regression of 7428e4e4: while the search is waiting for its answer,
+				   the setup commands behind it do not go out. The ATH0 which was waiting
+				   went out at 116.75 s with no answer from the car, so the headers were off
+				   when the car finally answered and neither computer was found. */
 				sendQueuedTelegram();
 				return true;
 			}
@@ -1908,6 +1921,14 @@ public class ElmProt
 		if ("ATZ".equalsIgnoreCase(command) || "ATWS".equalsIgnoreCase(command))
 		{
 			return RESET_TIMEOUT_MS;
+		}
+		if (waitingForCar && isSetupPhase())
+		{
+			/* his point 3 after the push: while the app is waiting for the car, a command
+			   whose answer never comes is lost after the normal two seconds, so the next
+			   attempt goes out at the waiting pace. The fifteen seconds of a fresh setup
+			   belong to the setup itself. */
+			return STALL_TIMEOUT_MS;
 		}
 		if (status == STAT.INITIALIZING || status == STAT.ECU_DETECT
 			|| status == STAT.UNDEFINED || status == STAT.CONNECTING
@@ -2309,6 +2330,7 @@ public class ElmProt
 		carDidNotAnswer = false;
 		/* and a new link has to find its computers again */
 		detectionAfterWaiting = false;
+		detectionComplete = false;
 		setupRetries.clear();
 		setupCommandGaveUp = false;
 		searchRetryAtMs = 0L;
@@ -2924,6 +2946,15 @@ public class ElmProt
 										pageValuesRead = true;
 									}
 
+									if (detectionAfterWaiting)
+									{
+										/* his review of 7428e4e4: the detection takes the
+										   place of the next live request, once */
+										detectionAfterWaiting = false;
+										queryEcus();
+										sendQueuedTelegram();
+										break;
+									}
 									// otherwise the next PID will be requested
 									writeTelegram(emptyBuffer, service, getNextSupportedPid());
 									// reduce OBD timeout towards minimum limit
@@ -3245,7 +3276,17 @@ public class ElmProt
 		   answer too, and detecting on it put a storm of ATH1 and ATH0 on the adapter */
 		boolean positiveAnswer = lastRxMsg != null
 			&& lastRxMsg.replaceAll("\\s+", "").startsWith("41");
-		if (answeredAfterWaiting && positiveAnswer && ecuAddresses.isEmpty())
+		/* his review of 7428e4e4: a positive answer while the detection runs completes it.
+		   ecuAddresses is not the test - it is always empty on the K-line and never empty
+		   after refusals - and a link which detected nothing has to detect once more when
+		   the car finally answers. */
+		if (positiveAnswer && status == STAT.ECU_DETECT)
+		{
+			detectionComplete = true;
+			detectionAfterWaiting = false;
+		}
+		if (answeredAfterWaiting && positiveAnswer && !detectionComplete
+			&& !isSetupPhase())
 		{
 			detectionAfterWaiting = true;
 		}
