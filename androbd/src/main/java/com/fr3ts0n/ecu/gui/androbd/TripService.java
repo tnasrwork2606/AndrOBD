@@ -571,14 +571,32 @@ public class TripService extends Service implements TripRecorder.EndListener
 		return EcuAddress.engine(addresses);
 	}
 
+	/**
+	 * His point 4 after b14: the car cannot be recognised for a reason which may still pass -
+	 * the protocol, the 0100 answer or the fingerprint itself is missing. Until the wait is
+	 * over the recognition is tried again; after it he is asked, as he asked for.
+	 */
+	private void noFingerprintYet()
+	{
+		if (FingerprintWait.askNow(System.currentTimeMillis(), fingerprintFirstTryMs))
+		{
+			carSession.markTaken();
+			askWhichCar("");
+			return;
+		}
+		carSession.clearTaken();
+	}
+
 	/** build the fingerprint of the car which just connected and act on it */
 	private void takeFingerprint()
 	{
 		String protocol = CommService.elm.getAdapterProtocol();
 		if (protocol == null || protocol.trim().length() == 0 || "?".equals(protocol.trim()))
 		{
-			// the protocol has not been read yet: nothing is saved with a question mark
-			carSession.clearTaken();
+			/* the protocol has not been read yet: nothing is saved with a question mark.
+			   His point 4 after b14: after the wait this asks him, instead of trying
+			   again for ever. */
+			noFingerprintYet();
 			return;
 		}
 		String address = engineAddress(SupportedPids.addresses());
@@ -591,12 +609,14 @@ public class TripService extends Service implements TripRecorder.EndListener
 		if (answers[0] == null)
 		{
 			// without the 0100 answer of the engine computer there is no fingerprint
-			carSession.clearTaken();
+			noFingerprintYet();
 			return;
 		}
 		String fingerprint = CarFingerprint.of(protocol, answers);
 		if (fingerprint == null)
 		{
+			// his point 4: this one used to return silently, so nothing was ever asked
+			noFingerprintYet();
 			return;
 		}
 		TripRecorder current = recorder;
