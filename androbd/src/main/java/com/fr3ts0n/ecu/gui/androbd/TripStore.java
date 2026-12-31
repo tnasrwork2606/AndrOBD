@@ -75,6 +75,10 @@ public class TripStore implements CarAnswerStore
 		public boolean demo;
 		/** true for the trip that is being recorded right now */
 		public boolean recording;
+		/** the car the trip belongs to, 0 when it is not known yet */
+		public long carId;
+		/** the name shown for that car, "Car not known yet" when there is none */
+		public String carName;
 	}
 
 	/** what the app suggests after two full tanks */
@@ -1592,7 +1596,7 @@ public class TripStore implements CarAnswerStore
 		Cursor cursor = db().rawQuery(
 			"SELECT id, started_ms, ended_ms, duration_ms, distance_km, fuel_l_est,"
 				+ " avg_speed_kmh, max_speed_kmh, max_rpm, max_coolant_c, avg_l_100km,"
-				+ " requests_per_s, protocol, close_reason, is_demo, n_total"
+				+ " requests_per_s, protocol, close_reason, is_demo, n_total, car_id"
 				+ " FROM " + YarisSchema.T_TRIP + " WHERE " + TRIP_LIST_WHERE
 				+ " ORDER BY started_ms DESC LIMIT " + limit,
 			new String[]{String.valueOf(selectedCarId())});
@@ -1622,6 +1626,10 @@ public class TripStore implements CarAnswerStore
 				row.protocol = cursor.isNull(12) ? null : cleanProtocol(cursor.getString(12));
 				row.closeReason = cursor.isNull(13) ? null : cursor.getString(13);
 				row.demo = cursor.getInt(14) != 0;
+				/* his point 3 after the push: the row carries its car, so the list can
+				   say "Car not known yet" instead of leaving the question to the header */
+				row.carId = cursor.isNull(16) ? 0L : cursor.getLong(16);
+				row.carName = carName(row.carId);
 				result.add(row);
 			}
 		}

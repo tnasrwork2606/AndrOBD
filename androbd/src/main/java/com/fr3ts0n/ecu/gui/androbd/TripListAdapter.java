@@ -145,6 +145,9 @@ public class TripListAdapter extends BaseAdapter
 			+ corrected(row.avgLitresPer100Km, "%.1f", " L/100km"));
 
 		StringBuilder detail = new StringBuilder();
+		/* his point 3 after the push: the row says which car the trip belongs to, and a
+		   trip whose car is not known yet says so in the row itself */
+		detail.append(rowCarText(row.carName)).append(" | ");
 		detail.append(context.getString(R.string.yaris_estimated));
 		if (row.protocol != null && row.protocol.length() > 0)
 		{
@@ -156,6 +159,23 @@ public class TripListAdapter extends BaseAdapter
 		}
 		setText(view, R.id.trip_detail, detail.toString());
 		return view;
+	}
+
+	/**
+	 * His point 3 after the push: the text a row shows for its car. A trip whose car is
+	 * not known yet says "Car not known yet" in the row, never the name of the car which
+	 * happens to be chosen.
+	 *
+	 * @param carName the name the store found for the trip's car, null when there is none
+	 * @return the text of the row's car
+	 */
+	static String rowCarText(String carName)
+	{
+		if (carName == null || carName.trim().isEmpty())
+		{
+			return TripStore.CAR_NOT_KNOWN;
+		}
+		return carName;
 	}
 
 	private void setText(View root, int id, String text)

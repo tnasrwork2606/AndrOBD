@@ -189,7 +189,10 @@ public class TripsActivity extends Activity
 	private void askWhichCar(final long tripId)
 	{
 		final List<TripStore.Car> cars = store.cars();
-		final long current = store.selectedCarId();
+		/* his point 3 after the push: "this car" is the car of the trip, not the car which
+		   happens to be chosen. Comparing with the chosen car made a pick of that same car
+		   do nothing at all, and the label sat on the wrong line. */
+		final long current = store.carIdOfTrip(tripId);
 		CharSequence[] names = new CharSequence[cars.size()];
 		for (int i = 0; i < cars.size(); i++)
 		{
