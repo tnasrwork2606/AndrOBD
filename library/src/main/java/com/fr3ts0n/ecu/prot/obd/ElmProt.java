@@ -142,6 +142,62 @@ public class ElmProt
 	 */
 	private boolean carDidNotAnswer;
 
+	/** when a request to the car was last created, for the pace of a car which never answered */
+	private long lastCarRequestMs;
+
+	/** the shortest space between two requests to a car which has not answered on this
+	 *  connection at all: sixty a minute, which is what b14 asked a sleeping car */
+	private static final long CAR_REQUEST_SPACING_MS = 1000L;
+
+	/**
+	 * His rule for a car which never answered on this connection: a new request to the car
+	 * is not created more often than sixty times a minute. A car which answered keeps
+	 * b14's own pace untouched, so a real stall while driving recovers as fast as there.
+	 *
+	 * @param nowMs the moment
+	 * @return true when a new request to the car may be created now
+	 */
+	private boolean carRequestAllowed(long nowMs)
+	{
+		/* the search is what counts, not any good answer: the detection answers of a
+		   second computer made this look answered while the search got nothing */
+		if (!carDidNotAnswer)
+		{
+			return true;
+		}
+		/* sixty a minute in the two minutes of b14's recovery, which is b14's own rate
+		   there, and one every ten seconds after them, which is the pace of the waiting */
+		long spacing = ObdProt.readiness().recoveryAsInB13(nowMs)
+			? CAR_REQUEST_SPACING_MS : CarReadiness.SLOW_ASK_MS;
+		if (nowMs - lastCarRequestMs < spacing)
+		{
+			return false;
+		}
+		lastCarRequestMs = nowMs;
+		return true;
+	}
+
+	/**
+	 * His point 2 after the push: the setup of the app itself must not be starved by the
+	 * live request. The headers and the search of the ECUs are queued by queryEcus(), and
+	 * that only runs once the queue is empty - a live request pushed at every answer kept
+	 * the queue full, so the headers never went out and the status never reached
+	 * "ECU detected". And a car which never answered this connection is asked at most
+	 * sixty times a minute, wherever the request comes from.
+	 */
+	private void pushLiveRequest()
+	{
+		if (isSetupPhase() || isCommandOutstanding())
+		{
+			return;
+		}
+		if (!carRequestAllowed(ObdProt.now()))
+		{
+			return;
+		}
+		pushTelegram(nextRequestTelegram());
+	}
+
 	/**
 	 * His point 1 after b14: a car which is not ready is asked one thing only, the
 	 * supported-PID request, once every two seconds, and nothing else goes out at all.
@@ -1017,7 +1073,7 @@ public class ElmProt
 			sendQueuedTelegram();
 			return;
 		}
-		pushTelegram(nextRequestTelegram());
+		pushLiveRequest();
 	}
 
 	/**
@@ -1096,7 +1152,7 @@ public class ElmProt
 		{
 			return;
 		}
-		pushTelegram(nextRequestTelegram());
+		pushLiveRequest();
 	}
 
 	/**
@@ -1636,7 +1692,9 @@ public class ElmProt
 			   does not have to ask for it: a car which refuses everything would stop it
 			   from asking. The queue gate below decides the pace: two seconds while the
 			   car refuses, ten seconds once the first two minutes of silence are over. */
-			if (!carDidNotAnswer || notReadyAllows(OBD_SVC_DATA, Integer.valueOf(0)))
+			if (!isCommandOutstanding()
+				&& (!carDidNotAnswer || notReadyAllows(OBD_SVC_DATA, Integer.valueOf(0)))
+				&& carRequestAllowed(nowMs))
 			{
 				/* his point 1 after the push: the search goes out at the pace of the
 				   waiting once the car failed to answer it. A car which answers - even
@@ -2638,10 +2696,16 @@ public class ElmProt
 							break;
 						}
 						setStatus(STAT.DISCONNECTED);
-						// re-queue last command
-						pushTelegram(String.valueOf(lastCommand));
-						// queue setting to preferred protocol
-						pushCommand(CMD.SETPROT, preferredProtocol.ordinal());
+						/* his rule for a car which never answered: the re-queued search and the
+						   protocol which goes with it are a request to the car like any other,
+						   so they are created at the same pace and not around it */
+						if (carRequestAllowed(ObdProt.now()))
+						{
+							// re-queue last command
+							pushTelegram(String.valueOf(lastCommand));
+							// queue setting to preferred protocol
+							pushCommand(CMD.SETPROT, preferredProtocol.ordinal());
+						}
 						// immediately close current protocol
 						sendCommand(CMD.PROTOCLOSE, 0);
 						break;
