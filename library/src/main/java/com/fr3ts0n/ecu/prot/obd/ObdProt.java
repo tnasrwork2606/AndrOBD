@@ -1786,7 +1786,10 @@ public class ObdProt extends ProtoHeader
         resetAnswerState();
         // his point 1 after b14: and it forgets which PIDs the last car refused
         refusedPids.clear();
-        carReady.reset();
+        /* his point 6 after b14: a protocol reset is not a new car. A reconnect or a
+           setup restart by the app keeps the waiting time, so the ten minutes do not
+           begin again every three minutes with a sleeping car. Only a good answer of
+           the car, or him pressing connect, sets it back. */
         synchronized (PID_LOCK)
         {
             // clear supported PIDs

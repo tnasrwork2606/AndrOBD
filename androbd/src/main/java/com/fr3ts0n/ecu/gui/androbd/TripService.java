@@ -883,6 +883,9 @@ public class TripService extends Service implements TripRecorder.EndListener
 		/* his battery rule: a connection he starts himself ends the stop, so the app
 		   asks the car again from the beginning */
 		stoppedByBattery = false;
+		/* his point 6 after b14: he pressed connect, so the ten minutes start again here
+		   - and only here, and after a good answer of the car */
+		ObdProt.readiness().reset();
 		String mediumName = intent.getStringExtra(EXTRA_MEDIUM);
 		String address = intent.getStringExtra(EXTRA_ADDRESS);
 		int port = intent.getIntExtra(EXTRA_PORT, 0);
