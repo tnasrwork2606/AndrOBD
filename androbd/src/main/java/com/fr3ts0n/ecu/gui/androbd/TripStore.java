@@ -1555,6 +1555,14 @@ public class TripStore implements CarAnswerStore
 	/* ------------------------------------------------------------------ */
 
 	/** trips for the trips screen, newest first */
+	/**
+	 * His point 1 after b14: a trip whose car is not known yet is in the list whichever car
+	 * is chosen, with the name "Car not known yet", so he can open it and answer the question
+	 * or move it. It used to be in no list at all, because the list asked for the selected
+	 * car only.
+	 */
+	static final String TRIP_LIST_WHERE = "closed = 1 AND (car_id = ? OR car_id = 0)";
+
 	public synchronized List<TripRow> listTrips(int limit)
 	{
 		List<TripRow> result = new ArrayList<TripRow>();
@@ -1562,7 +1570,7 @@ public class TripStore implements CarAnswerStore
 			"SELECT id, started_ms, ended_ms, duration_ms, distance_km, fuel_l_est,"
 				+ " avg_speed_kmh, max_speed_kmh, max_rpm, max_coolant_c, avg_l_100km,"
 				+ " requests_per_s, protocol, close_reason, is_demo, n_total"
-				+ " FROM " + YarisSchema.T_TRIP + " WHERE closed = 1 AND car_id = ?"
+				+ " FROM " + YarisSchema.T_TRIP + " WHERE " + TRIP_LIST_WHERE
 				+ " ORDER BY started_ms DESC LIMIT " + limit,
 			new String[]{String.valueOf(selectedCarId())});
 		try
