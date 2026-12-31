@@ -72,6 +72,9 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 	/** when the last rate was written to the store, 0 for never */
 	private long lastRateSavedAtMs;
 
+	/** his G after b14: the car of the last rate, kept past the end of its trip */
+	private final TripCarMemo lastRateCar = new TripCarMemo();
+
 	/** @return answers a second the adapter delivered on the running trip, 0 when none */
 	static double measuredRate()
 	{
@@ -228,13 +231,18 @@ public class TripRecorder implements ObdProt.PidDataListener, TripLogic.Listener
 		}
 	}
 
-	/** @return the name of the car this trip belongs to, or an empty text */
+	/**
+	 * @return the name of the car the readings belong to: the car of the running trip, or
+	 *         the car of the trip which just ended, never the car which was chosen last
+	 */
 	private String carName()
 	{
 		try
 		{
 			long tripId = store.getTripId();
-			return store.carName(store.carIdOfTrip(tripId));
+			long tripCarId = tripId > 0L ? store.carIdOfTrip(tripId) : 0L;
+			lastRateCar.running(tripId, tripCarId);
+			return store.carName(lastRateCar.carOf(tripId, tripCarId));
 		}
 		catch (RuntimeException failure)
 		{
