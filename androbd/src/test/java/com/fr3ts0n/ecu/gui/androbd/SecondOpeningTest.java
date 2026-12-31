@@ -156,4 +156,54 @@ public class SecondOpeningTest
 		assertTrue("the second computer's row does not carry the engine's late answer: " + page,
 			!page.contains("Computer 7E9=\nVIN=" + ENGINE_SECOND));
 	}
+
+	/** @return the lines the Fault Codes page shows */
+	private String codesText()
+	{
+		StringBuilder text = new StringBuilder();
+		for (Object one : ObdProt.tCodes.values())
+		{
+			if (one instanceof com.fr3ts0n.ecu.EcuCodeItem)
+			{
+				text.append(((com.fr3ts0n.ecu.EcuCodeItem) one)
+					.get(com.fr3ts0n.ecu.EcuCodeItem.FID_DESCRIPT)).append('\n');
+			}
+		}
+		return text.toString();
+	}
+
+	/**
+	 * The same rule on the Fault Codes page: codes, live data, codes again. The page asks the
+	 * car again on the second opening, so a code it reports now is on the page.
+	 */
+	@Test
+	public void theFaultCodesPageAsksTheCarAgainAfterLiveData()
+	{
+		link.answerDetectionFromTwoComputers();
+		link.answerFor("0900", "490050000000");
+		link.answerForComputer(0x7E8, "03", "43020133");
+		link.answerWithHeaders(true);
+		prot.sendCommand(ElmProt.CMD.GETPROT, 0);
+		link.advance(5000L);
+
+		prot.setService(ObdProt.OBD_SVC_READ_CODES);
+		link.advance(25000L);
+		String first = codesText();
+		assertTrue("the engine's code is on the page: " + first,
+			first.contains("O2 Sensor Circuit Slow Response"));
+
+		// the car reports a different code now
+		link.answerForComputer(0x7E8, "03", "43020202");
+		prot.setService(ObdProt.OBD_SVC_DATA);
+		link.advance(3000L);
+		prot.setService(ObdProt.OBD_SVC_READ_CODES);
+		link.advance(25000L);
+
+		String second = codesText();
+		assertTrue("the code it reports now is on the page: " + second,
+			second.contains("P0202") || second.toLowerCase(java.util.Locale.US)
+				.contains("injector"));
+		assertTrue("and the page asked the car again: " + link.sent(),
+			link.sent().toString().contains("03"));
+	}
 }
