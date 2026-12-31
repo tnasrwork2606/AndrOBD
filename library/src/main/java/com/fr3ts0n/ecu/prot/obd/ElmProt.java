@@ -2786,7 +2786,8 @@ public class ElmProt
 						   is not touched: the Yaris keeps its ATSP0 as it was. */
 						if (!(ObdProt.isCanProtocol() && status == STAT.CONNECTED
 							&& perComputerService())
-							&& ObdProt.isCarReady())
+							&& (ObdProt.isCarReady()
+								|| ObdProt.readiness().recoveryAsInB13(ObdProt.now())))
 						{
 							/* the protocol is set again only while the car answers: a car
 							   which is not ready does not need a protocol search, and his
