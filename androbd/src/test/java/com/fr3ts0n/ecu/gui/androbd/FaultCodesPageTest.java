@@ -36,6 +36,10 @@ public class FaultCodesPageTest
 	{
 		ObdProt.resetAnswerState();
 		ObdProt.resetAnswerAddresses();
+		/* his point 6 after b14: the waiting time of the car is no longer cleared by the
+		   protocol's reset, so a test which starts a page does what the app does first -
+		   he pressed connect */
+		ObdProt.readiness().reset();
 		prot = new ElmProt();
 		prot.reset();
 	}

@@ -326,8 +326,14 @@ public class BatteryWaitingTest
 		link.advance(300000L);
 		assertEquals("and asks nothing", mark, link.sentCount());
 
-		// he presses connect: the protocol starts again from the beginning
+		// his point 6 after b14: a protocol reset is not his connect, so the stop holds
+		prot.reset();
+		link.advance(5000L);
+		assertEquals("a reset alone asks nothing", mark, link.sentCount());
+
+		// he presses connect: the waiting time starts again from the beginning
 		link.noDataNoMore();
+		ObdProt.readiness().reset();
 		prot.reset();
 		link.advance(5000L);
 		prot.setService(ObdProt.OBD_SVC_DATA, true);

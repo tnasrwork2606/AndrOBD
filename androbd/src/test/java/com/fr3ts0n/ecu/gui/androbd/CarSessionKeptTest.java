@@ -69,7 +69,15 @@ public class CarSessionKeptTest
 		assertTrue("no reset in the middle of the trip, only after a different car",
 			different < reset);
 		assertEquals("and only that one", body.lastIndexOf("carSession.reset();"), reset);
-		assertTrue("the answer is kept", body.contains("carSession.clearTaken()"));
+		/* his point 4 after b14: the ways out of the recognition go through
+		   noFingerprintYet(), which keeps the answer while the wait is not over and asks
+		   him after it, so the clear is there and not in this method */
+		assertTrue("the answer is kept while the car is tried again",
+			body.contains("noFingerprintYet()"));
+		String service2 = source(PACKAGE + "TripService.java");
+		int helper = at(service2, "private void noFingerprintYet()");
+		assertTrue("and cleared by the helper while the wait is not over",
+			service2.substring(helper).contains("carSession.clearTaken()"));
 	}
 
 	@Test

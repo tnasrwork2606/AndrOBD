@@ -37,6 +37,9 @@ public class AnswerShapeTest
 		PollPlanner.reset();
 		ObdProt.resetLinkState();
 		ObdProt.resetFixedPid();
+		// his point 6 after b14: the protocol reset keeps the waiting time now, so a
+		// test which starts a connection does what he does first - press connect
+		ObdProt.readiness().reset();
 		prot = new ElmProt();
 		prot.reset();
 		sent.clear();
