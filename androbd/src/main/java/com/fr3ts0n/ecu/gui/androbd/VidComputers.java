@@ -49,7 +49,38 @@ final class VidComputers
 	 *                           it an empty value means "No answer"
 	 * @return the list the vehicle info page shows
 	 */
-	static PvList build(List<ComputerRows.Row> rows, boolean everyComputerAsked)
+	static PvList build(List<ComputerRows.Row> rows, final boolean everyComputerAsked)
+	{
+		return build(rows, new Asked()
+		{
+			@Override
+			public boolean was(String address)
+			{
+				return everyComputerAsked;
+			}
+		});
+	}
+
+	/** which computers this opening has already asked */
+	interface Asked
+	{
+		/**
+		 * @param address the computer, as the page names it
+		 * @return true when it has been asked and may say "No answer"
+		 */
+		boolean was(String address);
+	}
+
+	/**
+	 * His point after b14: a computer which was asked and gave no answer keeps "No
+	 * answer" while the page is on screen, so the page asks per computer instead of
+	 * once for the whole page.
+	 *
+	 * @param rows the computers, engine first
+	 * @param asked which of them this opening has already asked
+	 * @return the list the vehicle info page shows
+	 */
+	static PvList build(List<ComputerRows.Row> rows, Asked asked)
 	{
 		PvList list = new PvList();
 		int index = 0;
@@ -65,14 +96,15 @@ final class VidComputers
 				   for every value it does not have. A named computer which stayed silent
 				   keeps its own lines, so the page still says which value is missing. */
 				list.put(Integer.valueOf(index),
-					line(index, "", everyComputerAsked ? NO_ANSWER : READING));
+					line(index, "", asked.was(row.address) ? NO_ANSWER : READING));
 				index++;
 				continue;
 			}
-			list.put(Integer.valueOf(index), line(index, "VIN", text(row.vin, everyComputerAsked)));
+			boolean rowAsked = asked.was(row.address);
+			list.put(Integer.valueOf(index), line(index, "VIN", text(row.vin, rowAsked)));
 			index++;
 			list.put(Integer.valueOf(index),
-				line(index, "Calibration ID", text(row.calibration, everyComputerAsked)));
+				line(index, "Calibration ID", text(row.calibration, rowAsked)));
 			index++;
 			if (row.lamp != null)
 			{

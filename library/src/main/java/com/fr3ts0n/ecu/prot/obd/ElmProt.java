@@ -86,6 +86,34 @@ public class ElmProt
 	}
 
 	/**
+	 * His point after b14: a computer which was asked in this opening and gave no answer
+	 * keeps "No answer" while the page is on screen, even after the live data starts and
+	 * the page's "reading" flag is cleared again.
+	 */
+	private final java.util.Set<String> pageComputersAsked =
+		new java.util.HashSet<String>();
+
+	/**
+	 * @param address the computer, as the page names it
+	 * @return true when this opening has already asked that computer
+	 */
+	public boolean hasPageComputerBeenAsked(String address)
+	{
+		return address != null && !address.isEmpty()
+			&& pageComputersAsked.contains(address.toUpperCase(java.util.Locale.US));
+	}
+
+	/** @param address the computer this opening is asking now */
+	private void noteComputerAsked(int address)
+	{
+		String text = addressText(address);
+		if (text != null)
+		{
+			pageComputersAsked.add(text.toUpperCase(java.util.Locale.US));
+		}
+	}
+
+	/**
 	 * His review of 0d802bba, point 1: the page's own copy of the frame, taken when the
 	 * service leaves the freeze frames. It is null while the page is still reading.
 	 */
@@ -1007,6 +1035,7 @@ public class ElmProt
 			// his K5 review, item 10: the answers of this computer belong to it, so
 			// the filter which is going out now is the address they are stored under
 			filterAddress = groupComputer;
+			noteComputerAsked(groupComputer);
 			pushCommand(CMD.SETCANRXFLT, groupComputer);
 			// the filter must be on the line now, or the request waits for ever
 			sendQueuedTelegram();
@@ -3310,6 +3339,12 @@ public class ElmProt
 			this.service = service;
 			// his K8 follow-up: a new page starts from nothing
 			pageValuesRead = false;
+			if (perComputerService())
+			{
+				// his point after b14: a new opening asks every computer again, so no
+				// computer keeps the answer, or the silence, of the opening before
+				pageComputersAsked.clear();
+			}
 			// his K5 review, item 5: the filter goes back to the engine before the
 			// live data starts, also when the page is left early
 			if (leftAPage && (service == OBD_SVC_DATA || service == OBD_SVC_NONE))

@@ -2142,6 +2142,27 @@ public class MainActivity extends PluginManager
         }
     };
 
+    /**
+     * His point after b14: the page asks per computer which of them this opening has
+     * already asked, so a computer which stayed silent keeps "No answer" while the page
+     * is on screen, also after the live data has started again.
+     *
+     * @return the computers this opening has asked
+     */
+    private VidComputers.Asked askedComputers()
+    {
+        return new VidComputers.Asked()
+        {
+            @Override
+            public boolean was(String address)
+            {
+                return CommService.elm != null
+                    && (CommService.elm.hasPageValuesRead()
+                        || CommService.elm.hasPageComputerBeenAsked(address));
+            }
+        };
+    }
+
     private void startWatchingTheAnswers()
     {
         mHandler.removeCallbacks(messageCheck);
@@ -2169,8 +2190,7 @@ public class MainActivity extends PluginManager
                 return;
             }
             mVidComputersList.clear();
-            mVidComputersList.putAll(VidComputers.build(rows,
-                CommService.elm.hasPageValuesRead()));
+            mVidComputersList.putAll(VidComputers.build(rows, askedComputers()));
         }
         catch (RuntimeException e)
         {
@@ -2966,8 +2986,7 @@ public class MainActivity extends PluginManager
                     if (VidComputers.several(rows))
                     {
                         mVidComputersList.clear();
-                        mVidComputersList.putAll(VidComputers.build(rows,
-                            CommService.elm.hasPageValuesRead()));
+                        mVidComputersList.putAll(VidComputers.build(rows, askedComputers()));
                         currDataAdapter = mVidComputersAdapter;
                     }
                 }
