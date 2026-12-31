@@ -88,4 +88,47 @@ public class SetupAfterSilenceTest
 		silenceThenReset();
 		assertEquals("the status after the reset", ElmProt.STAT.ECU_DETECTED, prot.getStatus());
 	}
+
+	/** one computer only: the same list and the same status after the silence */
+	@Test
+	public void oneComputerKeepsTheHeadersToo()
+	{
+		link = new BenchLink(prot, clock);
+		link.answerProtocol("AUTO, ISO 9141-2");
+		link.answerWithHeaders(true);
+		prot.reset();
+		link.advance(5000L);
+		prot.setService(ObdProt.OBD_SVC_DATA, true);
+		link.advance(5000L);
+		link.noDataFrom(clock.nowMs);
+		link.advance(240000L);
+		int mark = link.sentCount();
+		link.noDataNoMore();
+		prot.reset();
+		link.advance(30000L);
+		List<String> after = link.sent().subList(Math.min(mark, link.sentCount()), link.sentCount());
+		assertTrue("the list after the reset: " + after, after.contains("ATH1"));
+		assertTrue("the list after the reset: " + after, after.contains("ATH0"));
+		assertEquals("the status after the reset", ElmProt.STAT.ECU_DETECTED, prot.getStatus());
+	}
+
+	/** the ignition comes on after three minutes of a car which is not there */
+	@Test
+	public void theIgnitionAfterThreeMinutesKeepsTheHeaders()
+	{
+		/* his case: the link comes up before the engine starts, so the detection never ran
+		   on this link and the first good answer has to find the computers */
+		link.carOff("UNABLE TO CONNECT", Long.MAX_VALUE);
+		prot.reset();
+		link.advance(180000L);
+		int mark = link.sentCount();
+		link.carOff("UNABLE TO CONNECT", clock.nowMs);
+		link.advance(30000L);
+		List<String> after = link.sent().subList(Math.min(mark, link.sentCount()),
+			link.sentCount());
+		assertTrue("the list after the ignition: " + after, after.contains("ATH1"));
+		assertTrue("the list after the ignition: " + after, after.contains("ATH0"));
+		assertEquals("the status after the ignition", ElmProt.STAT.ECU_DETECTED,
+			prot.getStatus());
+	}
 }

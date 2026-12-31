@@ -1345,6 +1345,13 @@ public class ElmProt
 	public static final long QUIET_MS = 1000L;
 
 
+	/**
+	 * His point 4 after the push: the car was asleep when the link came up, so the
+	 * detection never ran and the app has no filter, no engine address and no
+	 * fingerprint. The first good answer after that waiting runs it once.
+	 */
+	private boolean detectionAfterWaiting;
+
 	/** true while the answer of a command which was taken as lost is still coming */
 	private boolean discardingStale;
 
@@ -1623,6 +1630,15 @@ public class ElmProt
 	 */
 	public synchronized boolean tick(long nowMs)
 	{
+		if (detectionAfterWaiting && !isLineBusy() && !halted)
+		{
+			/* his point 4 after the push: the car which was asleep when the link came up
+			   answered for the first time, so its computers are found now, once. */
+			detectionAfterWaiting = false;
+			queryEcus();
+			sendQueuedTelegram();
+			return true;
+		}
 		if (protocolStartMs == 0L)
 		{
 			protocolStartMs = nowMs;
@@ -2291,6 +2307,8 @@ public class ElmProt
 		searchRetries = 0;
 		/* a new link starts its one setup unpaced */
 		carDidNotAnswer = false;
+		/* and a new link has to find its computers again */
+		detectionAfterWaiting = false;
 		setupRetries.clear();
 		setupCommandGaveUp = false;
 		searchRetryAtMs = 0L;
@@ -3216,7 +3234,21 @@ public class ElmProt
 		int result = 0;
 
 		/* the car answered, so the next setup after a lost link starts unpaced again */
+		boolean answeredAfterWaiting = carDidNotAnswer
+			|| ObdProt.readiness().isRefused();
 		carDidNotAnswer = false;
+		/* his point 4 after the push: a car which did not answer when the link came up was
+		   never detected. The first good answer after that waiting asks for the detection
+		   once - the tick runs it, so nothing is queued in the middle of an answer - and a
+		   stall while driving is not this, because the computers are known by then. */
+		/* only a positive answer is a car which is there: a refusal (7F 01 22) is an
+		   answer too, and detecting on it put a storm of ATH1 and ATH0 on the adapter */
+		boolean positiveAnswer = lastRxMsg != null
+			&& lastRxMsg.replaceAll("\\s+", "").startsWith("41");
+		if (answeredAfterWaiting && positiveAnswer && ecuAddresses.isEmpty())
+		{
+			detectionAfterWaiting = true;
+		}
 
 		/* His K5 review, item 10: every answer is stored under the computer it came
 		   from, whichever branch of the answer path it takes - the fault codes, the
