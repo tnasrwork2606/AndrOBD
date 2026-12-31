@@ -1152,6 +1152,17 @@ public class ElmProt
 		{
 			return;
 		}
+		if (setupStillFresh())
+		{
+			/* his point 3 after the push: the first 0100 of the setup is the search for the
+			   car, and it is asked again while the setup is still fresh, even when the
+			   adapter has said nothing yet. pushLiveRequest() holds every request back
+			   during the setup, so an adapter which went quiet for twenty seconds and then
+			   worked again had nothing to ask and stayed dead where b14 had live data in a
+			   second. */
+			pushTelegram(nextRequestTelegram());
+			return;
+		}
 		pushLiveRequest();
 	}
 
