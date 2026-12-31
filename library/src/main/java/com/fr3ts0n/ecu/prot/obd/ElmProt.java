@@ -155,6 +155,11 @@ public class ElmProt
 			   as it did in b13 */
 			return true;
 		}
+		if (isSetupPhase())
+		{
+			// his point 1 after the eight: the setup's own questions are not paced
+			return true;
+		}
 		if (readiness.hasGivenUp(nowMs))
 		{
 			noteGaveUp();
@@ -190,18 +195,45 @@ public class ElmProt
 	 * @param command the command which is about to go out
 	 * @return true when it may go out
 	 */
+	/** @return true when the next queued command is one of the adapter's own */
+	private boolean setupCommandWaiting()
+	{
+		if (cmdStack.isEmpty())
+		{
+			return false;
+		}
+		String next = cmdStack.peek();
+		return next != null && next.toUpperCase(java.util.Locale.US).startsWith("AT");
+	}
+
 	private boolean notReadyAllowsQueued(String command)
 	{
 		CarReadiness readiness = ObdProt.readiness();
 		long nowMs = ObdProt.now();
+		if (readiness.hasGivenUp(nowMs))
+		{
+			// after ten minutes nothing goes out, not even the adapter's own setup
+			noteGaveUp();
+			return false;
+		}
 		if (readiness.isReady() || readiness.recoveryAsInB13(nowMs))
 		{
 			return true;
 		}
-		if (readiness.hasGivenUp(nowMs))
+		if (isSetupPhase())
 		{
-			noteGaveUp();
-			return false;
+			/* his point 1 after the eight: the setup after a new link goes out completely
+			   and in b13's order, whatever the car does. The waiting for the car begins
+			   once the setup is over; until then its own questions are part of it. */
+			return true;
+		}
+		if (command != null && command.toUpperCase(java.util.Locale.US).startsWith("AT"))
+		{
+			/* his point 1 after the eight: the adapter's own commands stay inside the
+			   adapter and never wake the car, so they are not paced with the requests to
+			   the car. After a new link the setup has to go out completely, or a
+			   reconnected adapter keeps no echo, no headers and no protocol. */
+			return true;
 		}
 		if (command != null && command.equals(searchCommand))
 		{
@@ -1205,9 +1237,14 @@ public class ElmProt
 			if (!notReadyAllowsQueued(next))
 			{
 				/* his battery rule: while the car is not ready, or after the ten minutes,
-				   the queued requests do not go out */
-				cmdStack.clear();
-				cmdKinds.clear();
+				   the queued requests do not go out. His point 1 after the eight: only the
+				   request itself is dropped - the adapter's own setup behind it stays in
+				   the queue, so a new link still gets its headers and its protocol. */
+				cmdStack.pop();
+				if (!cmdKinds.isEmpty())
+				{
+					cmdKinds.pop();
+				}
 				return;
 			}
 			String cmd = cmdStack.pop();
@@ -1571,6 +1608,16 @@ public class ElmProt
 		if (!ObdProt.isCarReady() && !ObdProt.readiness().recoveryAsInB13(nowMs)
 			&& (!isLineBusy() || ObdProt.readiness().isSilent()))
 		{
+			if (setupCommandWaiting() || (isSetupPhase() && !cmdStack.isEmpty()))
+			{
+				/* his point 1 after the eight: the setup after a new link goes out first
+				   and completely, in b13's order. Its commands never reach the car unless
+				   they are its own 0100 and 0120, so pacing them made no sense, and
+				   holding them back left a reconnected adapter without echo, headers or
+				   protocol. The waiting for the car is paced once the setup is over. */
+				sendQueuedTelegram();
+				return true;
+			}
 			/* His point 1 after b14: the car is not ready, so the protocol asks the one
 			   question which says when it is, and nothing else goes out. The supervisor
 			   does not have to ask for it: a car which refuses everything would stop it
