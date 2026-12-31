@@ -2634,8 +2634,17 @@ public class ElmProt
 						}
 						// increase OBD timeout since we may expect answers too fast
 						mAdaptiveTiming.adapt(true);
-						// set to preferred protocol
-						pushCommand(CMD.SETPROT, preferredProtocol.ordinal());
+						/* his point 2 after b14: on CAN, once this connection has given
+						   a good answer, one NO DATA inside a page sweep is that
+						   computer's missing value, not a reason to search the
+						   protocol again - the search makes the page slow. The K-line
+						   is not touched: the Yaris keeps its ATSP0 as it was. */
+						if (!(ObdProt.isCanProtocol() && status == STAT.CONNECTED
+							&& perComputerService()))
+						{
+							// set to preferred protocol
+							pushCommand(CMD.SETPROT, preferredProtocol.ordinal());
+						}
 						// NO break here since reaction is only quqeued
 					
 					case MODEL:
