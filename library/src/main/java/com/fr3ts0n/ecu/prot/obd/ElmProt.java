@@ -1303,15 +1303,12 @@ public class ElmProt
 			String next = cmdStack.peek();
 			if (!notReadyAllowsQueued(next))
 			{
-				/* his battery rule: while the car is not ready, or after the ten minutes,
-				   the queued requests do not go out. His point 1 after the eight: only the
-				   request itself is dropped - the adapter's own setup behind it stays in
-				   the queue, so a new link still gets its headers and its protocol. */
-				cmdStack.pop();
-				if (!cmdKinds.isEmpty())
-				{
-					cmdKinds.pop();
-				}
+				/* b14's own shape: a refused queue is cleared, so the waiting branch
+				   below can fill it again. Popping one command here left the queue
+				   non-empty for ever on a car which never answers, and nothing was
+				   added after the second minute. */
+				cmdStack.clear();
+				cmdKinds.clear();
 				return;
 			}
 			String cmd = cmdStack.pop();
