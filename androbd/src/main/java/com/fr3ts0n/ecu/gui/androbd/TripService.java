@@ -297,8 +297,15 @@ public class TripService extends Service implements TripRecorder.EndListener
 	public void onDestroy()
 	{
 		Log.i(TAG, "service destroyed");
+		/* his point 7 after b14: every listener this service added is removed again.
+		   The car ready and the give up listeners stayed, so an old service could write
+		   its own lines and start its own recorder after it had ended. */
 		CommService.elm.removePropertyChangeListener(statusListener);
 		CommService.elm.removePropertyChangeListener(refusedListener);
+		CommService.elm.removePropertyChangeListener(carReadyListener);
+		CommService.elm.removePropertyChangeListener(giveUpListener);
+		// his point 7: a trip which waited for its car does not wait after the end
+		tripWaitingForCar = false;
 		if (serviceHandler != null)
 		{
 			serviceHandler.removeCallbacks(ticker);
