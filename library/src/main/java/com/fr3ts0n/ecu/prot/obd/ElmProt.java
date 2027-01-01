@@ -1709,6 +1709,16 @@ public class ElmProt
 		if (!ObdProt.isCarReady() && !ObdProt.readiness().recoveryAsInB13(nowMs)
 			&& (!isLineBusy() || ObdProt.readiness().isSilent()))
 		{
+			/* his point 3 after the push: a command whose answer never came is dropped here
+			   too, or the line stays busy for ever and nothing is sent again */
+			if (discardingStale && finishDiscarded(nowMs))
+			{
+				return true;
+			}
+			if (isCommandOutstanding() && dropStalledCommand(nowMs))
+			{
+				return true;
+			}
 			if (!(waitingForCar && isSetupPhase())
 				&& (setupCommandWaiting() || (isSetupPhase() && !cmdStack.isEmpty())))
 			{
@@ -1777,22 +1787,54 @@ public class ElmProt
 		}
 		if (discardingStale)
 		{
-			// the answer of a command which was taken as lost may still be on its
-			// way. It must not open the gate and it must not be stored under the PID
-			// of the request which is sent next, so nothing is sent until the line
-			// has been quiet for a second
-			// the quiet second starts when the command was counted as lost, and any
-			// text which arrived since restarts it
-			long quietSince = Math.max(discardedAtMs, lastRxMs);
-			if (nowMs - quietSince < QUIET_MS)
+			if (finishDiscarded(nowMs))
 			{
-				return false;
+				return true;
 			}
-			discardingStale = false;
-			log.info("the line is quiet again, the lost command is behind us");
-			pumpOne(nowMs);
-			return true;
+			return false;
 		}
+		return dropStalledCommand(nowMs);
+	}
+
+	/**
+	 * The answer of a command which was taken as lost may still be on its way. It must not
+	 * open the gate and it must not be stored under the PID of the request which is sent
+	 * next, so nothing is sent until the line has been quiet for a second.
+	 * <p>
+	 * His point 3 after the push: this ran only on the ready path, so once a command was
+	 * dropped in the waiting state the gate stayed shut for ever.
+	 *
+	 * @param nowMs the moment
+	 * @return true when the line is quiet again and the wait is over
+	 */
+	private boolean finishDiscarded(long nowMs)
+	{
+		// the quiet second starts when the command was counted as lost, and any text
+		// which arrived since restarts it
+		long quietSince = Math.max(discardedAtMs, lastRxMs);
+		if (nowMs - quietSince < QUIET_MS)
+		{
+			return false;
+		}
+		discardingStale = false;
+		log.info("the line is quiet again, the lost command is behind us");
+		pumpOne(nowMs);
+		return true;
+	}
+
+	/**
+	 * Drop the command on the line when its answer never came.
+	 * <p>
+	 * His point 3 after the push: this ran only on the path for a car which was ready, so a
+	 * command which got no prompt while the app was waiting for the car stayed on the line
+	 * for ever and nothing was ever sent again. It is called from the waiting branch as
+	 * well now.
+	 *
+	 * @param nowMs the moment
+	 * @return true when a command was dropped
+	 */
+	private boolean dropStalledCommand(long nowMs)
+	{
 		long waiting = outstandingForMs(nowMs);
 		if (waiting < 0L)
 		{
