@@ -112,23 +112,70 @@ public class SetupAfterSilenceTest
 		assertEquals("the status after the reset", ElmProt.STAT.ECU_DETECTED, prot.getStatus());
 	}
 
-	/** the ignition comes on after three minutes of a car which is not there */
+	/**
+	 * The ignition comes on after three minutes of a car which is not there, which is his
+	 * own case: the link comes up before the engine starts. Driven the way the app runs it,
+	 * with the real ServiceSupervisor and a tick every second, so the setup, the detection
+	 * and the live data are the app's own order. His review of 7428e4e4: 197cba74 found both
+	 * computers here, and 7428e4e4 found none, because the queued ATH0 went out before the
+	 * car had answered.
+	 */
 	@Test
 	public void theIgnitionAfterThreeMinutesKeepsTheHeaders()
 	{
-		/* his case: the link comes up before the engine starts, so the detection never ran
-		   on this link and the first good answer has to find the computers */
+		link = new BenchLink(prot, clock);
+		link.answerDetectionFromTwoComputers("18DAF110", "18DAF11D");
+		link.answerProtocol("AUTO, ISO 15765-4 (CAN 29/500)");
+		ServiceSupervisor supervisor = new ServiceSupervisor();
+		link.driveWith(supervisor);
+		link.stopAutoDrive();
+		link.answerWithHeaders(true);
+		ObdProt.setCanProtocol(true);
 		link.carOff("UNABLE TO CONNECT", Long.MAX_VALUE);
 		prot.reset();
-		link.advance(180000L);
-		int mark = link.sentCount();
+		run(link, 180000L);
+		assertEquals("the setup is still waiting for the car", true, prot.isWaitingForCar());
+		int ath1Before = 0;
+		for (String one : link.sent())
+		{
+			if ("ATH1".equals(one))
+			{
+				ath1Before++;
+			}
+		}
+		// the ignition comes on
 		link.carOff("UNABLE TO CONNECT", clock.nowMs);
-		link.advance(30000L);
-		List<String> after = link.sent().subList(Math.min(mark, link.sentCount()),
-			link.sentCount());
-		assertTrue("the list after the ignition: " + after, after.contains("ATH1"));
-		assertTrue("the list after the ignition: " + after, after.contains("ATH0"));
-		assertEquals("the status after the ignition", ElmProt.STAT.ECU_DETECTED,
-			prot.getStatus());
+		run(link, 15000L);
+		assertTrue("the engine 18DAF110 was not found, computers " + prot.getEcuAddresses(),
+			prot.getEcuAddresses().contains(Integer.valueOf(0x18DAF110)));
+		assertTrue("the second computer 18DAF11D was not found, computers "
+			+ prot.getEcuAddresses(),
+			prot.getEcuAddresses().contains(Integer.valueOf(0x18DAF11D)));
+		int ath1After = 0;
+		for (String one : link.sent())
+		{
+			if ("ATH1".equals(one))
+			{
+				ath1After++;
+			}
+		}
+		assertTrue("the headers were asked for once more after the ignition, "
+			+ ath1Before + " -> " + ath1After, ath1After > ath1Before);
+		assertTrue("no live data after the ignition", link.liveAnswers() > 0);
+	}
+
+	/** the clock moves, the protocol is ticked and the supervisor every second */
+	private void run(BenchLink link, long ms)
+	{
+		long done = 0L;
+		while (done < ms)
+		{
+			link.advance(250L);
+			done += 250L;
+			if (done % 1000L == 0L)
+			{
+				link.tickSupervisor();
+			}
+		}
 	}
 }
