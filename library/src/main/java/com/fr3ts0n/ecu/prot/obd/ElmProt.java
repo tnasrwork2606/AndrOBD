@@ -481,6 +481,15 @@ public class ElmProt
 
 	/** His K5: the adapter refused the filter command ("?"), so the filter is not used */
 	private boolean filterRefused;
+
+	/**
+	 * His review after b14: the last 0100 went out while no filter was on the line, so
+	 * every computer on the bus answered it and the last answer is the one the list of
+	 * supported PIDs was built from. The flag says the list may be another computer's,
+	 * and it is asked again once the filter is on. Every 0100 which goes out sets it
+	 * afresh, so the 0100 asked with the filter on clears it again.
+	 */
+	private boolean masksWithoutFilter;
 	/**
 	 * custom ELM initialisation commands
 	 */
@@ -2169,6 +2178,22 @@ public class ElmProt
 			Integer.valueOf(address));
 	}
 
+	/**
+	 * @return true when a 0100 is already waiting in the queue, so it is not asked twice
+	 */
+	private boolean isMaskRequestQueued()
+	{
+		for (String queued : cmdStack)
+		{
+			if (queued != null
+				&& queued.trim().toUpperCase(java.util.Locale.US).startsWith("0100"))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** the kinds of the queued commands, in step with the queue itself */
 	private final java.util.ArrayDeque<Integer> cmdKinds = new java.util.ArrayDeque<Integer>();
 
@@ -2269,6 +2294,13 @@ public class ElmProt
 			doubleSent++;
 			log.warning("a second command went out while one was on the line: "
 				+ String.valueOf(buffer));
+		}
+		/* His review after b14: this says whether the 0100 now going out is answered by
+		   every computer (no filter on the line) or by the engine alone. */
+		String goingOut = String.valueOf(buffer).trim().toUpperCase(java.util.Locale.US);
+		if (goingOut.startsWith("0100"))
+		{
+			masksWithoutFilter = !filterAccepted;
 		}
 		log.fine(this.toString() + " TX:'" + String.valueOf(buffer) + "'");
 		lastCommand = buffer;
@@ -2672,6 +2704,17 @@ public class ElmProt
 							// the request which was waiting for this OK goes out now
 							groupRequestDue = false;
 							queueTheWaitingRequest();
+						}
+						else if (masksWithoutFilter && service == OBD_SVC_DATA
+							&& !isMaskRequestQueued())
+						{
+							/* His review after b14: the supported list was built from the
+							   answers of every computer on the bus, so the last one won and
+							   a car whose engine answers first lost its own list. With the
+							   filter on, the engine answers alone, so the list is asked
+							   again. On a normal connection it is already queued and
+							   nothing is asked twice. */
+							pushTelegram("0100");
 						}
 					}
 					else if (commandKindOnLine == KIND_FILTER_CLEAR)

@@ -77,6 +77,7 @@ public class WakeUpTest
 		SupportedPids.reset();
 		PollPlanner.setEnabled(true);
 		sinceTickMs = 0L;
+		LiveDataValues.clearAll();
 		clock = new BenchLink.MutableClock(START);
 		ObdProt.setClock(clock);
 		prot = new ElmProt();
@@ -214,7 +215,18 @@ public class WakeUpTest
 				/* the live data is back inside his eleven seconds; the detection of the
 				   computers follows it in the same request stream, so the run continues a
 				   little and the detection is judged after it */
-				run(5000L);
+				/* the poll runs through the list of the engine, so the three values
+				   need a few seconds of live data before they are all there */
+				run(10000L);
+				/* his review after b14: the data itself, not the command which asked for
+				   it. A car whose list of supported PIDs came from the other computer
+				   answers 0105 and 0121 and never asks for rpm, speed or throttle, and
+				   every check above still passed. */
+				if (!LiveDataValues.complete())
+				{
+					problems.add(where + ": the live data is not there, " + LiveDataValues.text()
+						+ ", status " + prot.getStatus());
+				}
 				if ("Honda".equals(car))
 				{
 					if (!prot.getEcuAddresses().contains(Integer.valueOf(0x18DAF111)))
@@ -232,10 +244,14 @@ public class WakeUpTest
 						problems.add(where + ": the filter is not on the engine, it is 0x"
 							+ Integer.toHexString(link.filterAddress()));
 					}
-					if (sent("ATH1") != 1)
+					/* his decision: after 7F 01 22 the first detection heard nothing but
+					   refusals, so the computers are detected once more - exactly one
+					   more ATH1, and only in that case */
+					int ath1Wanted = "7F0122".equals(answer) ? 2 : 1;
+					if (sent("ATH1") != ath1Wanted)
 					{
-						problems.add(where + ": " + sent("ATH1")
-							+ " times ATH1, a detection once is what he asked for");
+						problems.add(where + ": " + sent("ATH1") + " times ATH1, "
+							+ ath1Wanted + " is what he asked for");
 					}
 					/* the fingerprint keeps each computer's supported PIDs under its own
 					   address, so the engine's answer has to be there under 18DAF111 */
@@ -252,15 +268,18 @@ public class WakeUpTest
 						problems.add(where + ": the engine 7E8 was not found, computers "
 							+ found());
 					}
-					if (sent("ATH1") != 1)
+					int ath1Wanted = "7F0122".equals(answer) ? 2 : 1;
+					if (sent("ATH1") != ath1Wanted)
 					{
-						problems.add(where + ": " + sent("ATH1") + " times ATH1");
+						problems.add(where + ": " + sent("ATH1") + " times ATH1, "
+							+ ath1Wanted + " is what he asked for");
 					}
 				}
-				else if (sent("ATH1") > 1)
+				else if (sent("ATH1") > ("7F0122".equals(answer) ? 2 : 1))
 				{
 					problems.add(where + ": " + sent("ATH1")
-						+ " times ATH1 on the Yaris, at most one detection");
+						+ " times ATH1 on the Yaris, at most one detection"
+						+ ("7F0122".equals(answer) ? " and one after a refusal" : ""));
 				}
 			}
 		}

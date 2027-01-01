@@ -77,6 +77,7 @@ public class SlowSearchTest
 		SupportedPids.reset();
 		PollPlanner.setEnabled(true);
 		sinceTickMs = 0L;
+		LiveDataValues.clearAll();
 		clock = new BenchLink.MutableClock(START);
 		ObdProt.setClock(clock);
 		prot = new ElmProt();
@@ -167,7 +168,17 @@ public class SlowSearchTest
 					}
 					/* the detection of the computers follows the first live data in the
 					   request stream, so it is judged a little after the connection */
-					run(5000L);
+					/* the poll runs through the list of the engine, so the three values
+					   need a few seconds of live data before they are all there */
+					run(10000L);
+					/* his review after b14: the data itself, not only the commands. A
+					   car whose supported list came from the second computer answers
+					   0105 and 0121 and never asks for rpm, speed or throttle. */
+					if (!LiveDataValues.complete())
+					{
+						problems.add(where + ": the live data is not there, "
+							+ LiveDataValues.text());
+					}
 					if (link.stoppedSearches() != 0)
 					{
 						problems.add(where + ": " + link.stoppedSearches()

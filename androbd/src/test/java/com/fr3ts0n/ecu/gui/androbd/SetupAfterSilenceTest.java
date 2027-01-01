@@ -135,12 +135,12 @@ public class SetupAfterSilenceTest
 		prot.reset();
 		run(link, 180000L);
 		assertEquals("the setup is still waiting for the car", true, prot.isWaitingForCar());
-		int ath1Before = 0;
+		int masksBefore = 0;
 		for (String one : link.sent())
 		{
-			if ("ATH1".equals(one))
+			if ("0100".equals(one))
 			{
-				ath1Before++;
+				masksBefore++;
 			}
 		}
 		// the ignition comes on
@@ -151,17 +151,23 @@ public class SetupAfterSilenceTest
 		assertTrue("the second computer 18DAF11D was not found, computers "
 			+ prot.getEcuAddresses(),
 			prot.getEcuAddresses().contains(Integer.valueOf(0x18DAF11D)));
-		int ath1After = 0;
+		int masksAfter = 0;
 		for (String one : link.sent())
 		{
-			if ("ATH1".equals(one))
+			if ("0100".equals(one))
 			{
-				ath1After++;
+				masksAfter++;
 			}
 		}
-		assertTrue("the headers were asked for once more after the ignition, "
-			+ ath1Before + " -> " + ath1After, ath1After > ath1Before);
+		/* his decision: the detection is asked again after the car answers, and here the
+		   headers never went off, so the second detection is a 0100 with the headers on,
+		   not a second ATH1. 197cba74 asks 0100 again here too and never asks ATH1
+		   twice, so the count of ATH1 was the wrong measure for this case. */
+		assertTrue("the detection did not run again after the ignition, 0100 "
+			+ masksBefore + " -> " + masksAfter, masksAfter > masksBefore);
 		assertTrue("no live data after the ignition", link.liveAnswers() > 0);
+		assertTrue("the live data is not there after the ignition, " + LiveDataValues.text(),
+			LiveDataValues.complete());
 	}
 
 	/** the clock moves, the protocol is ticked and the supervisor every second */
