@@ -243,6 +243,11 @@ final class BenchLink implements TelegramWriter
 	{
 		this.prot = prot;
 		this.clock = clock;
+		/* his correction of 8b20af8b: the supervisor is only told that the adapter is set
+		   up when a car which was NOT ready gives a good answer. isCarReady() is true on a
+		   fresh connection, so starting this at false told the supervisor the setup was
+		   done on the first tick and it started live data in the middle of the setup. */
+		readyBefore = ObdProt.isCarReady();
 		prot.addTelegramWriter(this);
 	}
 
@@ -381,6 +386,39 @@ final class BenchLink implements TelegramWriter
 	{
 		busStartMs = ms;
 	}
+
+	/**
+	 * His review of 8b20af8b: a real adapter searches through the protocols after ATSP0 and
+	 * may need several seconds for it - a K-line car needs a slow init. Any character which
+	 * arrives during that search stops it and the adapter answers STOPPED, so a build which
+	 * gives up on the search after two seconds never connects to a slow car. The bench plays
+	 * that: the first request to the car after ATSP0 takes this long, and any command in
+	 * that time stops the search.
+	 *
+	 * @param ms how long the search takes, 0 for the fast adapter the other tests use
+	 */
+	void slowSearch(long ms)
+	{
+		slowSearchMs = ms;
+	}
+
+	/** @return how often a command stopped the search */
+	int stoppedSearches()
+	{
+		return stoppedSearches;
+	}
+
+	/** how long the search after ATSP0 takes */
+	private long slowSearchMs;
+
+	/** the next request to the car is the search which takes its time */
+	private boolean searchArmed;
+
+	/** a slow search is running until this moment */
+	private long searchEndsAtMs = -1L;
+
+	/** how often a command stopped a running search */
+	private int stoppedSearches;
 
 	void stopAnswering()
 	{
@@ -955,6 +993,28 @@ final class BenchLink implements TelegramWriter
 	{
 		String command = new String(buffer).trim().toUpperCase(Locale.US);
 		long now = clock.now();
+		if (slowSearchMs > 0L && searchEndsAtMs > 0L && now < searchEndsAtMs)
+		{
+			/* a character arrived while the adapter was searching: the search is lost and
+			   the adapter answers STOPPED, as a real one does */
+			stoppedSearches++;
+			searchEndsAtMs = -1L;
+			/* the search starts again with the next request, as a real adapter's does */
+			searchArmed = true;
+			synchronized (waiting)
+			{
+				for (Sent old : waiting)
+				{
+					if (old.answerAtMs > 0L && old.command.startsWith("01"))
+					{
+						old.answerAtMs = -1L;
+					}
+				}
+			}
+			prot.handleTelegram("STOPPED".toCharArray());
+			prot.handleTelegram(">".toCharArray());
+			return buffer.length;
+		}
 		// every attempt, also one which is lost: the log above only holds the ones
 		// which were answered
 		synchronized (attempts)
@@ -1032,6 +1092,12 @@ final class BenchLink implements TelegramWriter
 			}
 			return buffer.length;
 		}
+		if ("ATZ".equals(command) || "ATSP0".equals(command))
+		{
+			/* the protocol search starts with the next request to the car: after the reset
+			   of the adapter, and after the protocol is set */
+			searchArmed = true;
+		}
 		// the delay belongs to the next command only
 		long delay = answerDelayMs;
 		answerDelayMs = (stepDelayMs > 0L) ? stepDelayMs : STEP_MS;
@@ -1044,6 +1110,22 @@ final class BenchLink implements TelegramWriter
 		{
 			// the adapter takes a moment to apply the filter and to say OK
 			delay = filterAnswerLateMs;
+		}
+		/* a search for the car is every 0100 which goes out before the car was found: the
+		   first one of a connection, and every retry while the app waits for it */
+		ElmProt.STAT statNow = prot.getStatus();
+		boolean carFound = statNow == ElmProt.STAT.ECU_DETECTED
+			|| statNow == ElmProt.STAT.CONNECTED;
+		if (slowSearchMs > 0L && !carFound && "0100".equals(command))
+		{
+			searchArmed = true;
+		}
+		if (searchArmed && slowSearchMs > 0L && command.startsWith("01"))
+		{
+			// the search for the car: it takes its time, and nothing may interrupt it
+			searchArmed = false;
+			delay = slowSearchMs;
+			searchEndsAtMs = now + slowSearchMs;
 		}
 		sent.answerAtMs = now + delay;
 		synchronized (waiting)

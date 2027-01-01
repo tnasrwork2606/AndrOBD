@@ -76,6 +76,7 @@ public class WakeUpTest
 		PollPlanner.reset();
 		SupportedPids.reset();
 		PollPlanner.setEnabled(true);
+		sinceTickMs = 0L;
 		clock = new BenchLink.MutableClock(START);
 		ObdProt.setClock(clock);
 		prot = new ElmProt();
@@ -106,6 +107,9 @@ public class WakeUpTest
 	}
 
 	/** the clock moves, the protocol is ticked and the supervisor every second */
+	/** the milliseconds since the supervisor's last tick, across the calls to run() */
+	private long sinceTickMs;
+
 	private void run(long ms)
 	{
 		long done = 0L;
@@ -113,8 +117,10 @@ public class WakeUpTest
 		{
 			link.advance(STEP_MS);
 			done += STEP_MS;
-			if (done % TICK_MS == 0L)
+			sinceTickMs += STEP_MS;
+			if (sinceTickMs >= TICK_MS)
 			{
+				sinceTickMs -= TICK_MS;
 				link.tickSupervisor();
 			}
 		}
