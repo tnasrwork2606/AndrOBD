@@ -1964,14 +1964,6 @@ public class ElmProt
 		{
 			return RESET_TIMEOUT_MS;
 		}
-		if (waitingForCar && isSetupPhase())
-		{
-			/* his point 3 after the push: while the app is waiting for the car, a command
-			   whose answer never comes is lost after the normal two seconds, so the next
-			   attempt goes out at the waiting pace. The fifteen seconds of a fresh setup
-			   belong to the setup itself. */
-			return STALL_TIMEOUT_MS;
-		}
 		if (status == STAT.INITIALIZING || status == STAT.ECU_DETECT
 			|| status == STAT.UNDEFINED || status == STAT.CONNECTING
 			|| status == STAT.INITIALIZED)
